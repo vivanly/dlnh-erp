@@ -223,6 +223,32 @@ class ManualLabelPrintTest extends TestCase
         $this->assertDatabaseCount('manual_label_deliveries', 0);
     }
 
+    public function test_manual_print_can_hide_net_weight_value_without_removing_saved_weight(): void
+    {
+        $user = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
+
+        $this->actingAs($user)->get(route('manual-labels.create'))
+            ->assertOk()
+            ->assertSee('Ẩn Khối Lượng Tịnh');
+
+        $this->actingAs($user)->post(route('manual-labels.store'), $this->payload([
+            'net_weight' => '2 kg',
+            'hide_net_weight' => '1',
+            'copies_count' => 1,
+        ]))->assertOk()
+            ->assertSee('Khối lượng tịnh:')
+            ->assertDontSee('2 KG');
+
+        $print = ManualLabelPrint::firstOrFail();
+        $this->assertTrue($print->hide_net_weight);
+        $this->assertSame('2 kg', $print->net_weight);
+
+        $this->actingAs($user)->post(route('manual-labels.reprint', $print))
+            ->assertOk()
+            ->assertSee('Khối lượng tịnh:')
+            ->assertDontSee('2 KG');
+    }
+
     public function test_batch_print_groups_lines_tracks_remaining_and_handles_partial_sheets(): void
     {
         $user = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
@@ -253,20 +279,23 @@ class ManualLabelPrintTest extends TestCase
         $page = $this->actingAs($user)->get(route('manual-labels.batch.create', ['order' => 'SX01']));
         $trackedQueries = false;
         $this->assertSame(2, $lookupQueries);
-        $page->assertOk()->assertSee('Còn 1000 g')->assertSee('NH000001')->assertSee('NH000002');
+        $page->assertOk()->assertSee('Còn 1 kg')->assertSee('NH000001')->assertSee('NH000002')
+            ->assertSee('Ẩn Khối Lượng Tịnh');
 
         $counts = [$orders[0]->id => 3, $orders[1]->id => 3];
         $lookupQueries = 0;
         $trackedQueries = true;
         $response = $this->actingAs($user)->post(route('manual-labels.batch.store'), [
             'production_order' => 'SX01', 'counts' => $counts, 'include_partial' => '0',
+            'hide_net_weight' => [$orders[0]->id => '1'],
         ]);
         $trackedQueries = false;
         $this->assertSame(2, $lookupQueries);
-        $response->assertOk()->assertSee('page column-first')->assertSee('Tên vị thuốc cổ truyền:')->assertSee('DƯỢC LIỆU TRONG NƯỚC');
+        $response->assertOk()->assertSee('page column-first')->assertSee('Tên vị thuốc cổ truyền:')->assertSee('DƯỢC LIỆU TRONG NƯỚC')
+            ->assertSee('Khối lượng tịnh:')->assertDontSee('3 KG')->assertSee('1 KG');
         $this->assertSame(4, substr_count($response->getContent(), '<div class="slot">'));
-        $this->assertDatabaseHas('manual_label_prints', ['label_code' => 'NH000001', 'copies_count' => 3]);
-        $this->assertDatabaseHas('manual_label_prints', ['label_code' => 'NH000002', 'copies_count' => 1]);
+        $this->assertDatabaseHas('manual_label_prints', ['label_code' => 'NH000001', 'copies_count' => 3, 'net_weight' => '3 KG', 'hide_net_weight' => 1]);
+        $this->assertDatabaseHas('manual_label_prints', ['label_code' => 'NH000002', 'copies_count' => 1, 'net_weight' => '1 KG', 'hide_net_weight' => 0]);
         $page = $this->actingAs($user)->get(route('manual-labels.batch.create', ['order' => 'SX01']));
         $page->assertSee('3 / 3 / 0')->assertSee('3 / 1 / 2');
 

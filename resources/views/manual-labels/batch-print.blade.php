@@ -26,16 +26,21 @@
                 <input type="hidden" name="production_order" value="{{ $code }}">
                 <div class="overflow-x-auto border border-slate-300 bg-white">
                     <table class="w-full text-left text-xs">
-                        <thead class="bg-slate-50"><tr><th class="p-2">Mã nhãn</th><th class="p-2">Tên hàng / Số lô</th><th class="p-2">SL / QCĐG</th><th class="p-2">Cần / Đã in / Còn</th><th class="p-2">Số nhãn lần này</th></tr></thead>
+                        <thead class="bg-slate-50"><tr><th class="p-2">Mã nhãn</th><th class="p-2">Tên hàng / Số lô</th><th class="p-2">SL / QCĐG</th><th class="p-2">Cần / Đã in / Còn</th><th class="p-2">Số nhãn lần này</th><th class="p-2">Ẩn Khối Lượng Tịnh</th></tr></thead>
                         <tbody class="divide-y">
                             @foreach($rows as $row)
-                                @php($o = $row['order'])
+                                @php $o = $row['order']; @endphp
                                 <tr>
                                     <td class="p-2 font-mono">{{ $o->label_code }}</td>
                                     <td class="p-2">{{ $o->name }}<br><span class="text-slate-500">{{ $o->batch }} · {{ \App\Http\Controllers\ManualLabelController::LABEL_TYPES[$row['template']['label_type']] ?? 'Mẫu không hợp lệ' }}@if($row['template']['traditional_medicine_name']) · Tên vị thuốc cổ truyền @endif @if(! $o->label_type) · Theo mã hàng @endif</span></td>
                                     <td class="p-2">{{ \App\Services\ManualLabelOrders::normalizeWeight($o->quantity) ?? $o->quantity }} / {{ \App\Services\ManualLabelOrders::normalizeWeight($o->pack_spec) ?? $o->pack_spec }}
                                         @if($row['calculation'] && $row['calculation']['remainder_g'] > 0)
-                                            <p class="text-amber-700">Còn {{ rtrim(rtrim(number_format($row['calculation']['remainder_g'], 6, '.', ''), '0'), '.') }} g cần xử lý/in tay.</p>
+                                            @php
+                                                $remainderInGrams = $row['calculation']['remainder_g'];
+                                                $useKilograms = $remainderInGrams >= 1000;
+                                                $remainderValue = $useKilograms ? $remainderInGrams / 1000 : $remainderInGrams;
+                                            @endphp
+                                            <p class="text-amber-700">Còn {{ rtrim(rtrim(number_format($remainderValue, 6, '.', ''), '0'), '.') }} {{ $useKilograms ? 'kg' : 'g' }} cần xử lý/in tay.</p>
                                         @endif
                                     </td>
                                     <td class="p-2">
@@ -43,6 +48,7 @@
                                         @if($row['error'])<p class="text-rose-700">{{ $row['error'] }} <a href="{{ route('manual-labels.orders.edit', $o) }}" class="underline">Sửa dòng</a> · <a href="{{ route('manual-labels.products', ['q' => $o->name]) }}" class="underline">Mã hàng</a></p>@endif
                                     </td>
                                     <td class="p-2"><input type="number" min="0" max="1000" name="counts[{{ $o->id }}]" value="{{ old('counts.' . $o->id, $row['remaining']) }}" x-model.number="counts[{{ $o->id }}]" required class="h-8 w-24 border-slate-300 text-xs"><p x-show="counts[{{ $o->id }}] > {{ $row['remaining'] }}" class="text-rose-700">Vượt số còn thiếu</p></td>
+                                    <td class="p-2 text-center"><input type="checkbox" name="hide_net_weight[{{ $o->id }}]" value="1" @checked(old('hide_net_weight.' . $o->id)) aria-label="Ẩn Khối Lượng Tịnh cho {{ $o->name }}"></td>
                                 </tr>
                             @endforeach
                         </tbody>

@@ -2,7 +2,7 @@
     <x-slot name="header">
         <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">
             @if($stage === 'qa')
-                Dược liệu thô · QA cập nhật COA
+                {{ $canQa ? 'Dược liệu thô · QA cập nhật COA' : 'Dược liệu thô · Theo dõi cập nhật COA' }}
             @elseif($type === 'raw_material')
                 QC nhập phiếu kiểm nghiệm và kết luận OK / NG
             @else

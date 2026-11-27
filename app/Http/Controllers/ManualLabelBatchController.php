@@ -62,6 +62,8 @@ class ManualLabelBatchController extends Controller
             'counts.*' => ['required', 'integer', 'min:0', 'max:1000'],
             'include_partial' => ['required', 'in:0,1'],
             'allow_extra' => ['nullable', 'in:1'],
+            'hide_net_weight' => ['nullable', 'array'],
+            'hide_net_weight.*' => ['in:1'],
         ]);
 
         $labels = DB::transaction(function () use ($data) {
@@ -116,6 +118,7 @@ class ManualLabelBatchController extends Controller
                 $form = $item['order']->toFormArray($item['product']);
                 unset($form['id']);
                 $form['copies_count'] = $item['count'];
+                $form['hide_net_weight'] = array_key_exists($item['order']->id, $data['hide_net_weight'] ?? []);
                 $form['printed_by'] = auth()->id();
                 $print = ManualLabelPrint::create($form);
                 foreach (range(1, $item['count']) as $_) {

@@ -38,10 +38,14 @@
                             <td class="p-2 text-right font-mono font-bold">{{ number_format((float) $lot->quantity, 4) }} {{ $lot->unit }}</td>
                             <td class="p-2">{{ $lot->qcBy->name ?? '---' }}<span class="block text-[10px] text-slate-500">{{ $lot->qc_at?->format('d/m/Y H:i') }}</span></td>
                             <td class="p-2">
+                                @if($canPostStockReceipt)
                                 <form method="POST" action="{{ route('material-lots.stock-receipt.post', $lot) }}" onsubmit="return confirm('Xác nhận lập phiếu nhập kho chính thức và cộng tồn?');">
                                     @csrf
                                     <button class="whitespace-nowrap bg-emerald-700 px-3 py-1.5 text-[10px] font-bold uppercase text-white hover:bg-emerald-800">Lập phiếu nhập kho</button>
                                 </form>
+                                @else
+                                    <span class="text-[10px] font-medium text-slate-500">Chế độ chỉ xem</span>
+                                @endif
                             </td>
                         </tr>
                     @empty

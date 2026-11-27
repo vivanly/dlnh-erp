@@ -9,12 +9,13 @@ class ManualLabelPrint extends Model
     protected $fillable = [
         'label_type', 'traditional_medicine_name', 'product_name', 'batch', 'scientific_name',
         'mfg_date', 'part_used', 'exp_date', 'origin', 'net_weight', 'registration', 'standard',
-        'storage', 'qr_content', 'include_packaging_control', 'packaging_controller', 'packaging_performer',
+        'storage', 'qr_content', 'hide_net_weight', 'include_packaging_control', 'packaging_controller', 'packaging_performer',
         'watermark', 'copies_count', 'delivered_count', 'returned_count', 'customer', 'note', 'order_code', 'label_code', 'printed_by',
     ];
 
     protected $casts = [
         'traditional_medicine_name' => 'boolean',
+        'hide_net_weight' => 'boolean',
         'include_packaging_control' => 'boolean',
         'watermark' => 'boolean',
     ];
@@ -62,6 +63,7 @@ class ManualLabelPrint extends Model
             'exp' => $this->exp_date,
             'origin' => $this->origin,
             'weight' => $this->net_weight === null ? null : mb_strtoupper($this->net_weight),
+            'hide_net_weight' => $this->hide_net_weight,
             'registration' => $this->registration,
             'standard' => $this->standard,
             'storage' => $this->storage,

@@ -54,6 +54,7 @@ class ManualLabelController extends Controller
             'exp_date' => ['nullable', 'string', 'max:32'],
             'origin' => ['nullable', 'string', 'max:255'],
             'net_weight' => ['nullable', 'string', 'max:64'],
+            'hide_net_weight' => ['nullable', 'boolean'],
             'registration' => ['nullable', 'string', 'max:255'],
             'standard' => ['nullable', 'string', 'max:255'],
             'storage' => ['nullable', 'string', 'max:255'],
@@ -65,6 +66,7 @@ class ManualLabelController extends Controller
         ]);
 
         $data['traditional_medicine_name'] = $data['label_type'] === 'vt' && $request->boolean('traditional_medicine_name');
+        $data['hide_net_weight'] = $request->boolean('hide_net_weight');
         $data['watermark'] = false;
         $data['printed_by'] = auth()->id();
 

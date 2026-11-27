@@ -68,10 +68,14 @@
                                     @endif
                                 </td>
                                 <td class="p-2.5">
+                                    @if($canMoveFromTemporary)
                                     <form method="POST" action="{{ route('material-lots.move-from-temporary', $lot) }}" onsubmit="return confirm('Chuyển lô này từ kho tạm sang kiểm tra?');" class="inline">
                                         @csrf
                                         <button class="inline-block px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-[11px] uppercase rounded">Chuyển sang kiểm tra</button>
                                     </form>
+                                    @else
+                                        <span class="text-[11px] font-medium text-slate-500">Chế độ chỉ xem</span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty

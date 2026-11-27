@@ -28,6 +28,20 @@ class MaterialLotController extends Controller
         return $user && ($user->isQCDepartment() || $user->isITDepartment());
     }
 
+    private function canViewQa(): bool
+    {
+        $user = auth()->user();
+
+        return $user && ($this->canQa() || $user->isExecutiveBoardMember());
+    }
+
+    private function canViewQc(): bool
+    {
+        $user = auth()->user();
+
+        return $user && ($this->canQc() || $user->isExecutiveBoardMember());
+    }
+
     public function index(Request $request)
     {
         return $this->materialLotsIndex($request, 'qc');
@@ -35,14 +49,14 @@ class MaterialLotController extends Controller
 
     public function qaIndex(Request $request)
     {
-        abort_unless($this->canQa(), 403, 'Chỉ QA mới được cập nhật COA.');
+        abort_unless($this->canViewQa(), 403);
 
         return $this->materialLotsIndex($request, 'qa');
     }
 
     public function qcIndex(Request $request)
     {
-        abort_unless($this->canQc(), 403, 'Chỉ QC mới được xác định chất lượng.');
+        abort_unless($this->canViewQc(), 403);
 
         return $this->materialLotsIndex($request, 'qc');
     }
@@ -51,11 +65,11 @@ class MaterialLotController extends Controller
     {
         $user = auth()->user();
         abort_unless($user && ($stage === 'qa'
-            ? $this->canQa()
+            ? $this->canViewQa()
             : (
             $user->isExecutiveBoardMember()
             || $this->canQa()
-            || $this->canQc()
+            || $this->canViewQc()
             || $user->isWarehouseDepartment()
             || $user->isWarehouseManager()
             )), 403);
@@ -110,7 +124,13 @@ class MaterialLotController extends Controller
     public function temporaryStorage(Request $request)
     {
         $user = auth()->user();
-        abort_unless($user && ($user->isWarehouseDepartment() || $user->isWarehouseManager() || $user->isQCDepartment() || $user->isITDepartment()), 403);
+        abort_unless($user && (
+            $user->isExecutiveBoardMember()
+            || $user->isWarehouseDepartment()
+            || $user->isWarehouseManager()
+            || $user->isQCDepartment()
+            || $user->isITDepartment()
+        ), 403);
 
         $validated = $request->validate([
             'type' => ['nullable', 'in:raw_material,ingredient,accessory,excipient,packaging'],
@@ -139,8 +159,9 @@ class MaterialLotController extends Controller
         }
 
         $lots = $query->paginate(15);
+        $canMoveFromTemporary = $user->isWarehouseDepartment() || $user->isWarehouseManager();
 
-        return view('material-lots.temporary-storage', compact('lots'));
+        return view('material-lots.temporary-storage', compact('lots', 'canMoveFromTemporary'));
     }
 
     /**
@@ -383,7 +404,8 @@ class MaterialLotController extends Controller
     {
         $user = auth()->user();
         abort_unless($user && (
-            $user->isWarehouseDepartment()
+            $user->isExecutiveBoardMember()
+            || $user->isWarehouseDepartment()
             || $user->isWarehouseManager()
             || $user->isITDepartment()
         ), 403);
@@ -396,8 +418,9 @@ class MaterialLotController extends Controller
             ->where('status', 'qc_passed_pending_receipt')
             ->orderBy('qc_at')
             ->paginate(30);
+        $canPostStockReceipt = $user->isWarehouseDepartment() || $user->isWarehouseManager();
 
-        return view('material-lots.ready-for-receipt', compact('lots'));
+        return view('material-lots.ready-for-receipt', compact('lots', 'canPostStockReceipt'));
     }
 
     public function postStockReceipt(MaterialLot $materialLot)

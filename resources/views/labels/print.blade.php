@@ -135,7 +135,7 @@
                         <div class="lot-info-row lot-batch-row"><span class="b">Số lô:</span><span class="batch-value b">{{ $label['batch'] }}</span></div>
                         <div class="lot-info-row"><span class="b">NSX:</span><span class="b fit-one-line">{{ $label['mfg'] }}</span></div>
                         <div class="lot-info-row"><span class="b">HSD:</span><span class="b fit-one-line">{{ $label['exp'] }}</span></div>
-                        <div class="lot-info-row" style="grid-template-columns: 9fr 3fr;"><span class="b fit-one-line">Khối lượng tịnh:</span><span class="b fit-one-line">{{ $label['weight'] }}</span></div>
+                        <div class="lot-info-row" style="grid-template-columns: 9fr 3fr;"><span class="b fit-one-line">Khối lượng tịnh:</span><span class="b fit-one-line">{{ empty($label['hide_net_weight']) ? $label['weight'] : '' }}</span></div>
                     </div>
 
                     <div class="b fit-one-line field-title" style="grid-column: 3 / 6; grid-row: 5 / 6;">Tên khoa học:</div>

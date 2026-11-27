@@ -234,7 +234,12 @@ class SalesOrderReturnController extends Controller
     {
         $user = auth()->user();
 
-        return $user && ($user->isITDepartment() || $user->isWarehouseDepartment() || $user->isQCDepartment());
+        return $user && (
+            $user->isExecutiveBoardMember()
+            || $user->isITDepartment()
+            || $user->isWarehouseDepartment()
+            || $user->isQCDepartment()
+        );
     }
 
     private function canReceiveReturns(): bool
