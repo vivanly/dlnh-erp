@@ -1,59 +1,146 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# DLNH ERP
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Hệ thống ERP nội bộ của Công ty Dược liệu Ninh Hiệp, xây dựng bằng Laravel 12, PHP 8.2 trở lên, MySQL và giao diện Blade/Vite. Tài liệu này dành cho lập trình viên tiếp nhận, phát triển và xử lý lỗi.
 
-## About Laravel
+## Bắt đầu trên Windows
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### Yêu cầu
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+- Git, PHP 8.2+ và Composer.
+- Docker Desktop đang chạy.
+- Kết nối mạng khi cài dependencies lần đầu.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+> Docker image được build từ `vendor/laravel/sail/runtimes/8.5`, nên cần cài Composer dependencies trước khi build.
 
-## Learning Laravel
+### Cài và chạy lần đầu
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+Mở PowerShell tại thư mục dự án:
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+composer install
+```
 
-## Laravel Sponsors
+Mở `.env` và cấu hình các giá trị phát triển cục bộ. Ví dụ:
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+```dotenv
+APP_NAME="DLNH ERP"
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://localhost:8000
+DB_CONNECTION=mysql
+DB_HOST=mysql
+DB_PORT=3306
+DB_DATABASE=dlnh_erp
+DB_USERNAME=sail
+DB_PASSWORD=password
+WWWUSER=1000
+WWWGROUP=1000
+```
 
-### Premium Partners
+Chỉ dùng mật khẩu ví dụ trên cho máy phát triển dùng riêng; không đưa thông tin đăng nhập thật vào Git. Tạo khóa ứng dụng rồi khởi động Docker:
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+```powershell
+php artisan key:generate
+docker compose up -d --build
+docker compose ps
+```
 
-## Contributing
+Chờ dịch vụ `mysql` sẵn sàng, sau đó tạo/cập nhật schema và build giao diện:
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+```powershell
+docker compose exec laravel.test php artisan migrate
+docker compose exec laravel.test npm install
+docker compose exec laravel.test npm run build
+```
 
-## Code of Conduct
+Mở <http://localhost:8000>. Muốn dừng các container:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```powershell
+docker compose down
+```
 
-## Security Vulnerabilities
+Không thêm `-v` vào lệnh dừng nếu cần giữ dữ liệu MySQL trong volume. Nếu máy đã có `.env`, không ghi đè file đó; kiểm tra và cập nhật từng giá trị cần thiết. Không chạy seeder trên môi trường dùng dữ liệu thật; xem [hướng dẫn phát hành](docs/production-deployment.md) trước mọi thao tác production.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Làm việc hằng ngày
 
-## License
+Khởi động Docker Desktop rồi chạy:
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```powershell
+docker compose up -d
+docker compose exec laravel.test php artisan test
+```
+
+Chạy một test hoặc nhóm test cụ thể:
+
+```powershell
+docker compose exec laravel.test php artisan test --filter=NotificationBellTest
+```
+
+Sau khi sửa CSS, JavaScript hoặc Blade có dùng Vite, build lại assets:
+
+```powershell
+docker compose exec laravel.test npm run build
+```
+
+Các lệnh Artisan khác chạy bên trong container theo cùng mẫu, ví dụ:
+
+```powershell
+docker compose exec laravel.test php artisan route:list
+docker compose exec laravel.test php artisan config:clear
+```
+
+## Tìm nơi cần sửa khi có lỗi
+
+1. Ghi lại URL/trang, thao tác vừa làm, tài khoản hoặc vai trò, dữ liệu liên quan, thời điểm và thông báo lỗi. Tái hiện lỗi trên môi trường phát triển hoặc staging; không thử nghiệm bằng cách sửa trực tiếp dữ liệu production.
+2. Với lỗi giao diện/trang, lần theo luồng: `routes/web.php` → controller trong `app/Http/Controllers/` → view trong `resources/views/`. Form có thể còn liên quan tới validation ở `app/Http/Requests/` và JavaScript trong `resources/js/`.
+3. Với lỗi quy tắc nghiệp vụ, kiểm tra service trong `app/Services/`, model/quan hệ trong `app/Models/`, và các nơi khác cập nhật cùng trạng thái hoặc sổ kho.
+4. Với lỗi dữ liệu, kiểm tra migrations trong `database/migrations/`; migration cho biết lịch sử thay đổi schema, còn model/controller cho biết cách ứng dụng đang dùng dữ liệu.
+5. Đọc log khi tái hiện lỗi:
+
+   ```powershell
+   Get-Content .\storage\logs\laravel.log -Tail 100
+   docker compose logs --tail 100 laravel.test
+   docker compose logs --tail 100 mysql
+   ```
+
+6. Sửa xong, chạy test liên quan và kiểm tra lại luồng nghiệp vụ bị ảnh hưởng. Với thay đổi tồn kho, trạng thái duyệt, quyền hoặc lô, kiểm thử hồi quy cả các bước liền kề.
+
+Để tìm nhanh tên route, controller, service hoặc thông báo lỗi trong PowerShell:
+
+```powershell
+Select-String -Path .\routes\web.php -Pattern "từ-khóa"
+Get-ChildItem .\app,.\resources -Recurse -File | Select-String -Pattern "từ-khóa"
+```
+
+## Lưu ý an toàn và dữ liệu
+
+- Không chạy `php artisan migrate:fresh` trên cơ sở dữ liệu có dữ liệu cần giữ: lệnh này xóa các bảng trước khi tạo lại.
+- Không sửa migration đã áp dụng trên môi trường dùng chung/production; tạo migration mới và kiểm thử trên database riêng.
+- Không chạy seeder, thay đổi `.env`, xóa dữ liệu hoặc áp dụng migration production nếu chưa được người phụ trách cho phép.
+- Không ghi mật khẩu, khóa ứng dụng, dữ liệu cá nhân hoặc nội dung nhạy cảm từ log vào commit hay ticket.
+- Quy trình triển khai production và sao lưu/khôi phục được ghi trong [docs/production-deployment.md](docs/production-deployment.md).
+
+## Tài liệu trong dự án
+
+- [Hướng dẫn sử dụng theo vai trò và quy trình nghiệp vụ](docs/user-guide.md)
+- [Bản đồ route, controller, view, model và dữ liệu](docs/system-admin-map.md)
+- [Kế hoạch kiểm thử, ghi nhận lỗi và hồi quy](docs/test-plan.md)
+- [Quy trình triển khai production bằng Docker và Git](docs/production-deployment.md)
+- [Ghi chú triển khai quy trình nhập kho và QC](WAREHOUSE_IMPLEMENTATION.md)
+- [Tóm tắt công việc nhập kho và QC](WORK_SUMMARY.md)
+
+## Các thư mục chính
+
+| Đường dẫn | Nội dung |
+|---|---|
+| `routes/` | Khai báo URL và route name |
+| `app/Http/Controllers/` | Điều phối request và phản hồi |
+| `app/Http/Requests/` | Validation request |
+| `app/Models/` | Model và quan hệ dữ liệu |
+| `app/Services/` | Luồng nghiệp vụ dùng chung |
+| `resources/views/` | Giao diện Blade |
+| `resources/js/`, `resources/css/` | JavaScript và CSS |
+| `database/migrations/` | Lịch sử thay đổi schema |
+| `tests/Feature/`, `tests/Unit/` | Kiểm thử tích hợp và unit |
+| `storage/logs/` | Log ứng dụng Laravel |
