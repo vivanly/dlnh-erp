@@ -988,6 +988,8 @@ class ProductionController extends Controller
             ->where('status', 'ready_to_ship')
             ->whereNotNull('qa_confirmed_at')
             ->whereNull('production_packaged_at')
+            ->whereNull('warehouse_packed_at')
+            ->whereNull('warehouse_confirmed_at')
             ->whereHas('items.lotAllocations', fn ($query) => $query->where('status', 'reserved'))
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
@@ -1015,7 +1017,7 @@ class ProductionController extends Controller
                     ->whereKey($order->id)
                     ->lockForUpdate()
                     ->firstOrFail();
-                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->production_packaged_at) {
+                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->production_packaged_at || $lockedOrder->warehouse_packed_at || $lockedOrder->warehouse_confirmed_at) {
                     throw new DomainException('Đơn chưa sẵn sàng đóng gói hoặc đã được xác nhận đóng gói.');
                 }
 

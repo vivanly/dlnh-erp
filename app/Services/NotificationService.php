@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\MaterialLot;
 use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionMonthlyPlan;
@@ -12,6 +13,7 @@ use App\Models\OrderItem;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
+use App\Models\SupplierReturnOrder;
 use App\Models\User;
 
 class NotificationService
@@ -91,6 +93,8 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isWarehouseDepartment()) {
+            $add('Lô vật tư trong kho tạm chờ chuyển kiểm tra', MaterialLot::where('status', 'temporary_stored')->count(), 'material-lots.temporary-storage');
+            $add('Phiếu trả nhà cung cấp chờ giao', SupplierReturnOrder::where('status', 'pending_dispatch')->count(), 'supplier-returns.index');
             $add(
                 'Vật tư QC đạt chờ nhập kho',
                 \App\Models\MaterialLot::where('status', 'qc_passed_pending_receipt')->count(),
@@ -129,6 +133,8 @@ class NotificationService
             $add('Đơn hàng cần đóng gói', Order::where('status', 'ready_to_ship')
                 ->whereNotNull('qa_confirmed_at')
                 ->whereNull('production_packaged_at')
+                ->whereNull('warehouse_packed_at')
+                ->whereNull('warehouse_confirmed_at')
                 ->whereHas('items.lotAllocations', fn ($query) => $query->where('status', 'reserved'))
                 ->count(), 'production.packaging.index');
         }
@@ -141,6 +147,9 @@ class NotificationService
         return Order::query()
             ->whereIn('status', ['pending_planning', 'waiting_production', 'processing', 'ready_to_ship', 'completed'])
             ->whereNotNull('qa_confirmed_at')
+            ->whereDoesntHave('items.lotAllocations', fn ($query) => $query
+                ->where('status', 'reserved')
+                ->whereHas('finishedBatch.productionOrder', fn ($production) => $production->whereNull('production_started_at')))
             ->with([
                 'items:id,order_id,quantity,finished_quantity,packaging_spec',
                 'items.lotAllocations' => fn ($query) => $query

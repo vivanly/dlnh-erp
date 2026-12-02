@@ -1579,3 +1579,124 @@ body.erp-guest-shell {
 
 .profile-cover::after { z-index: 0; }
 .profile-identity { position: relative; z-index: 2; }
+
+@media screen {
+    .erp-shell {
+        --erp-ink: #172b45;
+        --erp-line: #dce4ee;
+        --erp-canvas: #f1f4f8;
+        --erp-primary: #2355a0;
+    }
+
+    .erp-shell aside {
+        border-right-color: #dce4ee;
+        background: #fff;
+        box-shadow: 4px 0 18px rgb(15 23 42 / 4%);
+    }
+
+    .erp-sidebar-content { scrollbar-color: #c1ccda transparent; }
+    .erp-sidebar-brand {
+        border-bottom-color: #dce6f2;
+        background: #f3f7fc;
+    }
+    .erp-brand-mark { border-color: #dce4ee; border-radius: 0.45rem; }
+    .erp-brand-name, .erp-brand-link:hover .erp-brand-name { color: #1b385e; }
+    .erp-brand-tagline { color: #526b89; }
+    .erp-brand-dot { background: #4381c6; }
+    .erp-sidebar-navigation > p { color: #60738b; }
+    .erp-sidebar-navigation > p::after { background: #e2e8f0; }
+
+    .erp-sidebar-navigation > details:hover { background: #f2f6fb !important; }
+    .erp-sidebar-navigation > details[class*="bg-blue-50"] {
+        border-color: #bfd2ec !important;
+        background: #f2f7fd !important;
+        box-shadow: inset 3px 0 #3979c5;
+    }
+    .erp-sidebar-navigation > details > summary,
+    .erp-sidebar-navigation > a,
+    .erp-shell aside details[open] > summary { color: #40536d; }
+    .erp-sidebar-navigation > details > summary:hover,
+    .erp-sidebar-navigation > a:hover { background: #edf4fc; color: #1b477f; }
+    .erp-sidebar-navigation > details[class*="bg-blue-50"] > summary,
+    .erp-sidebar-navigation > details[class*="bg-blue-50"] > summary > div > svg,
+    .erp-sidebar-navigation > details[class*="bg-blue-50"] > summary > div > span {
+        color: #1d4f91;
+    }
+    .erp-sidebar-navigation > details[class*="bg-blue-50"] > summary { font-weight: 700; }
+    .erp-sidebar-navigation > details > summary > div > svg,
+    .erp-sidebar-navigation > details > summary > svg:last-child,
+    .erp-sidebar-navigation > a > svg { color: #61758f; }
+    .erp-sidebar-navigation > details > div { border-left-color: #d3dfed !important; }
+    .erp-sidebar-navigation > details > div > div {
+        margin-top: 0.75rem;
+        margin-bottom: 0.35rem;
+        color: #718198;
+        font-size: 0.59rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        line-height: 1.2;
+    }
+    .erp-sidebar-navigation > details > div > div::after { background: #dce5ef; }
+    .erp-sidebar-navigation > details > div > a {
+        gap: 0.45rem;
+        color: #344963;
+        font-size: 0.75rem;
+        font-weight: 600;
+        cursor: pointer;
+    }
+    .erp-sidebar-navigation > details > div > a::before {
+        width: 0.3rem;
+        height: 0.3rem;
+        flex: 0 0 0.3rem;
+        border-radius: 9999px;
+        background: #9aabc1;
+        content: "";
+        transition: background-color 140ms ease, transform 140ms ease;
+    }
+    .erp-sidebar-navigation > details > div > a:hover { background: #e8f1fc; color: #1b477f; }
+    .erp-sidebar-navigation > details > div > a:hover::before {
+        background: #3979c5;
+        transform: scale(1.2);
+    }
+    .erp-sidebar-navigation > details > div > a[class~="bg-blue-50"],
+    .erp-sidebar-navigation > a[class~="bg-blue-50"] {
+        border-color: #2459ad !important;
+        background: #2459ad !important;
+        box-shadow: inset 3px 0 #a9d2ff, 0 1px 3px rgb(23 43 77 / 18%);
+        color: #fff !important;
+        font-weight: 700;
+    }
+    .erp-sidebar-navigation > details > div > a[class~="bg-blue-50"]:hover,
+    .erp-sidebar-navigation > a[class~="bg-blue-50"]:hover { background: #1d4f91 !important; color: #fff !important; }
+    .erp-sidebar-navigation > details > div > a[class~="bg-blue-50"] > svg,
+    .erp-sidebar-navigation > a[class~="bg-blue-50"] > svg { color: #fff !important; }
+    .erp-sidebar-navigation > details > div > a[class~="bg-blue-50"]::before { background: #fff; }
+    .erp-sidebar-navigation > details > summary:focus-visible,
+    .erp-sidebar-navigation > a:focus-visible,
+    .erp-sidebar-navigation > details > div > a:focus-visible { outline-color: #3979c5; }
+
+    .erp-topbar {
+        border-bottom-color: var(--erp-line);
+        background: #fff;
+    }
+    .erp-page-toolbar { border-top-color: #e8edf4; }
+    .erp-main-column, .erp-shell main { background: var(--erp-canvas); }
+    .erp-main-content table thead th { background: #edf2f8; color: #40536d; }
+    .erp-main-content table tbody tr:hover { background-color: #f5f8fc; }
+
+    .dashboard-welcome-panel {
+        border-color: #d4e4f6;
+        border-left-color: #4381c6;
+        background: linear-gradient(110deg, #fff, #edf5fe);
+        color: #172b45;
+        box-shadow: 0 4px 14px rgb(15 35 65 / 5%);
+    }
+    .dashboard-welcome-greeting { color: #315d91; }
+    .dashboard-welcome-name { color: #172b45; }
+    .dashboard-welcome-role { color: #526b89; }
+    .dashboard-welcome-avatar:not(img) { background: #dceafb; color: #2355a0; }
+    .dashboard-welcome-clock { border-color: #c9d9ed; background: #fff; color: #314c6d; }
+    .dashboard-welcome-clock svg { color: #5275a2; }
+    .dashboard-welcome-profile { border-color: #2355a0; background: #2355a0; color: #fff; }
+    .dashboard-welcome-profile:hover { border-color: #1b477f; background: #1b477f; color: #fff; }
+}

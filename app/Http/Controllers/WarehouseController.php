@@ -302,7 +302,8 @@ class WarehouseController extends Controller
         $orders->getCollection()->each(function (Order $order) {
             $order->setAttribute(
                 'waiting_production_packaging',
-                ! $order->production_packaged_at && $order->items->contains(fn (OrderItem $item) => $item->lotAllocations->where('status', 'reserved')->isNotEmpty()),
+                ! $order->production_packaged_at && $order->items->contains(fn (OrderItem $item) => $item->lotAllocations
+                    ->where('status', 'reserved')->whereNotNull('production_finished_batch_id')->isNotEmpty()),
             );
         });
 

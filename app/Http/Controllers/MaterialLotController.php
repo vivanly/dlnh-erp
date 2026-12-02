@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CatalogItem;
 use App\Models\MaterialLot;
 use App\Models\MaterialLotInspection;
 use App\Models\MaterialStockMovement;
@@ -141,7 +142,7 @@ class MaterialLotController extends Controller
         $search = $validated['search'] ?? null;
 
         $query = MaterialLot::where('status', 'temporary_stored')
-            ->with(['catalogItem', 'purchaseOrderItem.purchaseOrder.supplier', 'temporaryStoredBy', 'materialReceipt']);
+            ->with(['purchaseOrderItem.purchaseOrder.supplier', 'temporaryStoredBy', 'materialReceipt']);
 
         if ($type) {
             $query->where('material_type', $type);
@@ -149,16 +150,22 @@ class MaterialLotController extends Controller
 
         if ($search) {
             $query->where(function ($searchQuery) use ($search) {
-                $searchQuery->whereHas('catalogItem', function ($q) use ($search) {
-                    $q->where('name', 'like', "%$search%")
-                      ->orWhere('sku', 'like', "%$search%");
-                })->orWhereHas('purchaseOrderItem.purchaseOrder.supplier', function ($q) use ($search) {
+                foreach (['raw_material', 'ingredient', 'accessory', 'excipient', 'packaging'] as $materialType) {
+                    $catalogModel = CatalogItem::modelForType($materialType);
+                    $searchQuery->orWhere(function ($q) use ($materialType, $catalogModel, $search) {
+                        $q->where('material_type', $materialType)
+                            ->whereIn('material_id', $catalogModel::where('name', 'like', "%{$search}%")
+                                ->orWhere('sku', 'like', "%{$search}%")
+                                ->select('id'));
+                    });
+                }
+                $searchQuery->orWhereHas('purchaseOrderItem.purchaseOrder.supplier', function ($q) use ($search) {
                     $q->where('name', 'like', "%$search%");
                 });
             });
         }
 
-        $lots = $query->paginate(15);
+        $lots = $query->paginate(15)->withQueryString();
         $canMoveFromTemporary = $user->isWarehouseDepartment() || $user->isWarehouseManager();
 
         return view('material-lots.temporary-storage', compact('lots', 'canMoveFromTemporary'));

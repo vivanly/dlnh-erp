@@ -27,7 +27,6 @@
             .erp-bell > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; border: 1px solid #e2e8f0; border-radius: 9999px; background: #fff; color: #475569; }
             .erp-bell > summary::-webkit-details-marker { display: none; }
             .erp-bell > summary:hover { background: #f1f5f9; }
-            .erp-bell.has-new > summary { border-color: #2563eb; color: #1d4ed8; }
             .erp-bell-badge { position: absolute; top: -.35rem; right: -.35rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; border-radius: 9999px; background: #dc2626; color: #fff; font-size: .65rem; font-weight: 700; line-height: 1.1rem; text-align: center; }
             .erp-bell-badge[hidden] { display: none; }
             .erp-bell-panel { position: absolute; right: 0; top: 2.5rem; z-index: 60; width: 20rem; max-height: 24rem; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: .5rem; background: #fff; box-shadow: 0 8px 24px rgb(15 23 42 / 15%); }
@@ -171,16 +170,11 @@
                 var list = document.getElementById('erp-bell-list');
                 var emptyText = @json(__('Không có việc nào cần xử lý.'));
                 var errorText = @json(__('Không thể tải thông báo. Vui lòng thử lại.'));
-                var lastTotal = null;
                 var loading = false;
 
                 function render(data) {
                     badge.textContent = data.total > 99 ? '99+' : data.total;
                     badge.hidden = data.total === 0;
-                    if (!bell.open && lastTotal !== null && data.total > lastTotal) {
-                        bell.classList.add('has-new');
-                    }
-                    lastTotal = data.total;
                     list.innerHTML = '';
                     if (!data.items.length) {
                         var empty = document.createElement('div');
@@ -216,7 +210,6 @@
                         .catch(function (error) {
                             console.error('Unable to load notifications:', error);
                             badge.hidden = true;
-                            lastTotal = null;
                             list.innerHTML = '';
                             var message = document.createElement('div');
                             message.className = 'erp-bell-empty';
@@ -232,7 +225,6 @@
                 document.addEventListener('visibilitychange', load);
                 bell.addEventListener('toggle', function () {
                     if (bell.open) {
-                        bell.classList.remove('has-new');
                         load();
                     }
                 });
@@ -254,6 +246,53 @@
                         userMenu.querySelector('summary')?.focus();
                     }
                 });
+            })();
+        </script>
+        <script>
+            (function () {
+                var sidebar = document.querySelector('.erp-sidebar-content');
+                if (sidebar) {
+                    var storageKey = 'erp-sidebar-scroll-top';
+                    var savedScrollTop = Number(sessionStorage.getItem(storageKey));
+                    if (Number.isFinite(savedScrollTop) && savedScrollTop >= 0) {
+                        sidebar.scrollTop = savedScrollTop;
+                    }
+
+                    function saveScrollPosition() {
+                        sessionStorage.setItem(storageKey, String(sidebar.scrollTop));
+                    }
+
+                    sidebar.addEventListener('scroll', saveScrollPosition, { passive: true });
+                    sidebar.addEventListener('click', function (event) {
+                        var link = event.target.closest('a');
+                        if (link && sidebar.contains(link) && link.target !== '_blank') {
+                            saveScrollPosition();
+                        }
+                    });
+                    window.addEventListener('pagehide', saveScrollPosition);
+                }
+
+                var breadcrumb = document.querySelector('.erp-breadcrumb');
+                var currentLabel = breadcrumb && breadcrumb.querySelector('span');
+                var activeLink = document.querySelector('.erp-sidebar-navigation a[class~="bg-blue-50"]');
+                if (!currentLabel || !activeLink) return;
+
+                var itemLabel = activeLink.textContent.trim().replace(/\s+/g, ' ');
+                var parentMenu = activeLink.closest('details');
+                var parentLabel = parentMenu && parentMenu.querySelector('summary span');
+                if (!parentLabel) {
+                    currentLabel.textContent = itemLabel;
+                    return;
+                }
+
+                var separator = currentLabel.previousElementSibling.cloneNode(true);
+                currentLabel.textContent = parentLabel.textContent.trim();
+
+                var item = document.createElement('span');
+                item.textContent = itemLabel;
+                item.setAttribute('aria-current', 'page');
+                breadcrumb.appendChild(separator);
+                breadcrumb.appendChild(item);
             })();
         </script>
         @stack('scripts')

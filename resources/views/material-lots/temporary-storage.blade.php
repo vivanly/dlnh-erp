@@ -36,13 +36,14 @@
                     </thead>
                     <tbody class="divide-y divide-slate-200">
                         @forelse($lots as $lot)
+                            @php($catalogItem = $lot->catalog_item)
                             <tr class="align-top hover:bg-slate-50">
                                 <td class="p-2.5 border-r font-medium">
                                     <span class="inline-block mb-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full {{ $lot->material_type === 'raw_material' ? 'bg-emerald-100 text-emerald-800' : 'bg-violet-100 text-violet-800' }}">
                                         {{ \App\Models\CatalogItem::labelForType($lot->material_type) }}
                                     </span>
-                                    <div class="font-semibold">{{ $lot->catalog_item->name ?? '---' }}</div>
-                                    <div class="text-[10px] text-slate-500">{{ $lot->catalog_item->sku ?? '' }}</div>
+                                    <div class="font-semibold">{{ $catalogItem->name ?? '---' }}</div>
+                                    <div class="text-[10px] text-slate-500">{{ $catalogItem->sku ?? '' }}</div>
                                 </td>
                                 <td class="p-2.5 border-r">
                                     <div class="font-semibold">{{ $lot->purchaseOrderItem->purchaseOrder->supplier->name ?? '---' }}</div>

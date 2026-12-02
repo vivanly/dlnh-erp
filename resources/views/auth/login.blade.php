@@ -1,7 +1,7 @@
 <x-guest-layout>
 <div>
     <div class="mb-7">
-        <p class="mb-2.5 inline-flex items-center gap-2 rounded-full bg-[#edf3eb] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#45694b]">
+        <p class="mb-2.5 inline-flex items-center gap-2 rounded-full bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-blue-800">
             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M20 4c-8.5 0-14 4.1-14 10a6 6 0 0 0 6 6c5.9 0 10-5.5 8-16Z" />
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 21c2-5 5.5-8.5 11-11" />
@@ -25,7 +25,7 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M16 20H5a2 2 0 0 1-2-2v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1a2 2 0 0 1-1 1.732M15 4.5a4 4 0 1 1 0 8 4 4 0 0 1 0-8ZM19 8h3m-1.5-1.5v3" />
                     </svg>
                 </span>
-                <input id="employee_code" class="block w-full rounded-lg border border-slate-200 bg-white py-3 pl-10 pr-4 text-[13px] text-slate-900 shadow-sm shadow-slate-900/[0.02] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-[#527c4f] focus:ring-4 focus:ring-[#527c4f]/10" type="text" name="employee_code" value="{{ old('employee_code') }}" placeholder="{{ __('Nhập mã nhân viên') }}" required autofocus autocomplete="username">
+                <input id="employee_code" class="block w-full rounded-lg border border-slate-200 bg-white py-3 pl-10 pr-4 text-[13px] text-slate-900 shadow-sm shadow-slate-900/[0.02] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" type="text" name="employee_code" value="{{ old('employee_code') }}" placeholder="{{ __('Nhập mã nhân viên') }}" required autofocus autocomplete="username">
             </div>
             <x-input-error :messages="$errors->get('employee_code')" class="mt-2" />
         </div>
@@ -39,25 +39,25 @@
                         <path stroke-linecap="round" stroke-linejoin="round" d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3" />
                     </svg>
                 </span>
-                <input id="password" class="block w-full rounded-lg border border-slate-200 bg-white py-3 pl-10 pr-4 text-[13px] text-slate-900 shadow-sm shadow-slate-900/[0.02] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-[#527c4f] focus:ring-4 focus:ring-[#527c4f]/10" type="password" name="password" placeholder="{{ __('Nhập mật khẩu') }}" required autocomplete="current-password">
+                <input id="password" class="block w-full rounded-lg border border-slate-200 bg-white py-3 pl-10 pr-4 text-[13px] text-slate-900 shadow-sm shadow-slate-900/[0.02] outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10" type="password" name="password" placeholder="{{ __('Nhập mật khẩu') }}" required autocomplete="current-password">
             </div>
             <x-input-error :messages="$errors->get('password')" class="mt-2" />
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-3 pt-0.5">
             <label for="remember_me" class="inline-flex cursor-pointer items-center gap-2 text-[13px] text-slate-600">
-                <input id="remember_me" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-[#315c40] shadow-sm focus:ring-[#527c4f]/30" name="remember">
+                <input id="remember_me" type="checkbox" class="h-4 w-4 rounded border-slate-300 text-blue-700 shadow-sm focus:ring-blue-500/30" name="remember">
                 <span>{{ __('Remember me') }}</span>
             </label>
 
             @if (Route::has('password.request'))
-                <a class="rounded text-[13px] font-semibold text-[#315c40] transition hover:text-[#173d32] hover:underline focus:outline-none focus:ring-2 focus:ring-[#527c4f]/40 focus:ring-offset-2" href="{{ route('password.request') }}">
+                <a class="rounded text-[13px] font-semibold text-blue-700 transition hover:text-blue-900 hover:underline focus:outline-none focus:ring-2 focus:ring-blue-500/40 focus:ring-offset-2" href="{{ route('password.request') }}">
                     {{ __('Forgot your password?') }}
                 </a>
             @endif
         </div>
 
-        <button type="submit" class="group mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-[#244b36] px-5 py-3 text-[13px] font-semibold text-white shadow-md shadow-[#244b36]/15 transition hover:-translate-y-0.5 hover:bg-[#173d32] hover:shadow-lg hover:shadow-[#244b36]/20 focus:outline-none focus:ring-4 focus:ring-[#527c4f]/25 active:translate-y-0">
+        <button type="submit" class="group mt-1 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-5 py-3 text-[13px] font-semibold text-white shadow-md shadow-blue-900/15 transition hover:-translate-y-0.5 hover:bg-blue-800 hover:shadow-lg hover:shadow-blue-900/20 focus:outline-none focus:ring-4 focus:ring-blue-500/25 active:translate-y-0">
             {{ __('Log in') }}
             <svg class="h-4 w-4 transition-transform group-hover:translate-x-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
@@ -66,7 +66,7 @@
     </form>
 
     <div class="mt-5 flex items-center justify-center gap-2 text-[11px] text-slate-400">
-        <svg class="h-4 w-4 text-[#68816b]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <svg class="h-4 w-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 3 5 6v5c0 4.6 2.9 8.4 7 10 4.1-1.6 7-5.4 7-10V6l-7-3Z" />
             <path stroke-linecap="round" stroke-linejoin="round" d="m9 12 2 2 4-4" />
         </svg>

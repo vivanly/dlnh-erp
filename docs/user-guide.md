@@ -29,7 +29,7 @@ Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang 
 4. Sau khi lưu hoặc duyệt, đọc thông báo thành công/lỗi và kiểm tra lại trạng thái mới. Lỗi xác thực thường được hiển thị ngay trên màn hình; sửa trường được nêu rồi gửi lại.
 5. Sử dụng các bộ lọc và phân trang để tìm hồ sơ cũ. Mã đơn, mã lô và mã lệnh là các thông tin tra cứu hữu ích nhất.
 
-Nút **Thông báo** trên thanh đầu trang tổng hợp số việc theo quyền và dẫn tới màn hình xử lý. QA nhận thông báo lệnh chờ gán lô; Kho nhận thông báo lệnh đã có lô chờ xuất nguyên liệu, lệnh chờ xác nhận hoàn tất và đơn đã đóng chờ xác nhận gửi. Số trên chuông là tổng các mục công việc, không nhất thiết là số hồ sơ duy nhất. Nếu tải lỗi, mở lại chuông hoặc tải lại trang.
+Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang chờ theo quyền và dẫn tới màn hình xử lý. QA nhận thông báo lệnh chờ gán lô; Kho nhận thông báo lô trong kho tạm chờ chuyển kiểm tra, phiếu trả nhà cung cấp chờ giao, lệnh chờ xuất nguyên liệu hoặc xác nhận hoàn tất và đơn đã đóng chờ xác nhận gửi. Số trên chuông là tổng số lượt việc trong các mục, không nhất thiết là số hồ sơ duy nhất. Chuông không lưu lịch sử thông báo hoặc trạng thái đã đọc/chưa đọc. Nếu tải lỗi, mở lại chuông hoặc tải lại trang.
 
 ### Trạng thái cần phân biệt
 

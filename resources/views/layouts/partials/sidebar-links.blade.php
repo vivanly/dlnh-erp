@@ -133,11 +133,11 @@
     @endif
 
     @if($currentUser)
-        <details class="group/menu rounded-md border {{ request()->routeIs(['warehouse.*', 'supplier-returns*']) ? 'bg-blue-50/50 border-blue-200' : 'bg-slate-50 border-slate-200 hover:bg-slate-100' }} transition" {{ request()->routeIs(['warehouse.*', 'supplier-returns*']) ? 'open' : '' }}>
+        <details class="group/menu rounded-md border {{ request()->routeIs(['warehouse.*', 'supplier-returns*', 'material-lots.temporary-storage']) ? 'bg-blue-50/50 border-blue-200' : 'bg-slate-50 border-slate-200 hover:bg-slate-100' }} transition" {{ request()->routeIs(['warehouse.*', 'supplier-returns*', 'material-lots.temporary-storage']) ? 'open' : '' }}>
             <summary class="list-none cursor-pointer flex items-center justify-between px-3 py-2 text-xs font-medium text-slate-600 hover:text-slate-900">
                 <div class="flex items-center gap-2.5">
-                    <svg class="w-4 h-4 text-slate-500 {{ request()->routeIs(['warehouse.*', 'supplier-returns*']) ? 'text-blue-600' : '' }}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18v13H3zM3 7l2-4h14l2 4M8 11v5m4-5v5m4-5v5"></path></svg>
-                    <span class="{{ request()->routeIs(['warehouse.*', 'supplier-returns*']) ? 'text-blue-700 font-semibold' : '' }}">Kho</span>
+                    <svg class="w-4 h-4 text-slate-500 {{ request()->routeIs(['warehouse.*', 'supplier-returns*', 'material-lots.temporary-storage']) ? 'text-blue-600' : '' }}" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7h18v13H3zM3 7l2-4h14l2 4M8 11v5m4-5v5m4-5v5"></path></svg>
+                    <span class="{{ request()->routeIs(['warehouse.*', 'supplier-returns*', 'material-lots.temporary-storage']) ? 'text-blue-700 font-semibold' : '' }}">Kho</span>
                 </div>
                 <svg class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200 group-open/menu:rotate-180" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"></path></svg>
             </summary>
