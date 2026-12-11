@@ -19,6 +19,11 @@ class PurchaseOrder extends Model
         'expected_delivery_date',
         'status',
         'warehouse_confirmed_at',
+        'approved_at',
+        'approved_by',
+        'rejection_reason',
+        'rejected_at',
+        'rejected_by',
         'subtotal',
         'tax_amount',
         'grand_total',
@@ -27,7 +32,19 @@ class PurchaseOrder extends Model
 
     protected $casts = [
         'warehouse_confirmed_at' => 'datetime',
+        'approved_at' => 'datetime',
+        'rejected_at' => 'datetime',
     ];
+
+    public function approvedBy()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public function rejectedBy()
+    {
+        return $this->belongsTo(User::class, 'rejected_by');
+    }
 
     // Quan hệ với Nhà cung cấp
     public function supplier()

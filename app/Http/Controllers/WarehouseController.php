@@ -1033,9 +1033,14 @@ class WarehouseController extends Controller
             'items.product',
             'items.lotAllocations.supplierBatch',
             'items.lotAllocations.finishedBatch',
+            'deliveryAssignments.driver',
         ]);
 
         $shipmentBlockers = [];
+        $openAssignment = $order->deliveryAssignments->whereNull('shipped_at')->sortBy('scheduled_date')->first();
+        if (! $openAssignment) {
+            $shipmentBlockers[] = 'Kế hoạch chưa phân bổ xe giao hàng cho đơn này.';
+        }
         foreach ($order->items as $item) {
             foreach ($item->lotAllocations->where('status', 'reserved') as $allocation) {
                 if ($allocation->finishedBatch && (! $allocation->finishedBatch->qc_test_report_file || $allocation->finishedBatch->qc_result !== 'passed')) {
@@ -1050,7 +1055,7 @@ class WarehouseController extends Controller
 
         $canManageWarehouse = $this->canManageWarehouse();
 
-        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers'));
+        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers', 'openAssignment'));
     }
 
     public function confirmSalesOrder(Request $request, Order $order)
@@ -1152,6 +1157,11 @@ class WarehouseController extends Controller
                     throw new DomainException('Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
                 }
 
+                $assignment = $lockedOrder->deliveryAssignments()->whereNull('shipped_at')->orderBy('scheduled_date')->lockForUpdate()->first();
+                if (! $assignment) {
+                    throw new DomainException('Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
+                }
+
                 foreach ($lockedOrder->items as $item) {
                     foreach ($item->lotAllocations->where('status', 'reserved') as $allocation) {
                         if ($allocation->production_finished_batch_id) {
@@ -1200,6 +1210,8 @@ class WarehouseController extends Controller
                         $allItemsShipped = false;
                     }
                 }
+
+                $assignment->update(['shipped_at' => now()]);
 
                 $lockedOrder->update([
                     'status' => $allItemsShipped ? 'completed' : 'ready_to_ship',

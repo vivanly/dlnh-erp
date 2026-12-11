@@ -323,6 +323,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(100, $batch->fresh()->current_quantity);
         $this->assertEquals(0, $batch->fresh()->pending_warehouse_quantity);
 
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertRedirect(route('warehouse.sales-orders'))
@@ -556,6 +557,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertOk()
             ->assertSee('Xác nhận đã gửi hàng');
 
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertRedirect(route('warehouse.sales-orders'));
@@ -573,6 +575,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 2]])
             ->assertRedirect(route('warehouse.sales-orders'));
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertRedirect(route('warehouse.sales-orders'));
@@ -637,6 +640,7 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'reserved',
         ]);
 
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertRedirect(route('warehouse.sales-orders'))
@@ -844,6 +848,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertDontSee('name="ppcb_id"', false)
             ->assertDontSee('name="license_number"', false);
 
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))
@@ -969,6 +974,7 @@ class SalesOrderShipmentTest extends TestCase
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
             ->assertRedirect(route('warehouse.sales-orders'))
             ->assertSessionHas('success');
+        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertSessionHas('error');

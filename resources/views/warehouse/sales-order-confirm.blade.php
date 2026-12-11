@@ -24,6 +24,17 @@
                 <div><span class="block text-[10px] uppercase text-slate-500">Ghi chú</span>{{ $order->notes ?: '---' }}</div>
             </div>
 
+            <div class="bg-white border border-slate-300 p-3 text-xs">
+                <span class="block text-[10px] uppercase text-slate-500">Xe giao hàng do Kế hoạch phân bổ</span>
+                @if($openAssignment)
+                    <strong class="font-mono">{{ $openAssignment->vehicle_plate }}</strong>
+                    · Lái xe: {{ $openAssignment->driver_label }}{{ $openAssignment->driver_phone ? ' · '.$openAssignment->driver_phone : '' }}
+                    · Ngày giao: {{ $openAssignment->scheduled_date->format('d/m/Y') }}
+                @else
+                    <span class="font-semibold text-rose-700">Chưa phân bổ xe</span>
+                @endif
+            </div>
+
             @if($order->warehouse_packed_at)
                 <div class="bg-white border border-slate-300">
                     <div class="p-3 bg-slate-100 border-b border-slate-300">
@@ -37,7 +48,7 @@
                                     <li>{{ $blocker }}</li>
                                 @endforeach
                             </ul>
-                            <p class="mt-1">Sau khi QC cập nhật hồ sơ, tải lại trang để xác nhận gửi.</p>
+                            <p class="mt-1">Sau khi xử lý xong các điều kiện trên, tải lại trang để xác nhận gửi.</p>
                         </div>
                     @endif
                     <div class="overflow-x-auto">

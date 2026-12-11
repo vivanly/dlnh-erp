@@ -109,6 +109,16 @@
                 <div class="bg-rose-50 border border-rose-300 p-3 text-xs">
                     <span class="font-bold text-rose-900 uppercase block">Lý do từ chối:</span>
                     <p class="text-rose-700 italic mt-1">"{{ $purchaseOrder->rejection_reason }}"</p>
+                    @if($purchaseOrder->rejected_at)
+                        <p class="mt-1 text-rose-900">Từ chối bởi: <strong>{{ $purchaseOrder->rejectedBy->name ?? '---' }}</strong> · {{ $purchaseOrder->rejected_at->format('d/m/Y H:i') }}</p>
+                    @endif
+                </div>
+            @endif
+
+            @if($purchaseOrder->approved_at)
+                <div class="bg-emerald-50 border border-emerald-300 p-3 text-xs text-emerald-900">
+                    <span class="font-bold uppercase">Đã duyệt bởi:</span>
+                    {{ $purchaseOrder->approvedBy->name ?? '---' }} · {{ $purchaseOrder->approved_at->format('d/m/Y H:i') }}
                 </div>
             @endif
 

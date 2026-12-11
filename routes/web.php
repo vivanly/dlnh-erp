@@ -18,6 +18,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\WarehouseController;
 use App\Http\Controllers\SalesOrderReturnController;
+use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\BomController;
 use App\Http\Controllers\ProductionController;
 use App\Http\Controllers\ProductionMonthlyPlanController;
@@ -273,8 +274,6 @@ Route::middleware('auth')->group(function () {
     Route::post('/purchase-orders/{purchaseOrder}/submit', [PurchaseOrderController::class, 'submit'])->name('purchase-orders.submit');
     Route::post('/purchase-orders/{purchaseOrder}/approve', [PurchaseOrderController::class, 'approve'])->name('purchase-orders.approve');
     Route::post('/purchase-orders/{purchaseOrder}/reject', [PurchaseOrderController::class, 'reject'])->name('purchase-orders.reject');
-    Route::put('/purchase-orders/{purchaseOrder}/complete-inspection', [PurchaseOrderController::class, 'completeWithInspection'])->name('purchase-orders.complete-inspection');
-    Route::get('/purchase-orders/{purchaseOrder}/pdf', [PurchaseOrderController::class, 'exportPdf'])->name('purchase-orders.pdf');
 
     // ==========================================
     // MODULE: QUẢN LÝ NHẬN HÀNG & KIỂM ĐỊNH QC (GOODS RECEIPTS)
@@ -387,6 +386,15 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::get('/production-planning/history', [OrderController::class, 'productionPlanningHistory'])->name('production-planning.history');
     Route::post('/production-planning/orders/{order}/plan', [OrderController::class, 'sendToProduction'])->name('production-planning.plan');
     Route::get('/orders/suggested-code', [OrderController::class, 'suggestedCode'])->name('orders.suggested-code');
+
+    // Kế hoạch phân bổ xe giao hàng; Kinh doanh/Thầu xác nhận giao, theo dõi và khóa đơn
+    Route::get('/delivery-planning', [DeliveryController::class, 'planning'])->name('delivery-planning.index');
+    Route::post('/delivery-planning/orders/{order}/assign', [DeliveryController::class, 'assign'])->name('delivery-planning.assign');
+    Route::delete('/delivery-planning/assignments/{assignment}', [DeliveryController::class, 'unassign'])->name('delivery-planning.unassign');
+    Route::get('/delivery-tracking', [DeliveryController::class, 'tracking'])->name('delivery-tracking.index');
+    Route::post('/delivery-tracking/orders/{order}/confirm', [DeliveryController::class, 'confirmDelivered'])->name('delivery-tracking.confirm');
+    Route::post('/delivery-tracking/orders/{order}/issue', [DeliveryController::class, 'reportIssue'])->name('delivery-tracking.issue');
+    Route::post('/delivery-tracking/orders/{order}/lock', [DeliveryController::class, 'lock'])->name('delivery-tracking.lock');
     Route::resource('orders', OrderController::class);
     Route::post('/orders/{order}/items', [OrderItemController::class, 'store'])->name('order-items.store');
     Route::delete('/order-items/{item}', [OrderItemController::class, 'destroy'])->name('order-items.destroy');

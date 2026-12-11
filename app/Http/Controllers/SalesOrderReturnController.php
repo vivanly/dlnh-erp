@@ -29,6 +29,7 @@ class SalesOrderReturnController extends Controller
         ])
             ->where('status', 'completed')
             ->whereNotNull('warehouse_confirmed_at')
+            ->whereNull('locked_at')
             ->where('warehouse_confirmed_at', '>=', now()->subDays(30))
             ->latest('warehouse_confirmed_at')
             ->get();
@@ -74,6 +75,9 @@ class SalesOrderReturnController extends Controller
                     || $lockedOrder->warehouse_confirmed_at->lt(now()->subDays(30))
                 ) {
                     throw new DomainException('Chỉ nhận hàng trả trong vòng 30 ngày kể từ khi đơn được giao.');
+                }
+                if ($lockedOrder->locked_at) {
+                    throw new DomainException('Đơn hàng đã được Kinh doanh/Thầu khóa sau khi xác nhận đạt; không nhận hàng trả.');
                 }
 
                 $return = SalesOrderReturn::create([

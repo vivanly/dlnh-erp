@@ -73,6 +73,7 @@
                             <option value="processing" {{ request('status') == 'processing' ? 'selected' : '' }}>Đang sản xuất</option>
                             <option value="ready_to_ship" {{ request('status') == 'ready_to_ship' ? 'selected' : '' }}>Chờ xuất giao</option>
                             <option value="completed" {{ request('status') == 'completed' ? 'selected' : '' }}>Hoàn thành</option>
+                            <option value="cancelled" {{ request('status') == 'cancelled' ? 'selected' : '' }}>Đã hủy</option>
                         </select>
                     </div>
                     <div class="flex items-center justify-end gap-2 md:col-span-2 xl:col-span-4">
@@ -154,6 +155,7 @@
                                             'processing' => 'Đang sản xuất',
                                             'ready_to_ship' => 'Chờ đóng gói / giao',
                                             'completed' => 'Hoàn tất',
+                                            'cancelled' => 'Đã hủy',
                                         ][$order->status] ?? $order->status }}</span>
                                         @if($order->status === 'sales_rejected' && $order->sales_rejection_reason)
                                             <span class="max-w-48 text-[9px] text-rose-700">Lý do: {{ $order->sales_rejection_reason }}</span>

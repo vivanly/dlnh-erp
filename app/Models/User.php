@@ -266,6 +266,20 @@ class User extends Authenticatable
         return $this->isITDepartment() && ! $this->isExecutiveBoardMember();
     }
 
+    // Kinh doanh hoặc Thầu xác nhận giao thành công, theo dõi và khóa đơn
+    public function canConfirmDelivery(): bool
+    {
+        return $this->isSalesDepartment()
+            || $this->isDepartment('THAU')
+            || $this->isBiddingDirector();
+    }
+
+    // Kế hoạch phân bổ xe giao hàng
+    public function canPlanDelivery(): bool
+    {
+        return $this->isPlanningDepartment();
+    }
+
     // Kiểm tra quyền xác nhận nhà cung cấp đã giao hàng
     public function canConfirmSupplierDelivery()
     {

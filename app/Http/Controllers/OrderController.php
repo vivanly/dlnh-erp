@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Ppcb;
 use App\Models\ProductionMonthlyPlan;
+use App\Models\SalesOrderLotAllocation;
 use Carbon\Carbon;
 use App\Services\SalesOrderPlanner;
 use DomainException;
@@ -312,17 +313,28 @@ class OrderController extends Controller
     public function rejectProductionPlan(Request $request, Order $order)
     {
         abort_unless($this->canApproveProductionPlan(auth()->user()), 403);
-        $validated = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'max:1000'],
+            'decision' => ['nullable', 'in:rework,cancel'],
+        ]);
+        $cancel = ($validated['decision'] ?? 'rework') === 'cancel';
 
         try {
-            DB::transaction(function () use ($order, $validated) {
+            DB::transaction(function () use ($order, $validated, $cancel) {
                 $lockedOrder = Order::with('productionOrders')->whereKey($order->id)->lockForUpdate()->firstOrFail();
                 if ($lockedOrder->status !== 'pending_production_approval') {
                     throw new DomainException('Kế hoạch không còn chờ duyệt.');
                 }
                 $lockedOrder->productionOrders()->where('status', 'pending_director_approval')->delete();
+
+                if ($cancel) {
+                    SalesOrderLotAllocation::whereIn('order_item_id', $lockedOrder->items()->pluck('id'))
+                        ->where('status', 'reserved')
+                        ->update(['status' => 'cancelled']);
+                }
+
                 $lockedOrder->update([
-                    'status' => 'pending_planning',
+                    'status' => $cancel ? 'cancelled' : 'pending_planning',
                     'production_plan_approved_at' => null,
                     'production_plan_approved_by' => null,
                     'production_plan_rejection_reason' => trim($validated['reason']),
@@ -332,7 +344,9 @@ class OrderController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã trả kế hoạch về Kế hoạch để điều chỉnh.');
+        return back()->with('success', $cancel
+            ? 'Đã hủy đơn hàng và giải phóng lượng tồn đã giữ.'
+            : 'Đã trả kế hoạch về Kế hoạch để điều chỉnh.');
     }
 
     /**
@@ -489,6 +503,9 @@ class OrderController extends Controller
             'productionPlanApprovedBy',
             'productionPackagedBy',
             'warehouseStockCheckedBy',
+            'deliveryAssignments',
+            'deliveryConfirmedBy',
+            'lockedBy',
             'productionOrders.finishedBatches',
         ])->findOrFail($id);
         $canManageLockedOrders = $this->isItOrAdmin(auth()->user());

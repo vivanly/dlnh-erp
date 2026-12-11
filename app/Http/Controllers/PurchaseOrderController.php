@@ -329,7 +329,9 @@ class PurchaseOrderController extends Controller
 
             $purchaseOrder->update([
                 'status' => 'pending',
-                'rejection_reason' => null
+                'rejection_reason' => null,
+                'rejected_at' => null,
+                'rejected_by' => null,
             ]);
 
             return back()->with('success', 'Đã gửi đơn mua dược liệu tới bộ phận Kinh doanh.');
@@ -361,6 +363,9 @@ class PurchaseOrderController extends Controller
                 'status' => 'approved',
                 'approved_at' => now(),
                 'approved_by' => auth()->id(),
+                'rejection_reason' => null,
+                'rejected_at' => null,
+                'rejected_by' => null,
             ]);
 
             return back()->with('success', 'Đã phê duyệt đơn hàng thành công.');
@@ -384,7 +389,11 @@ class PurchaseOrderController extends Controller
 
             $purchaseOrder->update([
                 'status' => 'rejected',
-                'rejection_reason' => $request->rejection_reason
+                'rejection_reason' => $request->rejection_reason,
+                'rejected_at' => now(),
+                'rejected_by' => auth()->id(),
+                'approved_at' => null,
+                'approved_by' => null,
             ]);
 
             return back()->with('success', 'Đã từ chối đơn hàng.');

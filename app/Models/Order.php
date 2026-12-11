@@ -36,6 +36,12 @@ class Order extends Model
         'production_plan_rejection_reason',
         'production_packaged_at',
         'production_packaged_by',
+        'delivery_confirmed_at',
+        'delivery_confirmed_by',
+        'delivery_issue_note',
+        'delivery_issue_reported_at',
+        'locked_at',
+        'locked_by',
     ];
 
     protected $casts = [
@@ -46,6 +52,9 @@ class Order extends Model
         'sales_approved_at' => 'datetime',
         'production_plan_approved_at' => 'datetime',
         'production_packaged_at' => 'datetime',
+        'delivery_confirmed_at' => 'datetime',
+        'delivery_issue_reported_at' => 'datetime',
+        'locked_at' => 'datetime',
     ];
 
     /**
@@ -71,6 +80,32 @@ class Order extends Model
     public function returns()
     {
         return $this->hasMany(SalesOrderReturn::class, 'order_id');
+    }
+
+    public function deliveryAssignments()
+    {
+        return $this->hasMany(DeliveryAssignment::class, 'order_id');
+    }
+
+    public function deliveryConfirmedBy()
+    {
+        return $this->belongsTo(User::class, 'delivery_confirmed_by');
+    }
+
+    public function lockedBy()
+    {
+        return $this->belongsTo(User::class, 'locked_by');
+    }
+
+    public function hasOpenDeliveryIssue(): bool
+    {
+        if (! $this->delivery_issue_reported_at) {
+            return false;
+        }
+
+        $received = $this->returns()->where('received_at', '>=', $this->delivery_issue_reported_at)->exists();
+
+        return ! $received || $this->returns()->where('status', 'pending_inspection')->exists();
     }
 
     public function isApproved(): bool

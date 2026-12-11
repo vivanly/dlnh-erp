@@ -17,6 +17,7 @@
                         'processing' => 'Đang sản xuất',
                         'ready_to_ship' => 'Chờ đóng gói / giao',
                         'completed' => 'Hoàn tất',
+                        'cancelled' => 'Đã hủy',
                     ][$order->status] ?? $order->status;
                 @endphp
                 <span class="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-none text-xs font-semibold uppercase">{{ $orderStatusLabel }}</span>

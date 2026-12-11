@@ -173,6 +173,19 @@ class OrderProgressTimeline
                 true
             );
 
+            $deliveryAssignments = $order->deliveryAssignments;
+            $currentAssignment = $deliveryAssignments->whereNull('shipped_at')->sortBy('scheduled_date')->first()
+                ?? $deliveryAssignments->sortByDesc('id')->first();
+            $add(
+                'delivery_plan',
+                'Kế hoạch phân bổ xe giao hàng',
+                $deliveryAssignments->isNotEmpty() || $status === 'completed',
+                $currentAssignment?->created_at,
+                $currentAssignment ? $currentAssignment->vehicle_plate.' · '.$currentAssignment->driver_label : null,
+                true,
+                by: $currentAssignment?->assignedBy?->name
+            );
+
             $orderedQuantity = (float) $items->sum(fn ($item) => (float) $item->quantity);
             $shippedQuantity = (float) $items->sum(fn ($item) => (float) $item->actual_quantity);
             $add(
@@ -184,13 +197,32 @@ class OrderProgressTimeline
             );
         }
 
+        $add(
+            'delivery_confirmation',
+            'Kinh doanh / Thầu xác nhận giao thành công',
+            (bool) $order->delivery_confirmed_at,
+            $order->delivery_confirmed_at,
+            $order->delivery_issue_reported_at ? 'Báo hàng không đạt: '.$order->delivery_issue_note : null,
+            true,
+            by: $order->deliveryConfirmedBy?->name
+        );
+        $add(
+            'order_lock',
+            'Theo dõi đơn hàng và khóa đơn',
+            (bool) $order->locked_at,
+            $order->locked_at,
+            null,
+            true,
+            by: $order->lockedBy?->name
+        );
+
         $activeKey = $this->activeStage($order, $productionOrders, $hasInternalLots, $items);
 
         return collect($stages)->map(function (array $stage) use ($activeKey, $status): array {
             // A completed order is only marked completed after shipment. Older orders may
             // lack individual stage timestamps, so use the final order status as the
             // source of truth instead of leaving those stages as "pending".
-            if ($status === 'completed' && $stage['applicable'] && ! $stage['done']) {
+            if ($status === 'completed' && $stage['applicable'] && ! $stage['done'] && ! in_array($stage['key'], ['delivery_confirmation', 'order_lock'], true)) {
                 $stage['done'] = true;
                 $stage['detail'] = 'Hoàn tất theo trạng thái đơn hàng';
             }
@@ -220,6 +252,7 @@ class OrderProgressTimeline
             'processing' => $productionOrders->contains(fn ($productionOrder) => ! $productionOrder->materials_issued_at) ? 'materials_issue' : 'production_output',
             'waiting_finished_goods_receipt' => $productionOrders->contains(fn ($productionOrder) => $productionOrder->status === 'completed') || $order->items->flatMap(fn ($item) => $item->lotAllocations)->contains(fn ($allocation) => $allocation->finishedBatch && ! $allocation->finishedBatch->warehouse_received_at) ? 'finished_batch_receipt' : 'production_completion',
             'ready_to_ship' => $this->readyToShipStage($order, $hasInternalLots, $items),
+            'completed' => ! $order->delivery_confirmed_at ? 'delivery_confirmation' : (! $order->locked_at ? 'order_lock' : null),
             default => null,
         };
     }
@@ -237,6 +270,9 @@ class OrderProgressTimeline
         }
         if (! $order->warehouse_packed_at) {
             return 'warehouse_packaging';
+        }
+        if (! $order->deliveryAssignments->contains(fn ($assignment) => $assignment->shipped_at === null)) {
+            return 'delivery_plan';
         }
 
         return 'shipment';

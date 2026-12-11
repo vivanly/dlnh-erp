@@ -20,7 +20,9 @@
                         <form method="POST" action="{{ route('warehouse.customer-returns.receive', $order) }}" class="border border-slate-300 bg-white">
                             @csrf
                             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 p-3">
-                                <div><strong class="font-mono text-blue-700">{{ $order->order_code }}</strong> · {{ $order->customer->name ?? '---' }}<span class="ml-2 text-[10px] text-slate-500">Giao {{ $order->warehouse_confirmed_at?->format('d/m/Y H:i') }}</span></div>
+                                <div><strong class="font-mono text-blue-700">{{ $order->order_code }}</strong> · {{ $order->customer->name ?? '---' }}<span class="ml-2 text-[10px] text-slate-500">Giao {{ $order->warehouse_confirmed_at?->format('d/m/Y H:i') }}</span>
+                                    @if($order->delivery_issue_reported_at)<span class="mt-1 block text-[10px] font-semibold text-rose-700">Kinh doanh báo hàng không đạt ({{ $order->delivery_issue_reported_at->format('d/m/Y') }}): {{ $order->delivery_issue_note }}</span>@endif
+                                </div>
                                 <span class="text-[10px] text-amber-800">Tiếp nhận sẽ đưa hàng vào khu cách ly</span>
                             </div>
                             <div class="overflow-x-auto">

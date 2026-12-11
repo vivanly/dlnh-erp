@@ -68,6 +68,22 @@ class NotificationService
 
         if (! $isExecutiveBoardMember && $user->isPlanningDepartment()) {
             $add('Đơn hàng chờ lập kế hoạch', Order::where('status', 'pending_planning')->count(), 'production-planning.index');
+            $add('Đơn hàng chờ phân bổ xe giao hàng', Order::where('status', 'ready_to_ship')
+                ->whereNotNull('qa_confirmed_at')
+                ->whereNull('warehouse_confirmed_at')
+                ->whereDoesntHave('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at'))
+                ->count(), 'delivery-planning.index');
+        }
+
+        if (! $isExecutiveBoardMember && $user->canConfirmDelivery()) {
+            $add('Đơn hàng chờ xác nhận giao thành công', Order::where('status', 'completed')
+                ->whereNull('delivery_confirmed_at')
+                ->where('warehouse_confirmed_at', '>=', now()->subDays(60))
+                ->count(), 'delivery-tracking.index');
+            $add('Đơn hàng đang theo dõi, chờ khóa', Order::where('status', 'completed')
+                ->whereNotNull('delivery_confirmed_at')
+                ->whereNull('locked_at')
+                ->count(), 'delivery-tracking.index', ['stage' => 'tracking']);
         }
 
         if (! $isExecutiveBoardMember && $user->isQCDepartment()) {
