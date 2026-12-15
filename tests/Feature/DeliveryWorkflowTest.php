@@ -279,6 +279,9 @@ class DeliveryWorkflowTest extends TestCase
             'status' => 'active',
             'qc_test_report_file' => 'qc-reports/delivery.pdf',
             'qc_result' => 'passed',
+            'qc_approved_at' => now(),
+            'qa_approved_at' => now(),
+            'warehouse_received_at' => now(),
         ]);
         $order = Order::create([
             'order_code' => 'SO-DELIVERY-TEST',

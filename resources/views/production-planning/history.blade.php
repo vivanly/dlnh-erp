@@ -2,20 +2,21 @@
     $orderStatuses = [
         'pending_planning' => 'Chờ lập kế hoạch',
         'pending_production_approval' => 'Chờ Giám Đốc duyệt',
-        'waiting_finished_goods_receipt' => 'Chờ Kho nhập thành phẩm',
+        'waiting_finished_goods_receipt' => 'Chờ Kho nhập / QC duyệt thành phẩm',
         'waiting_production' => 'Chờ sản xuất',
         'processing' => 'Đang sản xuất',
         'ready_to_ship' => 'Sẵn sàng giao',
         'completed' => 'Hoàn thành',
     ];
     $monthlyStatuses = ['draft' => 'Nháp', 'pending_approval' => 'Chờ Ban Giám Đốc duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Cần chỉnh sửa'];
-    $allStatuses = $orderStatuses + $monthlyStatuses;
+    $makeupStatuses = ['pending_approval' => 'Chờ duyệt kế hoạch bù', 'approved' => 'Đang sản xuất / chờ Kho', 'completed' => 'Hoàn tất', 'rejected' => 'Cần chỉnh sửa'];
+    $allStatuses = $orderStatuses + $monthlyStatuses + $makeupStatuses;
 @endphp
 <x-app-layout>
     <x-slot name="header">
         <div>
             <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">Lịch sử kế hoạch</h2>
-            <p class="mt-1 text-xs text-slate-500">Tra cứu các kế hoạch sản xuất theo đơn hàng (theo ngày lập) và kế hoạch tháng cùng trạng thái hiện tại.</p>
+            <p class="mt-1 text-xs text-slate-500">Tra cứu kế hoạch sản xuất bù, kế hoạch cũ theo đơn hàng và kế hoạch tháng.</p>
         </div>
     </x-slot>
     <div class="py-2">
@@ -55,6 +56,27 @@
                 </table>
             </section>
             {{ $orders->links() }}
+
+            <section class="overflow-x-auto border border-slate-300 bg-white">
+                <h3 class="border-b border-slate-300 bg-slate-100 p-2.5 text-[10px] font-bold uppercase text-slate-600">Kế hoạch sản xuất bù</h3>
+                <table class="w-full text-left text-xs">
+                    <thead class="text-[10px] uppercase text-slate-600"><tr><th class="p-2.5">Ngày lập / mã</th><th class="p-2.5">Sản phẩm / sản lượng</th><th class="p-2.5">Đơn liên quan</th><th class="p-2.5">Trạng thái</th><th class="p-2.5">Lý do trả</th></tr></thead>
+                    <tbody class="divide-y divide-slate-200">
+                        @forelse($makeupPlans as $plan)
+                            <tr class="align-top">
+                                <td class="p-2.5"><span class="block">{{ $plan->created_at->format('d/m/Y') }}</span><strong class="font-mono">{{ $plan->plan_code }}</strong></td>
+                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name ?? '---' }} @if($line->ppcb)<span class="text-slate-500">[PPCB: {{ $line->ppcb->ma ?? $line->ppcb->ten_ppcb }}]</span>@endif · <span class="font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</span></div>@endforeach</td>
+                                <td class="p-2.5">@foreach($plan->lines as $line)@foreach($line->demands as $demand)<span class="mr-1 inline-block font-mono">{{ $demand->orderItem->order->order_code ?? '---' }}</span>@endforeach @endforeach</td>
+                                <td class="p-2.5">{{ $makeupStatuses[$plan->status] ?? $plan->status }}</td>
+                                <td class="p-2.5 text-rose-700">{{ $plan->rejection_reason }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="5" class="p-6 text-center text-slate-500">Không có kế hoạch sản xuất bù.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </section>
+            {{ $makeupPlans->links() }}
 
             <section class="overflow-x-auto border border-slate-300 bg-white">
                 <h3 class="border-b border-slate-300 bg-slate-100 p-2.5 text-[10px] font-bold uppercase text-slate-600">Kế hoạch sản xuất tháng</h3>

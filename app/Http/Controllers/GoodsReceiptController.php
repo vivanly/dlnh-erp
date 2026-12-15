@@ -6,6 +6,7 @@ use App\Models\GoodsReceipt;
 use App\Models\GoodsReceiptItem;
 use App\Models\PurchaseOrderItem;
 use App\Models\SupplierBatch;
+use App\Models\SupplierBatchEvent;
 use App\Models\PurchaseOrder;
 use App\Services\InventoryLedger;
 use Illuminate\Http\Request;
@@ -100,7 +101,8 @@ class GoodsReceiptController extends Controller
             $rules["items.{$item->id}.return_reason"] = 'nullable|string|max:1000';
             $rules["items.{$item->id}.batch_number"] = 'nullable|string|max:255';
             $rules["items.{$item->id}.mfg_date"] = 'nullable|date';
-            $rules["items.{$item->id}.exp_date"] = 'nullable|date';
+            $rules["items.{$item->id}.exp_date"] = 'nullable|date|after_or_equal:items.' . $item->id . '.mfg_date';
+            $rules["items.{$item->id}.coa_file"] = 'nullable|file|mimes:pdf|max:10240';
         }
         $validated = $request->validate($rules, [
             'receipt_code.unique' => 'Mã phiếu nhập kho này đã tồn tại trên hệ thống, vui lòng nhập mã khác.',
@@ -179,6 +181,13 @@ class GoodsReceiptController extends Controller
                     $batchNumber = !empty($data['batch_number']) 
                         ? $data['batch_number'] 
                         : 'LOT-' . date('Ymd') . '-' . $receiptItem->id;
+                    $coaPath = isset($data['coa_file'])
+                        ? $data['coa_file']->store('coas', 'local')
+                        : null;
+                    $hasSupplierDetails = !empty($data['batch_number'])
+                        && !empty($data['mfg_date'])
+                        && !empty($data['exp_date'])
+                        && $coaPath;
 
                     $supplierBatch = SupplierBatch::create([
                         'goods_receipt_item_id' => $receiptItem->id,
@@ -188,7 +197,22 @@ class GoodsReceiptController extends Controller
                         'current_quantity' => 0,
                         'mfg_date' => $data['mfg_date'] ?? null,
                         'exp_date' => $data['exp_date'] ?? null,
+                        'coa_file' => $coaPath,
+                        'warehouse_recorded_by' => $hasSupplierDetails ? auth()->id() : null,
+                        'warehouse_recorded_at' => $hasSupplierDetails ? now() : null,
                         'status' => 'pending_qa',
+                    ]);
+                    SupplierBatchEvent::create([
+                        'supplier_batch_id' => $supplierBatch->id,
+                        'user_id' => auth()->id(),
+                        'event_type' => 'received',
+                        'details' => [
+                            'batch_number' => $supplierBatch->batch_number,
+                            'mfg_date' => $supplierBatch->mfg_date?->toDateString(),
+                            'exp_date' => $supplierBatch->exp_date?->toDateString(),
+                            'coa_file' => $coaPath,
+                            'supplier_details_complete' => (bool) $hasSupplierDetails,
+                        ],
                     ]);
 
                     $inventoryLedger->post(
@@ -233,7 +257,7 @@ class GoodsReceiptController extends Controller
 
     public function show(GoodsReceipt $goodsReceipt)
     {
-        $goodsReceipt->load(['purchaseOrder.supplier', 'items.herb', 'items.supplierBatches', 'receiver']);
+        $goodsReceipt->load(['purchaseOrder.supplier', 'items.herb', 'items.supplierBatches.events.user', 'items.supplierBatches.coaReviewer', 'receiver']);
         return view('goods-receipts.show', compact('goodsReceipt'));
     }
 }

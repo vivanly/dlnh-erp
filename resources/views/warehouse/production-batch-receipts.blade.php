@@ -3,7 +3,7 @@
         <div class="flex items-center justify-between gap-3">
             <div>
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">BTP dược liệu / TP vị thuốc chờ nhập kho</h2>
-                <p class="mt-1 text-xs text-slate-500">Nhập số lượng thực nhận vào lô QA đã tạo. Khi nhập thành phẩm kế hoạch tháng, chọn lệnh tương ứng để ghi nhận nguồn nguyên liệu truy vết.</p>
+                <p class="mt-1 text-xs text-slate-500">Nhập số lượng thực nhận vào lô QA đã tạo. QC sẽ kiểm nghiệm sau khi Kho nhập; chỉ lô có PKN đạt và được QC duyệt mới được phân bổ vào đơn bán.</p>
             </div>
             <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">{{ $batches->total() }} lô chờ nhập</span>
         </div>
@@ -23,7 +23,7 @@
                     <tbody class="divide-y divide-slate-200">
                         @forelse($batches as $batch)
                             @php
-                                $usesAllocationCapacity = $batch->production_order_id && $batch->orderAllocations->contains(fn ($allocation) => ! $allocation->productionOrder?->monthlyPlanLine && ! $allocation->is_receipt_linked && (float) $allocation->quantity > (float) $allocation->received_quantity + 0.000001);
+                                $usesAllocationCapacity = $batch->production_order_id && $batch->orderAllocations->contains(fn ($allocation) => ! $allocation->productionOrder?->monthlyPlanLine && ! $allocation->productionOrder?->makeupPlanLine && ! $allocation->is_receipt_linked && (float) $allocation->quantity > (float) $allocation->received_quantity + 0.000001);
                                 $authorizedQuantity = $usesAllocationCapacity
                                     ? min((float) $batch->planned_quantity, (float) $batch->initial_quantity)
                                     : (float) $batch->planned_quantity;
@@ -37,7 +37,8 @@
                                 <td class="p-2.5 font-mono">@if($batch->orderAllocations->isNotEmpty()) @foreach($batch->orderAllocations as $allocation)<span class="block">{{ $allocation->productionOrder?->production_code }} · {{ number_format((float) $allocation->received_quantity, 4) }} / {{ number_format((float) $allocation->quantity, 4) }} {{ $batch->unit }} đã nhập / phân bổ</span>@endforeach @elseif($batch->productionOrder) {{ $batch->productionOrder->production_code }} @else QA-created independent lot @endif</td>
                                 <td class="p-2.5 text-right font-mono">{{ number_format($maxReceivableQuantity, 4) }} {{ $batch->unit }}<span class="block text-[10px] text-slate-500">Cỡ lô {{ number_format((float) $batch->planned_quantity, 4) }} · đã nhập {{ number_format((float) $batch->received_quantity, 4) }}</span></td>
                                 <td class="p-2.5">
-                                    <span class="block {{ $batch->qc_result === 'passed' ? 'text-emerald-700' : ($batch->qc_result === 'failed' ? 'text-rose-700' : 'text-slate-500') }}">{{ $batch->qc_result === 'passed' ? 'PKN Đạt' : ($batch->qc_result === 'failed' ? 'PKN Không đạt' : 'Chờ QC · không chặn nhập kho') }}</span>
+                                    <span class="block {{ $batch->qa_approved_at ? 'text-emerald-700' : ($batch->qc_result === 'failed' ? 'text-rose-700' : 'text-slate-500') }}">{{ $batch->qa_approved_at ? 'QA đã ban hành · được phân bổ' : ($batch->qc_approved_at ? 'QC duyệt PKN · chờ QA ban hành' : ($batch->qc_result === 'passed' ? 'PKN đạt · chờ QC duyệt phiếu' : ($batch->qc_result === 'failed' ? 'PKN không đạt · bị chặn phân bổ' : 'Chờ QC · chưa được phân bổ'))) }}</span>
+                                    @if($batch->qa_approved_at)<span class="block text-[10px] text-slate-500">{{ $batch->qaApprover?->name ?? 'QA' }} · {{ $batch->qa_approved_at->format('d/m/Y H:i') }}</span>@elseif($batch->qc_approved_at)<span class="block text-[10px] text-slate-500">{{ $batch->qcApprover?->name ?? 'QC' }} · {{ $batch->qc_approved_at->format('d/m/Y H:i') }}</span>@endif
                                 </td>
                                 <td class="p-2.5">
                                     @if($canManageWarehouse)
@@ -55,7 +56,7 @@
                                                                     $orderRemainingForBatch = $batchOrderAllocation && ! $batchOrderAllocation->is_receipt_linked ? max(0, (float) $batchOrderAllocation->quantity - (float) $batchOrderAllocation->received_quantity) : (float) $order->warehouse_remaining_quantity;
                                                                     $choiceRemaining = min((float) $order->warehouse_remaining_quantity, $orderRemainingForBatch);
                                                                 @endphp
-                                                                <option value="{{ $order->id }}" data-remaining="{{ $choiceRemaining }}" @selected((int) $batch->production_order_id === (int) $order->id || ($batch->orderAllocations->count() === 1 && (int) $batch->orderAllocations->first()->production_order_id === (int) $order->id))>{{ $order->production_code }} · {{ $order->monthlyPlanLine?->plan?->plan_month?->format('m/Y') ?? optional($order->completed_at)->format('d/m/Y') }} · Còn {{ number_format($choiceRemaining, 4) }} {{ $order->unit }}</option>
+                                                                <option value="{{ $order->id }}" data-remaining="{{ $choiceRemaining }}" @selected((int) $batch->production_order_id === (int) $order->id || ($batch->orderAllocations->count() === 1 && (int) $batch->orderAllocations->first()->production_order_id === (int) $order->id))>{{ $order->production_code }} · {{ $order->makeupPlanLine?->plan?->plan_code ?? $order->monthlyPlanLine?->plan?->plan_month?->format('m/Y') ?? optional($order->completed_at)->format('d/m/Y') }} · Còn {{ number_format($choiceRemaining, 4) }} {{ $order->unit }}</option>
                                                             @endforeach
                                                         </select>
                                                     </label>

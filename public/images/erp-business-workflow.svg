@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="940" viewBox="0 0 1440 940" role="img" aria-labelledby="diagram-title diagram-description">
+  <title id="diagram-title">Sơ đồ chức năng nghiệp vụ DLNH ERP</title>
+  <desc id="diagram-description">Sơ đồ ba luồng mua hàng, bán hàng, sản xuất và trách nhiệm hỗ trợ của IT.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0 0L8 4L0 8Z" fill="#64748b"/>
+    </marker>
+    <style>
+      text { font-family: Arial, Helvetica, sans-serif; fill: #0f172a; }
+      .lane { fill: #f8fafc; stroke: #e2e8f0; stroke-width: 1.5; }
+      .lane-title { font-size: 19px; font-weight: 700; }
+      .card { stroke-width: 2; rx: 12; }
+      .role { font-size: 17px; font-weight: 700; }
+      .task { font-size: 15px; fill: #334155; }
+      .arrow { stroke: #64748b; stroke-width: 2.5; marker-end: url(#arrow); }
+      .alt-arrow { stroke: #64748b; stroke-width: 2; stroke-dasharray: 6 5; fill: none; marker-end: url(#arrow); }
+      .note { font-size: 15px; fill: #334155; }
+    </style>
+  </defs>
+  <rect width="1440" height="940" rx="18" fill="#ffffff"/>
+  <text x="48" y="48" font-size="29" font-weight="700">Sơ đồ chức năng nghiệp vụ DLNH ERP</text>
+  <text x="48" y="78" font-size="17" fill="#475569">Vai trò chính và luồng bàn giao giữa các bộ phận</text>
+
+  <rect class="lane" x="32" y="108" width="1376" height="216" rx="16"/>
+  <text class="lane-title" x="52" y="139">1. MUA HÀNG VÀ NHẬP NGUYÊN LIỆU</text>
+  <g>
+    <rect class="card" x="150" y="158" width="164" height="112" fill="#ecfdf5" stroke="#10b981"/>
+    <text class="role" x="232" y="184" text-anchor="middle">Kinh doanh</text>
+    <text class="task" x="232" y="209" text-anchor="middle"><tspan x="232">Lập PO, chọn NCC</tspan><tspan x="232" dy="20">và gửi duyệt</tspan></text>
+    <line class="arrow" x1="318" y1="214" x2="337" y2="214"/>
+
+    <rect class="card" x="342" y="158" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="424" y="184" text-anchor="middle">Ban Giám Đốc</text>
+    <text class="task" x="424" y="209" text-anchor="middle"><tspan x="424">Kiểm tra và duyệt</tspan><tspan x="424" dy="20">hoặc từ chối PO</tspan></text>
+    <line class="arrow" x1="510" y1="214" x2="529" y2="214"/>
+
+    <rect class="card" x="534" y="158" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="616" y="184" text-anchor="middle">Kho</text>
+    <text class="task" x="616" y="209" text-anchor="middle"><tspan x="616">Xác nhận hàng đến,</tspan><tspan x="616" dy="20">nhận tạm, ghi lô</tspan></text>
+    <line class="arrow" x1="702" y1="214" x2="721" y2="214"/>
+
+    <rect class="card" x="726" y="158" width="164" height="112" fill="#eff6ff" stroke="#3b82f6"/>
+    <text class="role" x="808" y="184" text-anchor="middle">QC</text>
+    <text class="task" x="808" y="209" text-anchor="middle"><tspan x="808">Kiểm nghiệm lô,</tspan><tspan x="808" dy="20">ghi nhận OK / NG</tspan></text>
+    <line class="arrow" x1="894" y1="214" x2="913" y2="214"/>
+
+    <rect class="card" x="918" y="158" width="164" height="112" fill="#ecfeff" stroke="#06b6d4"/>
+    <text class="role" x="1000" y="184" text-anchor="middle">QA · nếu cần</text>
+    <text class="task" x="1000" y="209" text-anchor="middle"><tspan x="1000">Đối soát COA,</tspan><tspan x="1000" dy="20">ban hành lô</tspan></text>
+    <line class="arrow" x1="1086" y1="214" x2="1105" y2="214"/>
+
+    <rect class="card" x="1110" y="158" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="1192" y="184" text-anchor="middle">Kho</text>
+    <text class="task" x="1192" y="209" text-anchor="middle"><tspan x="1192">Đủ bước chất lượng:</tspan><tspan x="1192" dy="20">nhập kho chính thức</tspan></text>
+  </g>
+  <path class="alt-arrow" d="M890 258 C930 286 1070 286 1110 258"/>
+  <text x="1000" y="293" font-size="13" text-anchor="middle" fill="#475569">NL / PL / TD / BB: sau QC đạt, bỏ qua QA</text>
+  <text class="note" x="52" y="317">DLT và lô sản phẩm mua ngoài: Kho ghi lô/COA → QC → QA đối soát, ban hành → Kho nhập chính thức.</text>
+
+  <rect class="lane" x="32" y="336" width="1376" height="216" rx="16"/>
+  <text class="lane-title" x="52" y="367">2. BÁN HÀNG, ĐÓNG GÓI VÀ GIAO HÀNG</text>
+  <g>
+    <rect class="card" x="70" y="386" width="164" height="112" fill="#ecfdf5" stroke="#10b981"/>
+    <text class="role" x="152" y="412" text-anchor="middle">Kinh doanh</text>
+    <text class="task" x="152" y="437" text-anchor="middle"><tspan x="152">Lập đơn bán và</tspan><tspan x="152" dy="20">theo dõi khách</tspan></text>
+    <line class="arrow" x1="238" y1="442" x2="255" y2="442"/>
+
+    <rect class="card" x="260" y="386" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="342" y="412" text-anchor="middle">Ban Giám Đốc</text>
+    <text class="task" x="342" y="437" text-anchor="middle"><tspan x="342">Kiểm tra và duyệt</tspan><tspan x="342" dy="20">đơn bán</tspan></text>
+    <line class="arrow" x1="428" y1="442" x2="445" y2="442"/>
+
+    <rect class="card" x="450" y="386" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="532" y="412" text-anchor="middle">Kho</text>
+    <text class="task" x="532" y="437" text-anchor="middle"><tspan x="532">Chọn lô theo FEFO,</tspan><tspan x="532" dy="20">giữ hàng cho đơn</tspan></text>
+    <line class="arrow" x1="618" y1="442" x2="635" y2="442"/>
+
+    <rect class="card" x="640" y="386" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="722" y="412" text-anchor="middle">Kế hoạch</text>
+    <text class="task" x="722" y="437" text-anchor="middle"><tspan x="722">Gom nhu cầu thiếu</tspan><tspan x="722" dy="20">theo sản phẩm</tspan></text>
+    <line class="arrow" x1="808" y1="442" x2="825" y2="442"/>
+
+    <rect class="card" x="830" y="386" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="912" y="412" text-anchor="middle">Ban Giám Đốc</text>
+    <text class="task" x="912" y="437" text-anchor="middle"><tspan x="912">Duyệt kế hoạch</tspan><tspan x="912" dy="20">sản xuất bù</tspan></text>
+    <line class="arrow" x1="998" y1="442" x2="1015" y2="442"/>
+
+    <rect class="card" x="1020" y="386" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="1102" y="412" text-anchor="middle">Kho</text>
+    <text class="task" x="1102" y="437" text-anchor="middle"><tspan x="1102">Sau QC duyệt và QA</tspan><tspan x="1102" dy="20">ban hành, giữ lô FEFO</tspan></text>
+    <line class="arrow" x1="1188" y1="442" x2="1205" y2="442"/>
+
+    <rect class="card" x="1210" y="386" width="164" height="112" fill="#ecfdf5" stroke="#10b981"/>
+    <text class="role" x="1292" y="412" text-anchor="middle">Kinh doanh / Thầu</text>
+    <text class="task" x="1292" y="437" text-anchor="middle"><tspan x="1292">Xác nhận giao</tspan><tspan x="1292" dy="20">và theo dõi đơn</tspan></text>
+  </g>
+  <text class="note" x="52" y="530">Thiếu hàng: Kế hoạch lập kế hoạch bù; sau sản xuất, nhập kho, QC duyệt PKN và QA ban hành, Kho mới giữ lô bổ sung theo FEFO.</text>
+
+  <rect class="lane" x="32" y="564" width="1376" height="216" rx="16"/>
+  <text class="lane-title" x="52" y="595">3. LẬP KẾ HOẠCH VÀ SẢN XUẤT</text>
+  <g>
+    <rect class="card" x="70" y="614" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="152" y="640" text-anchor="middle">Kế hoạch</text>
+    <text class="task" x="152" y="665" text-anchor="middle"><tspan x="152">BOM / MRP, lập</tspan><tspan x="152" dy="20">kế hoạch sản xuất</tspan></text>
+    <line class="arrow" x1="238" y1="670" x2="255" y2="670"/>
+
+    <rect class="card" x="260" y="614" width="164" height="112" fill="#f5f3ff" stroke="#8b5cf6"/>
+    <text class="role" x="342" y="640" text-anchor="middle">Ban Giám Đốc</text>
+    <text class="task" x="342" y="665" text-anchor="middle"><tspan x="342">Rà soát, duyệt</tspan><tspan x="342" dy="20">kế hoạch theo quyền</tspan></text>
+    <line class="arrow" x1="428" y1="670" x2="445" y2="670"/>
+
+    <rect class="card" x="450" y="614" width="164" height="112" fill="#eff6ff" stroke="#3b82f6"/>
+    <text class="role" x="532" y="640" text-anchor="middle">QA</text>
+    <text class="task" x="532" y="665" text-anchor="middle"><tspan x="532">Gán mã lô cho</tspan><tspan x="532" dy="20">lệnh trước khi chạy</tspan></text>
+    <line class="arrow" x1="618" y1="670" x2="635" y2="670"/>
+
+    <rect class="card" x="640" y="614" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="722" y="640" text-anchor="middle">Kho</text>
+    <text class="task" x="722" y="665" text-anchor="middle"><tspan x="722">Xuất nguyên liệu,</tspan><tspan x="722" dy="20">nhận lại lượng dư</tspan></text>
+    <line class="arrow" x1="808" y1="670" x2="825" y2="670"/>
+
+    <rect class="card" x="830" y="614" width="164" height="112" fill="#fff1f2" stroke="#e11d48"/>
+    <text class="role" x="912" y="640" text-anchor="middle">Sản xuất</text>
+    <text class="task" x="912" y="665" text-anchor="middle"><tspan x="912">Ghi sản lượng</tspan><tspan x="912" dy="20">thực tế và nguyên liệu trả</tspan></text>
+    <line class="arrow" x1="998" y1="670" x2="1015" y2="670"/>
+
+    <rect class="card" x="1020" y="614" width="164" height="112" fill="#fff7ed" stroke="#f97316"/>
+    <text class="role" x="1102" y="640" text-anchor="middle">Kho</text>
+    <text class="task" x="1102" y="665" text-anchor="middle"><tspan x="1102">Nhập thành phẩm</tspan><tspan x="1102" dy="20">theo lượng thực tế</tspan></text>
+    <line class="arrow" x1="1188" y1="670" x2="1205" y2="670"/>
+
+    <rect class="card" x="1210" y="614" width="164" height="112" fill="#ecfeff" stroke="#06b6d4"/>
+    <text class="role" x="1292" y="640" text-anchor="middle">QC</text>
+    <text class="task" x="1292" y="665" text-anchor="middle"><tspan x="1292">Kiểm nghiệm lô</tspan><tspan x="1292" dy="20">nội bộ, cập nhật PKN</tspan></text>
+  </g>
+  <text class="note" x="52" y="758">QA gán số lô trước khi chạy; Kho nhập thực tế → QC lập PKN và duyệt phiếu → QA ban hành. Chỉ lô đã QA ban hành mới được phân bổ giao khách.</text>
+
+  <rect x="32" y="798" width="1376" height="92" rx="16" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="1.5"/>
+  <text x="54" y="833" font-size="18" font-weight="700">IT / QUẢN TRỊ KỸ THUẬT</text>
+  <text x="54" y="859" font-size="15" fill="#334155">Cấp tài khoản, quản lý phòng ban/phân quyền, hỗ trợ hệ thống; không thay thế người phụ trách nghiệp vụ để phê duyệt.</text>
+
+  <text x="48" y="921" font-size="14" fill="#475569">Mũi tên biểu thị bước bàn giao trong ERP, không thay thế SOP, quyết định chất lượng hoặc việc xác nhận hàng/chứng từ thực tế.</text>
+</svg>

@@ -22,6 +22,7 @@ use App\Http\Controllers\DeliveryController;
 use App\Http\Controllers\BomController;
 use App\Http\Controllers\ProductionController;
 use App\Http\Controllers\ProductionMonthlyPlanController;
+use App\Http\Controllers\ProductionMakeupPlanController;
 use App\Http\Controllers\TraceabilityController;
 use App\Http\Controllers\TraceabilityManagementController;
 use App\Http\Controllers\LabelController;
@@ -31,7 +32,9 @@ use App\Models\User;
 use App\Models\Order;
 use App\Models\PurchaseOrder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 
 Route::get('/', function () {
     return auth()->check()
@@ -132,12 +135,18 @@ Route::get('/dashboard', function () {
 })->middleware(['auth', 'verified'])->name('dashboard');
 
 Route::middleware('auth')->group(function () {
-    Route::get('/huong-dan', fn () => view('guide.index'))->name('guide.index');
+    Route::get('/huong-dan', function () {
+        return view('guide.index', [
+            'guideHtml' => Str::markdown(File::get(base_path('docs/user-guide.md'))),
+        ]);
+    })->name('guide.index');
     Route::get('/permissions/label-printing', [LabelPermissionController::class, 'index'])->name('permissions.label-printing.index');
     Route::put('/permissions/label-printing', [LabelPermissionController::class, 'update'])->name('permissions.label-printing.update');
     Route::get('/notifications/summary', [\App\Http\Controllers\NotificationController::class, 'summary'])->name('notifications.summary');
     Route::get('/documents/supplier-batches/{supplierBatch}/coa', [PrivateDocumentController::class, 'supplierCoa'])
         ->name('private-documents.supplier-coa');
+    Route::get('/documents/supplier-batches/{supplierBatch}/qc-report', [PrivateDocumentController::class, 'supplierBatchQcReport'])
+        ->name('private-documents.supplier-batch-qc-report');
     Route::get('/documents/production-batches/{productionFinishedBatch}/qc-report', [PrivateDocumentController::class, 'productionQualityReport'])
         ->name('private-documents.production-qc-report');
 
@@ -191,6 +200,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/production-monthly-plans/approvals', [ProductionMonthlyPlanController::class, 'approvals'])->name('production-monthly-plans.approvals');
     Route::post('/production-monthly-plans/{plan}/approve', [ProductionMonthlyPlanController::class, 'approve'])->name('production-monthly-plans.approve');
     Route::post('/production-monthly-plans/{plan}/reject', [ProductionMonthlyPlanController::class, 'reject'])->name('production-monthly-plans.reject');
+    Route::get('/production-makeup-plans/approvals', [ProductionMakeupPlanController::class, 'approvals'])->name('production-makeup-plans.approvals');
+    Route::post('/production-makeup-plans/{plan}/approve', [ProductionMakeupPlanController::class, 'approve'])->name('production-makeup-plans.approve');
+    Route::post('/production-makeup-plans/{plan}/reject', [ProductionMakeupPlanController::class, 'reject'])->name('production-makeup-plans.reject');
 
     // Lệnh sản xuất: QA chỉ định lô, Kho xuất nguyên liệu và nhận thành phẩm
     Route::get('/production-orders', [ProductionController::class, 'index'])->name('production-orders.index');
@@ -202,10 +214,13 @@ Route::middleware('auth')->group(function () {
     Route::put('/qa/internal-lots/{productionFinishedBatch}', [ProductionController::class, 'updateInternalLot'])->name('qa.internal-lots.update');
     Route::delete('/qa/internal-lots/{productionFinishedBatch}', [ProductionController::class, 'destroyInternalLot'])->name('qa.internal-lots.destroy');
     Route::patch('/qa/internal-lots/{productionFinishedBatch}/close', [ProductionController::class, 'closeFinishedBatch'])->name('qa.internal-lots.close');
-    Route::get('/qa/production-batches', [ProductionController::class, 'qaFinishedBatches'])->name('qa.production-batches.index');
+    Route::get('/qc/production-batches', [ProductionController::class, 'qaFinishedBatches'])->name('qc.production-batches.index');
+    Route::get('/qa/production-batch-releases', [ProductionController::class, 'finishedBatchesAwaitingQaRelease'])->name('qa.production-batch-releases.index');
+    Route::post('/qa/production-batches/{productionFinishedBatch}/release', [ProductionController::class, 'releaseFinishedBatch'])->name('qa.production-batches.release');
     Route::get('/qa/production-batch-assignments', [ProductionController::class, 'batchAssignmentQueue'])->name('qa.production-batch-assignments.index');
     Route::get('/qa/production-batch-assignments/{productionOrder}', [ProductionController::class, 'show'])->name('qa.production-batch-assignments.show');
-    Route::post('/qa/production-batches/{productionFinishedBatch}/approve', [ProductionController::class, 'approveFinishedBatch'])->name('qa.production-batches.approve');
+    Route::post('/qc/production-batches/{productionFinishedBatch}/result', [ProductionController::class, 'recordFinishedBatchQcResult'])->name('qc.production-batches.record');
+    Route::post('/qc/production-batches/{productionFinishedBatch}/approve', [ProductionController::class, 'approveFinishedBatchQc'])->name('qc.production-batches.approve');
     Route::get('/production/packaging', [ProductionController::class, 'packagingQueue'])->name('production.packaging.index');
     Route::post('/production/packaging/{order}/confirm', [ProductionController::class, 'confirmOrderPackaged'])->name('production.packaging.confirm');
     Route::get('/production-orders/{productionOrder}', [ProductionController::class, 'show'])->name('production-orders.show');
@@ -344,26 +359,30 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     // ==========================================
     // MODULE: QA & LÔ HÀNG NHÀ CUNG CẤP (SUPPLIER BATCHES & COA)
     // ==========================================
-    Route::get('/qa/batches', [SupplierBatchController::class, 'index'])->name('qa.batches.index');
+    Route::get('/qc/supplier-batches', [SupplierBatchController::class, 'index'])->name('qc.supplier-batches.index');
     Route::get('/qa/coas', [SupplierBatchController::class, 'coasIndex'])->name('qa.coas.index');
     Route::get('/qa/material-lots', [\App\Http\Controllers\MaterialLotController::class, 'index'])->name('material-lots.index');
     Route::get('/qa/material-lots/raw-materials', [\App\Http\Controllers\MaterialLotController::class, 'qaIndex'])->name('qa.material-lots.index');
+    Route::get('/warehouse/material-lots/raw-materials', [\App\Http\Controllers\MaterialLotController::class, 'warehouseCoaIndex'])->name('warehouse.material-lots.coa');
     Route::get('/qc/material-lots', [\App\Http\Controllers\MaterialLotController::class, 'qcIndex'])->name('qc.material-lots.index');
     Route::get('/warehouse/material-lots/temporary-storage', [\App\Http\Controllers\MaterialLotController::class, 'temporaryStorage'])->name('material-lots.temporary-storage');
     Route::get('/qa/material-lots/{materialLot}/coa', [\App\Http\Controllers\MaterialLotController::class, 'coa'])->name('material-lots.coa');
     Route::get('/qc/material-lot-inspections/{inspection}/report', [\App\Http\Controllers\MaterialLotController::class, 'inspectionReport'])->name('material-lots.inspection-report');
     Route::post('/warehouse/material-lots/{materialLot}/move-from-temporary', [\App\Http\Controllers\MaterialLotController::class, 'moveFromTemporaryStorage'])->name('material-lots.move-from-temporary');
-    Route::patch('/qa/material-lots/{materialLot}', [\App\Http\Controllers\MaterialLotController::class, 'updateCoa'])->name('material-lots.update-coa');
+    Route::patch('/warehouse/material-lots/{materialLot}/coa', [\App\Http\Controllers\MaterialLotController::class, 'updateCoa'])->name('material-lots.update-coa');
+    Route::post('/qa/material-lots/{materialLot}/review-coa', [\App\Http\Controllers\MaterialLotController::class, 'reviewCoa'])->name('material-lots.review-coa');
     Route::post('/qc/material-lots/{materialLot}/inspection', [\App\Http\Controllers\MaterialLotController::class, 'recordInspection'])->name('material-lots.inspect');
     Route::post('/qa/material-lots/{materialLot}/approve', [\App\Http\Controllers\MaterialLotController::class, 'approve'])->name('material-lots.approve');
     Route::post('/qa/material-lots/{materialLot}/reject', [\App\Http\Controllers\MaterialLotController::class, 'reject'])->name('material-lots.reject'); 
     Route::post('/qa/material-lots/{materialLot}/reinspect', [\App\Http\Controllers\MaterialLotController::class, 'requestReinspection'])->name('material-lots.reinspect');
     Route::get('/qa/material-lots/{materialLot}/stock-receipt', [\App\Http\Controllers\MaterialLotController::class, 'stockReceipt'])->name('material-lots.stock-receipt');
     
-    Route::patch('/supplier-batches/{supplierBatch}/update-coa', [SupplierBatchController::class, 'updateCoa'])
-        ->name('supplier-batches.update-coa');
-    Route::post('/supplier-batches/{supplierBatch}/approve', [SupplierBatchController::class, 'approve'])
-        ->name('supplier-batches.approve');
+    Route::patch('/supplier-batches/{supplierBatch}/receipt-details', [SupplierBatchController::class, 'updateReceiptDetails'])
+        ->name('supplier-batches.update-receipt-details');
+    Route::post('/supplier-batches/{supplierBatch}/review-coa', [SupplierBatchController::class, 'reviewCoa'])
+        ->name('supplier-batches.review-coa');
+    Route::post('/qc/supplier-batches/{supplierBatch}/result', [SupplierBatchController::class, 'recordQcResult'])
+        ->name('supplier-batches.record-qc');
     Route::get('/supplier-returns', [\App\Http\Controllers\SupplierReturnController::class, 'index'])->name('supplier-returns.index');
     Route::post('/supplier-returns/items/{purchaseOrderItem}', [\App\Http\Controllers\SupplierReturnController::class, 'store'])->name('supplier-returns.store');
     Route::post('/supplier-returns/{supplierReturnOrder}/dispatch', [\App\Http\Controllers\SupplierReturnController::class, 'dispatch'])->name('supplier-returns.dispatch');
@@ -382,9 +401,9 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::post('/orders/{order}/submit-sales', [OrderController::class, 'submitSalesOrder'])->name('orders.submit-sales');
     Route::post('/orders/{order}/approve-sales', [OrderController::class, 'approveSalesOrder'])->name('orders.approve-sales');
     Route::post('/orders/{order}/reject-sales', [OrderController::class, 'rejectSalesOrder'])->name('orders.reject-sales');
-    Route::get('/production-planning', [OrderController::class, 'productionPlanningIndex'])->name('production-planning.index');
+    Route::get('/production-planning', [ProductionMakeupPlanController::class, 'index'])->name('production-planning.index');
+    Route::post('/production-makeup-plans', [ProductionMakeupPlanController::class, 'store'])->name('production-makeup-plans.store');
     Route::get('/production-planning/history', [OrderController::class, 'productionPlanningHistory'])->name('production-planning.history');
-    Route::post('/production-planning/orders/{order}/plan', [OrderController::class, 'sendToProduction'])->name('production-planning.plan');
     Route::get('/orders/suggested-code', [OrderController::class, 'suggestedCode'])->name('orders.suggested-code');
 
     // Kế hoạch phân bổ xe giao hàng; Kinh doanh/Thầu xác nhận giao, theo dõi và khóa đơn

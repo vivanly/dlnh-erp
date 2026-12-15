@@ -1,8 +1,8 @@
 <x-app-layout>
     <x-slot name="header">
         <div>
-            <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">PKN cho lô nội bộ do QA cấp</h2>
-            <p class="mt-1 text-xs text-slate-500">{{ $batches->total() }} lô nội bộ đã nhập kho đang chờ QC hoàn thiện PKN.</p>
+            <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">QC kiểm nghiệm và duyệt phiếu kiểm nghiệm</h2>
+            <p class="mt-1 text-xs text-slate-500">{{ $batches->total() }} lô đã nhập kho đang chờ ghi nhận PKN hoặc QC duyệt phiếu.</p>
         </div>
     </x-slot>
 
@@ -18,8 +18,8 @@
             </form>
 
             @forelse($batches as $batch)
-                @if($canManageQuality)
-                <form method="POST" enctype="multipart/form-data" action="{{ route('qa.production-batches.approve', $batch) }}" class="{{ $batch->qc_result === 'failed' ? 'bg-rose-50 border-2 border-rose-400' : 'bg-white border border-slate-300' }} p-3">
+                @if($canManageQuality && !$batch->qc_approved_at)
+                <form method="POST" enctype="multipart/form-data" action="{{ route('qc.production-batches.record', $batch) }}" class="{{ $batch->qc_result === 'failed' ? 'bg-rose-50 border-2 border-rose-400' : 'bg-white border border-slate-300' }} p-3">
                     @csrf
                     @if($batch->qc_result === 'failed')
                         <div class="mb-3 flex items-center gap-2 border-b border-rose-200 pb-3 text-sm font-bold text-rose-800">
@@ -71,16 +71,24 @@
                         @if($batch->qc_test_report_file)<div><a href="{{ route('private-documents.production-qc-report', $batch) }}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">Xem file PKN hiện tại</a></div>@endif
                     </div>
                     <div class="mt-3 flex flex-wrap justify-end gap-2">
-                        <button name="qc_result" value="failed" class="border border-rose-300 px-3 py-2 text-xs font-bold uppercase text-rose-700 hover:bg-rose-50">Ghi nhận PKN không đạt</button>
-                        <button name="qc_result" value="passed" class="bg-emerald-700 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Ghi nhận PKN đạt</button>
+                        <button name="qc_result" value="failed" class="border border-rose-300 px-3 py-2 text-xs font-bold uppercase text-rose-700 hover:bg-rose-50">Ghi nhận kết quả không đạt</button>
+                        <button name="qc_result" value="passed" class="bg-emerald-700 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Ghi nhận kết quả đạt</button>
                     </div>
                     @if($batch->qc_result === 'failed')
                         </details>
                     @endif
                 </form>
+                @if($batch->qc_result === 'passed' && $batch->qc_test_report_file)
+                    <form method="POST" action="{{ route('qc.production-batches.approve', $batch) }}" class="mt-2 border border-emerald-300 bg-emerald-50 p-3">
+                        @csrf
+                        <p class="text-xs text-emerald-900">Kết quả PKN đang là ĐẠT. QC duyệt phiếu để chuyển QA xem xét ban hành lô.</p>
+                        <button class="mt-2 bg-emerald-800 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-900">QC duyệt phiếu kiểm nghiệm</button>
+                    </form>
+                @endif
                 @else
                     <section class="{{ $batch->qc_result === 'failed' ? 'bg-rose-50 border-2 border-rose-400 text-rose-900' : 'bg-white border border-slate-300' }} p-3 text-xs">
                         @if($batch->qc_result === 'failed')<span class="mb-2 inline-block rounded bg-rose-700 px-2 py-1 text-[10px] font-bold uppercase text-white">QC KHÔNG ĐẠT</span>@endif
+                        @if($batch->qc_approved_at)<span class="mb-2 inline-block rounded bg-emerald-700 px-2 py-1 text-[10px] font-bold uppercase text-white">QC ĐÃ DUYỆT PKN</span>@endif
                         <strong>{{ $batch->product->name }}</strong>
                         <p class="mt-1 font-mono text-slate-600">{{ $batch->batch_number }} · {{ $batch->unit }}</p>
                         <p class="mt-1 text-slate-600">PKN: {{ $batch->qc_test_report ?: 'Chưa có' }} · Kết quả: {{ $batch->qc_result ?: 'Chưa có kết quả' }}</p>

@@ -15,14 +15,14 @@ Tài liệu định hướng khi chỉnh sửa hệ thống DLNH ERP. Được t
 | Nhà cung cấp | `suppliers.*` / `suppliercontroller` / `suppliers` | `suppliers`; được PO tham chiếu |
 | Đơn mua | `purchase-orders.*` / `PurchaseOrderController` / `purchase-orders` | `purchase_orders` → `purchase_order_items`; liên quan `suppliers`, `users`, `goods_receipts`, `supplier_return_orders`, `material_lots` |
 | Nhận hàng | `goods-receipts.*` / `GoodsReceiptController` / `goods-receipts` | `goods_receipts` → `goods_receipt_items` → `purchase_order_items`; tồn dược liệu còn ghi `inventory_movements` |
-| Lô nhà cung cấp / QA | `qa.batches.*`, `supplier-batches.*` / `SupplierBatchController` / `qa`, `suppliers` | `supplier_batches`; gắn `products`, có thể liên kết dữ liệu truy xuất `traceability_lot_codes`; COA lưu đường dẫn file trên lô |
+| Lô nhà cung cấp / QC-QA | `qc.supplier-batches.*`, `qa.coas.*`, `supplier-batches.*` / `SupplierBatchController` / `qc`, `qa`, `warehouse` | `supplier_batches`; Kho nhập số lô/COA, QC kiểm nghiệm, QA đối soát COA và ban hành lô |
 | Lô nguyên liệu / QA | `material-lots.*` / `MaterialLotController` / `material-lots` | `material_lots` → `purchase_order_items`; trạng thái nhận/QC và người thao tác trên lô |
 | Trả nhà cung cấp | `supplier-returns.*` / `SupplierReturnController` | `supplier_return_orders`; liên kết item đơn mua hoặc catalog nguyên liệu (xem migration mở rộng) |
 | Khách hàng | `customers.*` / `CustomerController` / `customers` | `customers` |
 | Đơn bán | `orders.*`, approval queues / `OrderController`, `OrderItemController` / `orders` | `orders` → `order_items`; liên quan `customers`, `products`, `ppcb`, phân bổ lô `sales_order_lot_allocations`, in nhãn `sales_order_label_prints`, xuất vật tư `material_stock_movements` |
 | Kế hoạch tháng | `production-monthly-plans.*` / `ProductionMonthlyPlanController` | `production_monthly_plans` → `production_monthly_plan_lines`; từ line có thể phát sinh `production_orders` |
 | Lệnh sản xuất | `production-orders.*` / `ProductionController` / `production-orders`, `production` | `production_orders`; vật tư cần/xuất ở `production_order_materials`; lô vật tư ở `production_material_lots`; đầu ra ở `production_finished_batches`; đầu vào lô ở `production_batch_inputs`; allocations ở `production_order_batch_allocations` |
-| Lô nội bộ / QA thành phẩm | `qa.internal-lots.*`, `qa.production-batches.*` / `ProductionController` | `production_finished_batches`; có thể thuộc lệnh hoặc là lô nội bộ độc lập; dữ liệu PPCB/QC/file báo cáo và trạng thái kho nằm trên lô |
+| Lô nội bộ / QC thành phẩm | `qa.internal-lots.*`, `qc.production-batches.*` / `ProductionController` | `production_finished_batches`; có thể thuộc lệnh hoặc là lô nội bộ độc lập; QC ghi PKN và duyệt riêng trước khi Kho phân bổ bán |
 | Kho | `warehouse.*` / `WarehouseController` | Tùy màn hình: `inventory_movements` cho tồn/lô dược liệu; `material_stock_movements` cho vật tư catalog; `orders`/`order_items` cho xuất bán; `production_finished_batches` cho nhận thành phẩm |
 | Truy xuất | `traceability.*` / `TraceabilityController`, `TraceabilityManagementController` | `traceability_settings`, `traceability_lot_codes`; dữ liệu lô gốc vẫn ở `supplier_batches` và `production_finished_batches` |
 | Nhãn | `labels.*` / `LabelController` | `sales_order_label_prints`, `orders`, `order_items`, phân bổ lô |

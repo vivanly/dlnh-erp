@@ -23,7 +23,83 @@ class SalesOrderPlannerTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_sales_order_reserves_confirmed_fifo_stock_and_skips_qa_lot_selection(): void
+    public function test_warehouse_cannot_allocate_finished_lot_until_qa_has_released_it(): void
+    {
+        $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $qcUser = User::factory()->create(['role' => 'qc']);
+        $qaUser = User::factory()->create(['role' => 'qa']);
+        $customer = Customer::create([
+            'code' => 'CUST-QC-ALLOC-GATE',
+            'name' => 'QC allocation gate customer',
+            'type' => 'Retail',
+        ]);
+        $product = Product::create([
+            'name' => 'QC allocation gate product',
+            'slug' => 'qc-allocation-gate-product',
+            'sku' => 'QC-ALLOC-GATE',
+            'unit' => 'kg',
+            'classification' => 'VT',
+        ]);
+        $order = Order::create([
+            'order_code' => 'SO-QC-ALLOC-GATE',
+            'customer_id' => $customer->id,
+            'order_type' => 'VT',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(2),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+        ]);
+        $order->items()->create([
+            'product_id' => $product->id,
+            'quantity' => 5,
+            'packaging_spec' => '1',
+            'finished_quantity' => 5,
+        ]);
+        $batch = ProductionFinishedBatch::create([
+            'product_id' => $product->id,
+            'batch_number' => 'QC-ALLOC-GATE-LOT',
+            'planned_quantity' => 5,
+            'initial_quantity' => 5,
+            'current_quantity' => 5,
+            'pending_warehouse_quantity' => 0,
+            'unit' => 'kg',
+            'status' => 'active',
+            'warehouse_received_at' => now(),
+            'qc_result' => 'passed',
+            'qc_test_report_file' => 'qc-reports/qc-alloc-gate.pdf',
+        ]);
+
+        $this->actingAs($warehouseUser)
+            ->get(route('warehouse.sales-order-stock-checks'))
+            ->assertOk()
+            ->assertSee($order->order_code)
+            ->assertDontSee($batch->batch_number)
+            ->assertSee('Chưa có lô đạt điều kiện khả dụng');
+
+        $batch->update([
+            'qc_approved_at' => now(),
+            'qc_approved_by' => $qcUser->id,
+        ]);
+
+        $this->actingAs($warehouseUser)
+            ->get(route('warehouse.sales-order-stock-checks'))
+            ->assertOk()
+            ->assertDontSee($batch->batch_number)
+            ->assertSee('Chưa có lô đạt điều kiện khả dụng');
+
+        $this->actingAs($qaUser)
+            ->post(route('qa.production-batches.release', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($warehouseUser)
+            ->get(route('warehouse.sales-order-stock-checks'))
+            ->assertOk()
+            ->assertSee($batch->batch_number);
+    }
+
+    public function test_warehouse_selects_fefo_stock_and_skips_qa_lot_selection(): void
     {
         $salesUser = User::factory()->create(['role' => 'sales']);
         $salesDirector = User::factory()->create(['role' => 'sales_director']);
@@ -47,6 +123,8 @@ class SalesOrderPlannerTest extends TestCase
             'batch_number' => 'WAIT-WH-STOCK-LOT',
             'initial_quantity' => 6,
             'current_quantity' => 6,
+            'exp_date' => today()->addMonths(6),
+            'coa_file' => 'coas/wait-wh-stock-lot.pdf',
             'status' => 'active',
         ]);
 
@@ -152,6 +230,11 @@ class SalesOrderPlannerTest extends TestCase
                 'confirmed_quantities' => [
                     $order->items->first()->id => 5,
                 ],
+                'lot_quantities' => [
+                    $order->items->first()->id => [
+                        'supplier_batch_id' => [$batch->id => 5],
+                    ],
+                ],
             ])
             ->assertRedirect(route('warehouse.sales-order-stock-checks'));
 
@@ -171,7 +254,7 @@ class SalesOrderPlannerTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_warehouse_partial_fifo_confirmation_sends_shortage_to_planning(): void
+    public function test_warehouse_partial_fefo_confirmation_sends_shortage_to_planning(): void
     {
         $warehouseUser = User::factory()->create(['name' => 'Kho xác nhận', 'role' => 'warehouse']);
         $qaUser = User::factory()->create(['role' => 'qa']);
@@ -193,6 +276,8 @@ class SalesOrderPlannerTest extends TestCase
             'batch_number' => 'STOCK-SHORTAGE-LOT',
             'initial_quantity' => 3,
             'current_quantity' => 3,
+            'exp_date' => today()->addMonths(3),
+            'coa_file' => 'coas/stock-shortage-lot.pdf',
             'status' => 'active',
         ]);
         $newerBatch = SupplierBatch::create([
@@ -201,6 +286,8 @@ class SalesOrderPlannerTest extends TestCase
             'batch_number' => 'STOCK-SHORTAGE-LOT-2',
             'initial_quantity' => 7,
             'current_quantity' => 7,
+            'exp_date' => today()->addMonths(8),
+            'coa_file' => 'coas/stock-shortage-lot-2.pdf',
             'status' => 'active',
         ]);
         $order = Order::create([
@@ -227,6 +314,14 @@ class SalesOrderPlannerTest extends TestCase
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
                 'confirmed_quantities' => [$item->id => 7],
+                'lot_quantities' => [
+                    $item->id => [
+                        'supplier_batch_id' => [
+                            $batch->id => 3,
+                            $newerBatch->id => 4,
+                        ],
+                    ],
+                ],
             ])
             ->assertRedirect(route('warehouse.sales-order-stock-checks'));
 
@@ -259,15 +354,123 @@ class SalesOrderPlannerTest extends TestCase
             ->assertSee($order->order_code)
             ->assertSee('13.0000');
 
-        $this->actingAs($planningUser)
-            ->post(route('production-planning.plan', $order), [
-                'selected_item_ids' => [$item->id],
-                'planned_quantities' => [$item->id => 13],
+        $this->assertSame('pending_planning', $order->fresh()->status);
+        $this->assertSame(0, ProductionOrder::count());
+    }
+
+    public function test_selecting_a_non_fefo_lot_requires_a_reason(): void
+    {
+        $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $customer = Customer::create([
+            'code' => 'CUST-FEFO-OVERRIDE',
+            'name' => 'FEFO override customer',
+            'type' => 'Retail',
+        ]);
+        $product = Product::create([
+            'name' => 'FEFO override product',
+            'slug' => 'fefo-override-product',
+            'sku' => 'FEFO-OVERRIDE-TEST',
+            'unit' => 'kg',
+            'classification' => 'DL',
+        ]);
+        $earlyExpiryBatch = SupplierBatch::create([
+            'goods_receipt_item_id' => 1,
+            'product_id' => $product->id,
+            'batch_number' => 'FEFO-EARLY',
+            'initial_quantity' => 2,
+            'current_quantity' => 2,
+            'exp_date' => today()->addMonths(2),
+            'coa_file' => 'coas/fefo-early.pdf',
+            'status' => 'active',
+        ]);
+        $laterExpiryBatch = SupplierBatch::create([
+            'goods_receipt_item_id' => 2,
+            'product_id' => $product->id,
+            'batch_number' => 'FEFO-LATER',
+            'initial_quantity' => 4,
+            'current_quantity' => 4,
+            'exp_date' => today()->addMonths(8),
+            'coa_file' => 'coas/fefo-later.pdf',
+            'status' => 'active',
+        ]);
+        $earlierOrder = Order::create([
+            'order_code' => 'SO-FEFO-PRIORITY-EARLY',
+            'customer_id' => $customer->id,
+            'order_type' => 'DL',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(1),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+        ]);
+        $earlierOrder->items()->create([
+            'product_id' => $product->id,
+            'quantity' => 5,
+            'packaging_spec' => '1',
+        ]);
+        $order = Order::create([
+            'order_code' => 'SO-FEFO-OVERRIDE-TEST',
+            'customer_id' => $customer->id,
+            'order_type' => 'DL',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+        ]);
+        $item = $order->items()->create([
+            'product_id' => $product->id,
+            'quantity' => 3,
+            'packaging_spec' => '1',
+        ]);
+
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
+                'confirmed_quantities' => [$item->id => 2],
+                'lot_quantities' => [
+                    $item->id => ['supplier_batch_id' => [$laterExpiryBatch->id => 2]],
+                ],
             ])
-            ->assertRedirect(route('production-planning.index'));
-        $this->assertSame('pending_production_approval', $order->fresh()->status);
-        $this->assertEquals(13, ProductionOrder::sole()->planned_quantity);
-        $this->assertSame($planningUser->id, ProductionOrder::sole()->created_by);
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, SalesOrderLotAllocation::count());
+
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
+                'confirmed_quantities' => [$item->id => 2],
+                'lot_quantities' => [
+                    $item->id => ['supplier_batch_id' => [$laterExpiryBatch->id => 2]],
+                ],
+                'fefo_override_reasons' => [$item->id => 'Đơn gấp, cần giữ lô gần hạn cho đơn giao trước'],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->assertSame(0, SalesOrderLotAllocation::count());
+
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
+                'confirmed_quantities' => [$item->id => 2],
+                'lot_quantities' => [
+                    $item->id => ['supplier_batch_id' => [$laterExpiryBatch->id => 2]],
+                ],
+                'fefo_override_reasons' => [$item->id => 'Đơn gấp, cần giữ lô gần hạn cho đơn giao trước'],
+                'order_priority_override_reasons' => [$item->id => 'Đơn này đã cam kết giao trước theo xác nhận khách hàng'],
+            ])
+            ->assertRedirect(route('warehouse.sales-order-stock-checks'));
+
+        $allocation = SalesOrderLotAllocation::sole();
+        $this->assertSame($laterExpiryBatch->id, $allocation->supplier_batch_id);
+        $this->assertSame('Đơn gấp, cần giữ lô gần hạn cho đơn giao trước', $allocation->fefo_override_reason);
+        $this->assertSame('Đơn này đã cam kết giao trước theo xác nhận khách hàng', $allocation->order_priority_override_reason);
+        $this->assertFalse(SalesOrderLotAllocation::where('supplier_batch_id', $earlyExpiryBatch->id)->exists());
+
+        $this->actingAs($warehouseUser)
+            ->get(route('orders.show', $order))
+            ->assertOk()
+            ->assertSee('Ngoại lệ FEFO: Đơn gấp, cần giữ lô gần hạn cho đơn giao trước')
+            ->assertSee('Ưu tiên đơn giao muộn hơn: Đơn này đã cam kết giao trước theo xác nhận khách hàng');
     }
 
     public function test_shortage_creates_bom_material_demand_without_decrementing_inventory(): void

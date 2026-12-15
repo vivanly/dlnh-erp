@@ -26,6 +26,8 @@
                                 <td class="p-2.5 border-r">
                                     @if($productionOrder->order)
                                         {{ $productionOrder->order->order_code }}<span class="block text-[10px] text-slate-500">{{ $productionOrder->order->customer->name ?? '' }}</span>
+                                    @elseif($productionOrder->makeupPlanLine?->plan)
+                                        Kế hoạch bù {{ $productionOrder->makeupPlanLine->plan->plan_code }}
                                     @else
                                         Kế hoạch tháng {{ $productionOrder->monthlyPlanLine?->plan?->plan_month?->format('m/Y') ?? '—' }}
                                     @endif

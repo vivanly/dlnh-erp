@@ -6,9 +6,9 @@ use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Ppcb;
 use App\Models\ProductionMonthlyPlan;
+use App\Models\ProductionMakeupPlan;
 use App\Models\SalesOrderLotAllocation;
 use Carbon\Carbon;
-use App\Services\SalesOrderPlanner;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -181,42 +181,6 @@ class OrderController extends Controller
         return back()->with('success', 'Đã từ chối đơn bán và lưu lý do.');
     }
 
-    public function productionPlanningIndex(Request $request, SalesOrderPlanner $planner)
-    {
-        $user = auth()->user();
-        $canPlan = $user && (
-            (method_exists($user, 'isPlanningDepartment') && $user->isPlanningDepartment()) ||
-            $this->isItOrAdmin($user)
-        );
-        abort_unless($user, 403);
-
-        $orders = Order::with(['customer', 'items.product', 'items.lotAllocations'])
-            ->where('status', 'pending_planning')
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = trim($request->input('search'));
-                $query->where(function ($subQuery) use ($search) {
-                    $subQuery->where('order_code', 'like', "%{$search}%")
-                        ->orWhereHas('customer', fn ($customerQuery) => $customerQuery->where('name', 'like', "%{$search}%"));
-                });
-            })
-            ->latest()
-            ->paginate($this->perPage($request))
-            ->withQueryString();
-
-        $orders->getCollection()->each(function (Order $order) use ($planner) {
-            foreach ($order->items as $item) {
-                $selectedQuantity = $planner->availableCoverage($item);
-                $item->setAttribute('qa_selected_quantity', $selectedQuantity);
-                $item->setAttribute('production_shortage', max(
-                    0,
-                    (float) $item->quantity - (float) $item->actual_quantity - $selectedQuantity,
-                ));
-            }
-        });
-
-        return view('production-planning.index', compact('orders', 'canPlan'));
-    }
-
     public function productionPlanningHistory(Request $request)
     {
         abort_unless(auth()->check(), 403);
@@ -247,7 +211,14 @@ class OrderController extends Controller
             ->paginate(20, ['*'], 'monthly_page')
             ->withQueryString();
 
-        return view('production-planning.history', compact('orders', 'monthlyPlans', 'month', 'status'));
+        $makeupPlans = ProductionMakeupPlan::with(['lines.product', 'lines.ppcb', 'lines.demands.orderItem.order'])
+            ->when($start, fn ($query) => $query->whereBetween('created_at', [$start, $start->copy()->endOfMonth()]))
+            ->when($status, fn ($query) => $query->where('status', $status))
+            ->latest()
+            ->paginate(20, ['*'], 'makeup_page')
+            ->withQueryString();
+
+        return view('production-planning.history', compact('orders', 'monthlyPlans', 'makeupPlans', 'month', 'status'));
     }
 
     private function canApproveProductionPlan($user): bool
@@ -512,44 +483,6 @@ class OrderController extends Controller
         $orderProgress = $progressTimeline->build($order);
 
         return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress'));
-    }
-
-    public function sendToProduction(Request $request, Order $order, SalesOrderPlanner $planner)
-    {
-        $user = auth()->user();
-        $canSendToProduction = $user && (
-            (method_exists($user, 'isSalesDepartment') && $user->isSalesDepartment()) ||
-            (method_exists($user, 'isPlanningDepartment') && $user->isPlanningDepartment()) ||
-            (method_exists($user, 'isITDepartment') && $user->isITDepartment())
-        );
-
-        abort_unless($canSendToProduction, 403);
-        $validated = $request->validate([
-            'planned_quantities' => 'nullable|array',
-            'planned_quantities.*' => 'nullable|numeric|min:0',
-            'selected_item_ids' => 'nullable|array|min:1',
-            'selected_item_ids.*' => 'required|integer|exists:order_items,id',
-        ]);
-
-        try {
-            $hasProductionShortage = $planner->plan(
-                $order,
-                $user->id,
-                $validated['planned_quantities'] ?? [],
-                $validated['selected_item_ids'] ?? null
-            );
-        } catch (DomainException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        $order->refresh();
-        $message = match (true) {
-            $hasProductionShortage => 'Đã kiểm tồn theo FIFO và lập lệnh sản xuất cho phần còn thiếu.',
-            $order->status === 'waiting_finished_goods_receipt' => 'Đơn chờ Kho nhập đủ số lượng lô thành phẩm trước khi đóng gói.',
-            default => 'Đã kiểm tồn theo FIFO; đơn sẵn sàng chuyển Kho đóng hàng.',
-        };
-
-        return back()->with('success', $message);
     }
 
     /**

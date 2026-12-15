@@ -95,7 +95,7 @@ class LabelController extends Controller
                     'allocation' => $allocation,
                     'batch_code' => $this->batchCode($allocation, $batch),
                     'label_type_name' => self::LABEL_TYPES[$labelType],
-                    'qa_approved' => $allocation->isLabelQaApproved(),
+                    'lot_eligible' => $allocation->isLabelEligible(),
                     'target' => $targets[$allocation->id] ?? 0,
                     'printed' => $printed,
                     'remaining' => max(0, ($targets[$allocation->id] ?? 0) - $printed),
@@ -202,11 +202,11 @@ class LabelController extends Controller
                         if ($requiredCopies === 0 && $additionalCopies === 0) {
                             continue;
                         }
-                        if (!$allocation->isLabelQaApproved() && $printed === 0) {
-                            throw new DomainException("Lô {$this->batchCode($allocation, $batch)} chưa được QA cho phép để in nhãn.");
+                        if (!$allocation->isLabelEligible() && $printed === 0) {
+                            throw new DomainException("Lô {$this->batchCode($allocation, $batch)} chưa đủ điều kiện để in nhãn.");
                         }
-                        if ($requiredCopies > 0 && (!$allocation->isLabelQaApproved() || ($batch->exp_date && $batch->exp_date < today()))) {
-                            throw new DomainException("Lô {$this->batchCode($allocation, $batch)} không còn đủ điều kiện QA/HSD để in nhãn chuẩn.");
+                        if ($requiredCopies > 0 && (!$allocation->isLabelEligible() || ($batch->exp_date && $batch->exp_date < today()))) {
+                            throw new DomainException("Lô {$this->batchCode($allocation, $batch)} không còn đủ điều kiện duyệt/HSD để in nhãn chuẩn.");
                         }
 
                         $registrationDocument = $item->product->regulatoryDocuments

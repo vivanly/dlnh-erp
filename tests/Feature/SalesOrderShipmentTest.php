@@ -119,7 +119,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSee('Hồ sơ COA');
         $qcUser = User::factory()->create(['role' => 'qc']);
         $this->actingAs($qcUser)
-            ->get(route('qa.production-batches.index'))
+            ->get(route('qc.production-batches.index'))
             ->assertOk()
             ->assertSee('QC')
             ->assertSee('Phiếu kiểm nghiệm (PKN)')
@@ -615,6 +615,9 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'active',
             'qc_test_report_file' => 'qc-reports/internal-ship.pdf',
             'qc_result' => 'passed',
+            'qc_approved_at' => now(),
+            'qa_approved_at' => now(),
+            'warehouse_received_at' => now(),
         ]);
         $order = Order::create([
             'order_code' => 'SO-INTERNAL-SHIP-TEST',
@@ -834,7 +837,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSee('disabled', false);
 
         $this->actingAs($qcUser)
-            ->get(route('qa.production-batches.index'))
+            ->get(route('qc.production-batches.index'))
             ->assertOk()
             ->assertSee($product->name)
             ->assertSee('PKN-GATE-TEST')
@@ -848,6 +851,10 @@ class SalesOrderShipmentTest extends TestCase
             ->assertDontSee('name="ppcb_id"', false)
             ->assertDontSee('name="license_number"', false);
 
+        $qaUser = User::factory()->create(['role' => 'qa']);
+        $this->actingAs($qcUser)
+            ->get(route('qa.production-batch-releases.index'))
+            ->assertForbidden();
         $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
@@ -858,7 +865,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame(0, InventoryMovement::where('movement_type', 'SALE_SHIPMENT')->count());
 
         $this->actingAs($qcUser)
-            ->post(route('qa.production-batches.approve', $batch), [
+            ->post(route('qc.production-batches.record', $batch), [
                 'qc_test_report' => 'PKN-GATE-001',
                 'qc_date' => today()->toDateString(),
                 'qc_result' => 'failed',
@@ -873,13 +880,54 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSessionHas('error');
 
         $this->actingAs($qcUser)
-            ->post(route('qa.production-batches.approve', $batch), [
+            ->post(route('qc.production-batches.record', $batch), [
                 'qc_test_report' => 'PKN-GATE-002',
                 'qc_date' => today()->toDateString(),
                 'qc_result' => 'passed',
                 'qc_test_report_file' => UploadedFile::fake()->create('pkn-gate-pass.pdf', 32, 'application/pdf'),
             ])
             ->assertRedirect();
+
+        $this->actingAs($warehouseUser)
+            ->from(route('warehouse.sales-orders.confirm-form', $order))
+            ->post(route('warehouse.sales-orders.ship', $order))
+            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertSessionHas('error');
+
+        $this->actingAs($qaUser)
+            ->post(route('qa.production-batches.release', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('error');
+        $this->assertNull($batch->fresh()->qa_approved_at);
+
+        $this->actingAs($qcUser)
+            ->post(route('qc.production-batches.approve', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertNotNull($batch->fresh()->qc_approved_at);
+        $this->assertNull($batch->fresh()->qa_approved_at);
+        $this->actingAs($qcUser)
+            ->post(route('qa.production-batches.release', $batch))
+            ->assertForbidden();
+
+        $this->actingAs($warehouseUser)
+            ->from(route('warehouse.sales-orders.confirm-form', $order))
+            ->post(route('warehouse.sales-orders.ship', $order))
+            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertSessionHas('error', 'Lô nội bộ PKN-GATE-LOT-1: chờ QA ban hành lô.');
+
+        $this->actingAs($qaUser)
+            ->get(route('qa.production-batch-releases.index'))
+            ->assertOk()
+            ->assertSee('PKN-GATE-LOT-1')
+            ->assertSee('QA ban hành lô');
+        $this->actingAs($qaUser)
+            ->post(route('qa.production-batches.release', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertNotNull($batch->fresh()->qa_approved_at);
+        $this->assertSame($qaUser->id, $batch->fresh()->qa_approved_by);
 
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
@@ -981,12 +1029,21 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(5, $batch->fresh()->current_quantity);
 
         $this->actingAs($qcUser)
-            ->post(route('qa.production-batches.approve', $batch), [
+            ->post(route('qc.production-batches.record', $batch), [
                 'qc_test_report' => 'WIP-PKN-001',
                 'qc_date' => today()->toDateString(),
                 'qc_result' => 'passed',
                 'qc_test_report_file' => UploadedFile::fake()->create('wip-pkn.pdf', 32, 'application/pdf'),
             ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-orders.ship', $order))
+            ->assertSessionHas('error');
+
+        $this->actingAs($qcUser)
+            ->post(route('qc.production-batches.approve', $batch))
             ->assertRedirect()
             ->assertSessionHas('success');
 

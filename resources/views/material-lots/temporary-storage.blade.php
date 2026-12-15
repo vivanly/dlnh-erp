@@ -63,7 +63,7 @@
                                 </td>
                                 <td class="p-2.5 border-r">
                                     @if($lot->material_type === 'raw_material')
-                                        <span class="inline-block px-2 py-1 bg-amber-100 text-amber-800 text-[10px] font-bold rounded">Chờ QA + QC</span>
+                                        <span class="inline-block px-2 py-1 bg-amber-100 text-amber-800 text-[10px] font-bold rounded">Chờ Kho nhập hồ sơ → QC → QA</span>
                                     @else
                                         <span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 text-[10px] font-bold rounded">Chờ QC</span>
                                     @endif

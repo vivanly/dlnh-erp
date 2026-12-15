@@ -13,7 +13,7 @@
     <div class="py-2">
         <div class="max-w-none px-2 space-y-3">
             
-            <form action="{{ route('goods-receipts.store', $purchaseOrder->id) }}" method="POST" class="space-y-3">
+            <form action="{{ route('goods-receipts.store', $purchaseOrder->id) }}" method="POST" enctype="multipart/form-data" class="space-y-3">
                 @csrf
 
                 <!-- THÔNG TIN CHUNG PHIẾU NHẬN -->
@@ -80,6 +80,29 @@
                                 </td>
                                 <td class="p-2.5">
                                     <input type="text" name="items[{{ $item->id }}][return_reason]" value="{{ old('items.'.$item->id.'.return_reason') }}" placeholder="Ghi rõ lỗi nếu có..." class="w-full text-xs border-slate-300 py-1">
+                                </td>
+                            </tr>
+                            <tr class="bg-slate-50">
+                                <td colspan="6" class="px-2.5 pb-2.5">
+                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                                        <div>
+                                            <label class="block text-[10px] font-bold uppercase text-slate-600">Số lô nhà cung cấp</label>
+                                            <input type="text" name="items[{{ $item->id }}][batch_number]" value="{{ old('items.'.$item->id.'.batch_number') }}" class="w-full border-slate-300 py-1 font-mono text-xs" placeholder="Theo nhãn NCC">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold uppercase text-slate-600">Ngày sản xuất (MFG)</label>
+                                            <input type="date" name="items[{{ $item->id }}][mfg_date]" value="{{ old('items.'.$item->id.'.mfg_date') }}" class="w-full border-slate-300 py-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold uppercase text-slate-600">Hạn sử dụng (EXP)</label>
+                                            <input type="date" name="items[{{ $item->id }}][exp_date]" value="{{ old('items.'.$item->id.'.exp_date') }}" class="w-full border-slate-300 py-1 text-xs">
+                                        </div>
+                                        <div>
+                                            <label class="block text-[10px] font-bold uppercase text-slate-600">COA PDF (nếu đã nhận)</label>
+                                            <input type="file" name="items[{{ $item->id }}][coa_file]" accept=".pdf,application/pdf" class="w-full text-[10px]">
+                                        </div>
+                                    </div>
+                                    <p class="mt-1 text-[10px] text-slate-500">Nếu chưa đủ hồ sơ, Kho bổ sung tại chi tiết phiếu nhập trước khi gửi QA.</p>
                                 </td>
                             </tr>
                             @endforeach

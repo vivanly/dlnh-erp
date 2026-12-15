@@ -35,6 +35,16 @@
             .erp-bell-item:hover { background: #eff6ff; color: #1d4ed8; }
             .erp-bell-count { flex-shrink: 0; min-width: 1.4rem; padding: .05rem .4rem; border-radius: 9999px; background: #fee2e2; color: #b91c1c; font-weight: 700; text-align: center; }
             .erp-bell-empty { padding: 1rem .75rem; font-size: .75rem; color: #64748b; text-align: center; }
+            .menu-guide-dialog { width: min(48rem, calc(100% - 2rem)); max-height: min(80vh, 52rem); overflow-y: auto; }
+            .menu-guide-dialog::backdrop { background: rgb(15 23 42 / 65%); }
+            .menu-guide-content { line-height: 1.65; }
+            .menu-guide-content h3, .menu-guide-content h4 { margin: .8rem 0 .4rem; font-weight: 700; color: #0f172a; }
+            .menu-guide-content p, .menu-guide-content ol, .menu-guide-content ul { margin: .5rem 0; }
+            .menu-guide-content ol, .menu-guide-content ul { padding-left: 1.5rem; }
+            .menu-guide-content ol { list-style: decimal; }
+            .menu-guide-content ul { list-style: disc; }
+            .menu-guide-content li + li { margin-top: .3rem; }
+            .menu-guide-content a { color: #1d4ed8; text-decoration: underline; }
             body.director-read-only form[method="POST"]:not(.director-approval-action):not([action$="/logout"]),
             body.director-read-only form[method="post"]:not(.director-approval-action):not([action$="/logout"]) { pointer-events: none; opacity: .6; }
         </style>
@@ -107,10 +117,11 @@
                             </svg>
                             {{ app()->getLocale() === 'en' ? now()->format('m/d/Y') : now()->format('d/m/Y') }}
                         </span>
-                        <a href="{{ route('guide.index') }}" class="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700" title="{{ __('Hướng dẫn sử dụng') }}" aria-label="{{ __('Hướng dẫn sử dụng') }}">
+                        <a href="{{ route('guide.index') }}" class="flex h-8 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 text-slate-500 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700" title="{{ __('Hướng dẫn chung') }}" aria-label="{{ __('Hướng dẫn chung') }}">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                             </svg>
+                            <span class="text-[11px] font-semibold">{{ __('Hướng dẫn chung') }}</span>
                         </a>
                         <details class="erp-bell" id="erp-bell" data-url="{{ route('notifications.summary') }}">
                             <summary aria-label="{{ __('Thông báo') }}">
@@ -149,12 +160,16 @@
                         </details>
                     </div>
                     @isset($header)
-                        <div class="erp-page-toolbar">
-                            {{ $header }}
+                        <div class="erp-page-toolbar flex items-center gap-2">
+                            <div class="min-w-0 flex-1">{{ $header }}</div>
+                            <x-menu-guide />
                         </div>
                     @endisset
                 </header>
                 <main class="erp-main-content flex-1 m-0 p-0">
+                    @unless(isset($header))
+                        <x-menu-guide />
+                    @endunless
                     {{ $slot }}
                 </main>
             </div>

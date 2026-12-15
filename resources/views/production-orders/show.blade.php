@@ -7,6 +7,8 @@
                     {{ $productionOrder->product->name }} <span class="font-mono font-semibold text-blue-700">· Mã SP: {{ $productionOrder->product->sku ?: '---' }}</span>
                     @if($productionOrder->order)
                         · Đơn bán {{ $productionOrder->order->order_code }}
+                    @elseif($productionOrder->makeupPlanLine?->plan)
+                        · Kế hoạch bù {{ $productionOrder->makeupPlanLine->plan->plan_code }}
                     @elseif($productionOrder->monthlyPlanLine?->plan)
                         · Kế hoạch tháng {{ $productionOrder->monthlyPlanLine->plan->plan_month->format('m/Y') }}
                     @endif

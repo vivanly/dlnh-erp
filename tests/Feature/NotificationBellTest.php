@@ -79,7 +79,14 @@ class NotificationBellTest extends TestCase
         $this->actingAs($qaUser)
             ->get(route('dashboard'))
             ->assertOk()
+            ->assertSee(route('qa.production-batch-releases.index'), false)
             ->assertDontSee('Cập nhật lô cho đơn hàng');
+        $qcUser = $this->user('QC');
+        $this->actingAs($qcUser)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee(route('qc.production-batches.index'), false)
+            ->assertDontSee(route('qa.production-batch-releases.index'), false);
         $this->actingAs($qaUser)->get('/qa/order-batches')->assertNotFound();
 
         $this->assertContains('Đơn hàng cần xác nhận tồn kho', $this->labels($this->user('KHO')));
@@ -168,18 +175,40 @@ class NotificationBellTest extends TestCase
             'batch_number' => 'COA-NOTIFY-LOT', 'initial_quantity' => 1,
             'current_quantity' => 1, 'status' => 'pending_qa',
         ]);
+        $qcNotice = 'Lô NCC chờ QC kiểm nghiệm';
+        $qaNotice = 'Lô NCC QC đạt chờ QA đối soát COA';
 
         $this->actingAs($qa);
         $items = collect($this->getJson(route('notifications.summary'))->assertOk()->json('items'));
-        $notice = $items->firstWhere('label', 'Lô sản phẩm mua từ NCC chờ QA cập nhật COA');
-        $this->assertSame(1, $notice['count']);
-        $this->assertSame(route('qa.coas.index'), $notice['url']);
-        $this->get($notice['url'])->assertOk()->assertSee(route('goods-receipts.show', $receipt));
-        $this->get(route('goods-receipts.show', $receipt))->assertOk()->assertSee(route('supplier-batches.update-coa', $batch));
+        $this->assertNull($items->firstWhere('label', $qaNotice));
+        $this->get(route('qa.coas.index'))->assertOk()->assertSee(route('goods-receipts.show', $receipt));
+        $this->get(route('goods-receipts.show', $receipt))->assertOk()->assertDontSee(route('supplier-batches.review-coa', $batch));
 
-        $batch->update(['coa_file' => 'coas/test.pdf', 'mfg_date' => today(), 'exp_date' => today()->addYear()]);
-        $this->assertNotContains('Lô sản phẩm mua từ NCC chờ QA cập nhật COA', $this->labels($qa));
-        $this->assertContains('Lô sản phẩm mua từ NCC chờ QC xác nhận', $this->labels($this->user('QC')));
+        $batch->update([
+            'coa_file' => 'coas/test.pdf',
+            'mfg_date' => today(),
+            'exp_date' => today()->addYear(),
+            'warehouse_recorded_at' => now(),
+            'warehouse_recorded_by' => $qa->id,
+        ]);
+        $this->assertNotContains($qaNotice, $this->labels($qa));
+        $qc = $this->user('QC');
+        $this->assertContains($qcNotice, $this->labels($qc));
+        $batch->update([
+            'qc_result' => 'passed',
+            'qc_report_number' => 'QC-COA-NOTIFY',
+            'qc_date' => today(),
+            'qc_report_file' => 'qc-reports/coa-notify.pdf',
+        ]);
+        $this->assertContains($qaNotice, $this->labels($qa));
+        $this->assertNotContains($qcNotice, $this->labels($qc));
+        $batch->update([
+            'coa_review_status' => 'verified',
+            'coa_reviewed_by' => $qa->id,
+            'coa_reviewed_at' => now(),
+            'status' => 'active',
+        ]);
+        $this->assertNotContains($qaNotice, $this->labels($qa));
     }
 
     public function test_raw_material_issue_notification_matches_warehouse_queue_type(): void
@@ -341,11 +370,11 @@ class NotificationBellTest extends TestCase
             'pending_warehouse_quantity' => 5,
         ]);
         $qcResponse = $this->actingAs($qcUser)->getJson(route('notifications.summary'))->assertOk();
-        $this->assertContains('Lô nội bộ do QA cấp chờ PKN', collect($qcResponse->json('items'))->pluck('label')->all());
+        $this->assertContains('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', collect($qcResponse->json('items'))->pluck('label')->all());
 
         $batch->update(['pending_warehouse_quantity' => 0]);
         $qcResponse = $this->actingAs($qcUser)->getJson(route('notifications.summary'))->assertOk();
-        $this->assertContains('Lô nội bộ do QA cấp chờ PKN', collect($qcResponse->json('items'))->pluck('label')->all());
+        $this->assertContains('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', collect($qcResponse->json('items'))->pluck('label')->all());
 
         $this->assertSame(0.0, (float) $productionOrder->fresh()->pending_finished_quantity);
     }
@@ -407,11 +436,22 @@ class NotificationBellTest extends TestCase
         $batch->update(['status' => 'active', 'warehouse_received_at' => now(), 'pending_warehouse_quantity' => 5]);
         $qc = $this->user('QC');
         $items = collect($this->actingAs($qc)->getJson(route('notifications.summary'))->assertOk()->json('items'));
-        $notice = $items->firstWhere('label', 'Lô nội bộ do QA cấp chờ PKN');
+        $notice = $items->firstWhere('label', 'Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu');
         $this->assertSame(1, $notice['count']);
+        $this->assertSame(route('qc.production-batches.index'), $notice['url']);
         $this->get($notice['url'])->assertOk()->assertSee('NOTIFY-FLOW-BATCH');
         $batch->update(['qc_result' => 'passed', 'qc_test_report_file' => 'reports/passed.pdf']);
-        $this->assertNotContains('Lô nội bộ do QA cấp chờ PKN', $this->labels($qc));
+        $this->assertContains('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', $this->labels($qc));
+        $batch->update(['qc_approved_at' => now()]);
+        $this->assertNotContains('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', $this->labels($qc));
+        $qa = $this->user('QA');
+        $qaItems = collect($this->actingAs($qa)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $qaNotice = $qaItems->firstWhere('label', 'Lô thành phẩm chờ QA ban hành');
+        $this->assertSame(1, $qaNotice['count']);
+        $this->assertSame(route('qa.production-batch-releases.index'), $qaNotice['url']);
+        $this->get($qaNotice['url'])->assertOk()->assertSee('NOTIFY-FLOW-BATCH');
+        $batch->update(['qa_approved_at' => now()]);
+        $this->assertNotContains('Lô thành phẩm chờ QA ban hành', $this->labels($qa));
     }
 
     public function test_qc_notifications_cover_each_non_raw_material_type_separately(): void

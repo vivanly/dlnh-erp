@@ -30,6 +30,7 @@ class ProductionOrder extends Model
         'order_id',
         'order_item_id',
         'production_monthly_plan_line_id',
+        'production_makeup_plan_line_id',
         'product_bom_id',
         'product_id',
         'planned_quantity',
@@ -75,6 +76,11 @@ class ProductionOrder extends Model
     public function monthlyPlanLine()
     {
         return $this->belongsTo(ProductionMonthlyPlanLine::class, 'production_monthly_plan_line_id');
+    }
+
+    public function makeupPlanLine()
+    {
+        return $this->belongsTo(ProductionMakeupPlanLine::class, 'production_makeup_plan_line_id');
     }
 
     public function bom()

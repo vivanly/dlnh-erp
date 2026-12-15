@@ -19,7 +19,7 @@
                         @forelse($productionOrders as $productionOrder)
                             <tr>
                                 <td class="p-3 font-mono font-bold text-blue-700">{{ $productionOrder->production_code }}</td>
-                                <td class="p-3">{{ $productionOrder->order?->order_code ?? ('Kế hoạch tháng '.$productionOrder->monthlyPlanLine?->plan?->plan_month?->format('m/Y')) }}</td>
+                                <td class="p-3">{{ $productionOrder->order?->order_code ?? ($productionOrder->makeupPlanLine?->plan?->plan_code ? 'Kế hoạch bù '.$productionOrder->makeupPlanLine->plan->plan_code : 'Kế hoạch tháng '.$productionOrder->monthlyPlanLine?->plan?->plan_month?->format('m/Y')) }}</td>
                                 <td class="p-3">{{ $productionOrder->product->name }} <span class="font-mono text-blue-700">{{ $productionOrder->product->sku }}</span></td>
                                 <td class="p-3 text-right font-mono">{{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</td>
                                 <td class="p-3 text-right"><a href="{{ route('qa.production-batch-assignments.show', $productionOrder) }}" class="bg-blue-700 px-3 py-2 font-bold text-white hover:bg-blue-800">{{ $canManageLots ? 'Gán số lô' : 'Xem lệnh' }}</a></td>

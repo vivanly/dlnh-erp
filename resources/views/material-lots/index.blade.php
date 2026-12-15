@@ -2,7 +2,9 @@
     <x-slot name="header">
         <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">
             @if($stage === 'qa')
-                {{ $canQa ? 'Dược liệu thô · QA cập nhật COA' : 'Dược liệu thô · Theo dõi cập nhật COA' }}
+                {{ $canQa ? 'Dược liệu thô · QA đối soát COA sau QC' : 'Dược liệu thô · Theo dõi đối soát COA' }}
+            @elseif($stage === 'warehouse')
+                Dược liệu thô · Kho ghi nhận lô NCC và COA
             @elseif($type === 'raw_material')
                 QC nhập phiếu kiểm nghiệm và kết luận OK / NG
             @else
@@ -29,7 +31,7 @@
             @endif
 
             <!-- Filter & Search -->
-            <form method="GET" action="{{ $stage === 'qa' ? route('qa.material-lots.index') : route('qc.material-lots.index') }}" class="bg-white border border-slate-300 p-3 flex flex-wrap items-center gap-2">
+            <form method="GET" action="{{ $stage === 'warehouse' ? route('warehouse.material-lots.coa') : ($stage === 'qa' ? route('qa.material-lots.index') : route('qc.material-lots.index')) }}" class="bg-white border border-slate-300 p-3 flex flex-wrap items-center gap-2">
                 @if($stage === 'qc')
                     <input type="hidden" name="type" value="{{ $type }}">
                 @endif
@@ -67,6 +69,9 @@
                                 $statusColors = [
                                     'temporary_stored' => 'bg-slate-100 text-slate-800',
                                     'pending_qa' => 'bg-amber-100 text-amber-800',
+                                    'qa_release_pending' => 'bg-indigo-100 text-indigo-800',
+                                    'qa_review_pending' => 'bg-indigo-100 text-indigo-800',
+                                    'qa_reviewed' => 'bg-blue-100 text-blue-800',
                                     'pending_qc_inspection' => 'bg-blue-100 text-blue-800',
                                     'pending_reinspection' => 'bg-orange-100 text-orange-800',
                                     'qc_passed_pending_receipt' => 'bg-lime-100 text-lime-800',
@@ -122,10 +127,10 @@
                                 <td class="p-2.5 space-y-1">
                                     @if($lot->status === 'active' && $lot->stock_receipt_code)
                                         <a href="{{ route('material-lots.stock-receipt', $lot) }}" target="_blank" class="block w-full bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-1 text-center text-[11px] font-bold uppercase rounded">Phiếu nhập {{ $lot->stock_receipt_code }}</a>
-                                    @elseif($stage === 'qa' && $lot->status === 'pending_qa' && $canQa && $isRaw)
+                                    @elseif($stage === 'warehouse' && $lot->status === 'pending_qa' && $canWarehouse && $isRaw)
                                         <form method="POST" action="{{ route('material-lots.update-coa', $lot) }}" enctype="multipart/form-data" class="space-y-1">
                                             @csrf @method('PATCH')
-                                            <input type="text" name="batch_number" value="{{ old('batch_number', $lot->batch_number) }}" placeholder="Lô NCC" required class="w-full text-xs border-slate-300 py-1 font-mono">
+                                            <input type="text" name="batch_number" value="{{ old('batch_number', $lot->batch_number) }}" placeholder="Lô NCC theo nhãn" required class="w-full text-xs border-slate-300 py-1 font-mono">
                                             <div class="flex gap-1">
                                                 <input type="date" name="mfg_date" value="{{ $lot->mfg_date?->format('Y-m-d') }}" required class="flex-1 text-xs border-slate-300 py-1" title="NSX">
                                                 <input type="date" name="exp_date" value="{{ $lot->exp_date?->format('Y-m-d') }}" required class="flex-1 text-xs border-slate-300 py-1" title="HSD">
@@ -134,7 +139,18 @@
                                             @if($lot->coa_file)
                                                 <a href="{{ route('material-lots.coa', $lot) }}" target="_blank" rel="noopener" class="block text-[10px] text-blue-700 underline">Xem COA hiện tại</a>
                                             @endif
-                                            <button class="w-full px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase rounded">Lưu COA</button>
+                                            <button class="w-full px-2 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase rounded">Gửi QC kiểm nghiệm</button>
+                                        </form>
+                                        @php($correction = $lot->inspections->where('inspection_stage', 'qa_review')->where('result', 'correction_required')->last())
+                                        @if($correction)
+                                            <div class="border-l-2 border-amber-400 bg-amber-50 p-2 text-[10px] text-amber-900">QA yêu cầu: {{ $correction->detailed_findings }}</div>
+                                        @endif
+                                    @elseif($stage === 'qa' && $lot->status === 'qa_release_pending' && $canQa && $isRaw)
+                                        <form method="POST" action="{{ route('material-lots.review-coa', $lot) }}" class="space-y-1">
+                                            @csrf
+                                            <textarea name="notes" rows="2" maxlength="2000" class="w-full border-slate-300 text-xs" placeholder="Ghi chú đối soát; bắt buộc nếu yêu cầu Kho điều chỉnh"></textarea>
+                                            <button name="decision" value="verified" class="w-full rounded bg-emerald-700 px-2 py-1.5 text-[10px] font-bold uppercase text-white">Đối soát COA, ban hành lô</button>
+                                            <button name="decision" value="correction_required" class="w-full rounded bg-amber-600 px-2 py-1.5 text-[10px] font-bold uppercase text-white">Yêu cầu Kho điều chỉnh</button>
                                         </form>
                                     @elseif($stage === 'qc' && $isRaw && in_array($lot->status, ['pending_qc_inspection', 'pending_reinspection'], true) && $canQc)
                                         <form method="POST" action="{{ route('material-lots.inspect', $lot) }}" enctype="multipart/form-data" class="space-y-1">
@@ -170,7 +186,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="p-6 text-center text-slate-500">{{ $stage === 'qa' ? 'Không có dược liệu thô chờ cập nhật COA.' : 'Không có ' . strtolower($typeLabel) . ' chờ QC xử lý.' }}</td></tr>
+                            <tr><td colspan="6" class="p-6 text-center text-slate-500">{{ $stage === 'warehouse' ? 'Không có dược liệu thô đang chờ Kho nhập hồ sơ.' : ($stage === 'qa' ? 'Không có dược liệu thô chờ QA thẩm tra COA.' : 'Không có ' . strtolower($typeLabel) . ' chờ QC xử lý.') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

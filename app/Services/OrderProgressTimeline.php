@@ -111,19 +111,6 @@ class OrderProgressTimeline
             );
 
             $hasProducedBatches = $productionBatches->isNotEmpty();
-            $allBatchesQaApproved = $hasProducedBatches && $productionBatches->every(fn ($batch) => (bool) $batch->qa_approved_at);
-            $qaApprovedCount = $productionBatches->filter(fn ($batch) => (bool) $batch->qa_approved_at)->count();
-            $add(
-                'finished_batch_qa',
-                'QA duyệt lô thành phẩm',
-                $allBatchesQaApproved || ($hasProducedBatches && in_array($status, ['ready_to_ship', 'completed'], true)),
-                $this->latestTimestamp($productionBatches, 'qa_approved_at'),
-                $hasProducedBatches ? "{$qaApprovedCount}/{$productionBatches->count()} lô đã duyệt" : null,
-                $hasProducedBatches,
-                false,
-                $qaApprovedCount > 0 && ! $allBatchesQaApproved
-            );
-
             $allBatchesReceived = $hasProducedBatches && $productionBatches->every(fn ($batch) => (bool) $batch->warehouse_received_at);
             $receivedCount = $productionBatches->filter(fn ($batch) => (bool) $batch->warehouse_received_at)->count();
             $add(
@@ -135,6 +122,32 @@ class OrderProgressTimeline
                 $hasProducedBatches,
                 false,
                 $receivedCount > 0 && ! $allBatchesReceived
+            );
+
+            $allBatchesQcApproved = $hasProducedBatches && $productionBatches->every(fn ($batch) => (bool) $batch->qc_approved_at);
+            $qcApprovedCount = $productionBatches->filter(fn ($batch) => (bool) $batch->qc_approved_at)->count();
+            $add(
+                'finished_batch_qc',
+                'QC duyệt phiếu kiểm nghiệm',
+                $allBatchesQcApproved,
+                $this->latestTimestamp($productionBatches, 'qc_approved_at'),
+                $hasProducedBatches ? "{$qcApprovedCount}/{$productionBatches->count()} lô đã duyệt" : null,
+                $hasProducedBatches,
+                false,
+                $qcApprovedCount > 0 && ! $allBatchesQcApproved
+            );
+
+            $allBatchesQaReleased = $hasProducedBatches && $productionBatches->every(fn ($batch) => (bool) $batch->qa_approved_at);
+            $qaReleasedCount = $productionBatches->filter(fn ($batch) => (bool) $batch->qa_approved_at)->count();
+            $add(
+                'finished_batch_qa_release',
+                'QA ban hành lô thành phẩm',
+                $allBatchesQaReleased,
+                $this->latestTimestamp($productionBatches, 'qa_approved_at'),
+                $hasProducedBatches ? "{$qaReleasedCount}/{$productionBatches->count()} lô đã ban hành" : null,
+                $hasProducedBatches,
+                false,
+                $qaReleasedCount > 0 && ! $allBatchesQaReleased
             );
 
             $labelItems = $items->filter(fn ($item) => $item->label_target_count > 0);

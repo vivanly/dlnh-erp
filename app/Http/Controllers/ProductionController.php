@@ -12,6 +12,7 @@ use App\Models\ProductionOrder;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Services\InventoryLedger;
+use App\Services\SalesOrderPlanner;
 use App\Services\SupplierBatchAvailability;
 use DomainException;
 use Illuminate\Http\Request;
@@ -61,6 +62,16 @@ class ProductionController extends Controller
         );
     }
 
+    private function userCanReleaseFinishedBatches(): bool
+    {
+        $user = auth()->user();
+
+        return $user && (
+            (method_exists($user, 'isQADepartment') && $user->isQADepartment()) ||
+            (method_exists($user, 'isITDepartment') && $user->isITDepartment())
+        );
+    }
+
     public function index(Request $request)
     {
         $user = auth()->user();
@@ -70,7 +81,7 @@ class ProductionController extends Controller
         );
         abort_unless($user, 403);
 
-        $productionOrders = ProductionOrder::with(['order.customer', 'order.productionOrders', 'product', 'materials.product', 'monthlyPlanLine.plan'])
+        $productionOrders = ProductionOrder::with(['order.customer', 'order.productionOrders', 'product', 'materials.product', 'monthlyPlanLine.plan', 'makeupPlanLine.plan'])
             ->whereIn('status', ['pending_director_approval', 'released', 'materials_issued', 'production_started', 'production_reported'])
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
@@ -79,6 +90,7 @@ class ProductionController extends Controller
                         ->orWhereHas('order', function ($orderQuery) use ($search) {
                             $orderQuery->where('order_code', 'like', "%{$search}%");
                         })
+                        ->orWhereHas('makeupPlanLine.plan', fn ($planQuery) => $planQuery->where('plan_code', 'like', "%{$search}%"))
                         ->orWhereHas('product', function ($productQuery) use ($search) {
                             $productQuery->where('name', 'like', "%{$search}%")
                                 ->orWhere('sku', 'like', "%{$search}%");
@@ -111,7 +123,7 @@ class ProductionController extends Controller
         $canManageQuality = $this->userCanManageQuality();
 
         $batches = ProductionFinishedBatch::with(['product', 'productionOrder.order', 'orderAllocations.productionOrder', 'ppcb'])
-            ->awaitingQualityReport()
+            ->awaitingQcAction()
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($query) use ($search) {
@@ -127,18 +139,44 @@ class ProductionController extends Controller
         return view('qa.production-batches', compact('batches', 'canManageQuality'));
     }
 
+    public function finishedBatchesAwaitingQaRelease(Request $request)
+    {
+        $canReleaseBatches = $this->userCanReleaseFinishedBatches();
+        abort_unless($canReleaseBatches, 403);
+
+        $batches = ProductionFinishedBatch::with(['product', 'qcApprover'])
+            ->awaitingQaRelease()
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = trim($request->input('search'));
+                $query->where(function ($query) use ($search) {
+                    $query->where('batch_number', 'like', "%{$search}%")
+                        ->orWhere('qc_test_report', 'like', "%{$search}%")
+                        ->orWhereHas('product', function ($productQuery) use ($search) {
+                            $productQuery->where('name', 'like', "%{$search}%")
+                                ->orWhere('sku', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->latest('warehouse_received_at')
+            ->paginate($this->perPage($request))
+            ->withQueryString();
+
+        return view('qa.production-batch-releases', compact('batches', 'canReleaseBatches'));
+    }
+
     public function batchAssignmentQueue(Request $request)
     {
         abort_unless(auth()->check(), 403);
 
-        $productionOrders = ProductionOrder::with(['product', 'order', 'monthlyPlanLine.plan'])
+        $productionOrders = ProductionOrder::with(['product', 'order', 'monthlyPlanLine.plan', 'makeupPlanLine.plan'])
             ->awaitingBatchAssignment()
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($query) use ($search) {
                     $query->where('production_code', 'like', "%{$search}%")
                         ->orWhereHas('product', fn ($product) => $product->where('name', 'like', "%{$search}%")->orWhere('sku', 'like', "%{$search}%"))
-                        ->orWhereHas('order', fn ($order) => $order->where('order_code', 'like', "%{$search}%"));
+                        ->orWhereHas('order', fn ($order) => $order->where('order_code', 'like', "%{$search}%"))
+                        ->orWhereHas('makeupPlanLine.plan', fn ($plan) => $plan->where('plan_code', 'like', "%{$search}%"));
                 });
             })
             ->latest()
@@ -166,7 +204,7 @@ class ProductionController extends Controller
 
         $products = Product::query()->orderBy('name')->get(['id', 'name', 'sku', 'unit', 'classification', 'origin']);
         $ppcbs = Ppcb::query()->orderBy('ten_ppcb')->get(['id', 'ma', 'ten_ppcb']);
-        $availableProductionOrders = ProductionOrder::with(['product', 'monthlyPlanLine.plan'])
+        $availableProductionOrders = ProductionOrder::with(['product', 'monthlyPlanLine.plan', 'makeupPlanLine.plan'])
             ->where('status', 'completed')
             ->where('pending_finished_quantity', '>', 0)
             ->orderByDesc('completed_at')
@@ -388,7 +426,7 @@ class ProductionController extends Controller
     {
         return $batch->status === 'pending_qa'
             && ! $batch->production_order_id
-            && ! $batch->qa_approved_at
+            && ! $batch->qc_approved_at
             && ! $batch->qc_test_report_file
             && ! $batch->warehouse_received_at
             && (float) $batch->current_quantity <= 0.000001
@@ -566,7 +604,7 @@ class ProductionController extends Controller
                 $batch = ProductionFinishedBatch::whereKey($productionFinishedBatch->id)->lockForUpdate()->firstOrFail();
                 if (
                     ! in_array($batch->status, ['pending_qa', 'active'], true)
-                    || $batch->qa_approved_at !== null
+                    || $batch->qc_approved_at !== null
                     || $batch->qc_test_report_file !== null
                     || ((float) $batch->initial_quantity > (float) $batch->orderAllocations()->sum('quantity') + 0.000001)
                 ) {
@@ -687,7 +725,7 @@ class ProductionController extends Controller
         }
     }
 
-    public function approveFinishedBatch(Request $request, ProductionFinishedBatch $productionFinishedBatch)
+    public function recordFinishedBatchQcResult(Request $request, ProductionFinishedBatch $productionFinishedBatch)
     {
         abort_unless($this->userCanManageQuality(), 403);
 
@@ -707,6 +745,9 @@ class ProductionController extends Controller
                 if ($batch->status !== 'active' || ! $batch->warehouse_received_at) {
                     throw new DomainException('QC chỉ kiểm nghiệm lô sau khi Kho đã nhập thành phẩm.');
                 }
+                if ($batch->qc_approved_at || $batch->qa_approved_at) {
+                    throw new DomainException('Lô đã được QC duyệt; không thể thay đổi kết quả PKN đã ban hành.');
+                }
 
                 $reportPath = $request->file('qc_test_report_file')->store('qc-reports', 'local');
 
@@ -715,8 +756,8 @@ class ProductionController extends Controller
                     'qc_date' => $validated['qc_date'],
                     'qc_test_report_file' => $reportPath,
                     'qc_result' => $validated['qc_result'],
-                    'qa_approved_at' => now(),
-                    'qa_approved_by' => auth()->id(),
+                    'qc_approved_at' => null,
+                    'qc_approved_by' => null,
                 ]);
             });
         } catch (DomainException $exception) {
@@ -728,8 +769,92 @@ class ProductionController extends Controller
         }
 
         return back()->with('success', $validated['qc_result'] === 'passed'
-            ? 'Đã ghi nhận PKN đạt cho lô thành phẩm.'
+            ? 'Đã ghi nhận PKN đạt. QC cần duyệt phiếu; sau đó QA ban hành lô trước khi Kho được phân bổ.'
             : 'Đã ghi nhận PKN không đạt; lô bị chặn xuất giao.');
+    }
+
+    public function approveFinishedBatchQc(ProductionFinishedBatch $productionFinishedBatch)
+    {
+        abort_unless($this->userCanManageQuality(), 403);
+
+        try {
+            DB::transaction(function () use ($productionFinishedBatch) {
+                $batch = ProductionFinishedBatch::whereKey($productionFinishedBatch->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if (
+                    $batch->status !== 'active'
+                    || ! $batch->warehouse_received_at
+                    || $batch->qc_result !== 'passed'
+                    || ! $batch->qc_test_report_file
+                    || $batch->qc_approved_at
+                    || $batch->qa_approved_at
+                ) {
+                    throw new DomainException('Chỉ QC được duyệt phiếu kiểm nghiệm của lô đã nhập kho và có PKN đạt.');
+                }
+
+                $batch->update([
+                    'qc_approved_at' => now(),
+                    'qc_approved_by' => auth()->id(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'QC đã duyệt phiếu kiểm nghiệm. Lô chuyển QA xem xét ban hành.');
+    }
+
+    public function releaseFinishedBatch(ProductionFinishedBatch $productionFinishedBatch)
+    {
+        abort_unless($this->userCanReleaseFinishedBatches(), 403);
+
+        try {
+            DB::transaction(function () use ($productionFinishedBatch) {
+                $batch = ProductionFinishedBatch::whereKey($productionFinishedBatch->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if (
+                    $batch->status !== 'active'
+                    || ! $batch->warehouse_received_at
+                    || $batch->qc_result !== 'passed'
+                    || ! $batch->qc_test_report_file
+                    || ! $batch->qc_approved_at
+                    || $batch->qa_approved_at
+                ) {
+                    throw new DomainException('Chỉ QA được ban hành lô đã nhập kho, có PKN đạt và đã được QC duyệt phiếu.');
+                }
+
+                $batch->update([
+                    'qa_approved_at' => now(),
+                    'qa_approved_by' => auth()->id(),
+                ]);
+
+                $batch->loadMissing('productionOrder.makeupPlanLine.plan');
+                $makeupPlanLine = $batch->productionOrder?->makeupPlanLine;
+                if ($makeupPlanLine) {
+                    $makeupPlanLine->reconcileDemandWithQcOutput();
+                    $makeupPlanLine->plan?->refreshCompletionStatus();
+                }
+
+                if ((float) $batch->current_quantity > 0.0001) {
+                    Order::query()
+                        ->where('status', 'pending_planning')
+                        ->whereNotNull('sales_approved_at')
+                        ->where(function ($query) {
+                            $query->whereNull('order_type')->orWhere('order_type', '!=', 'DLT');
+                        })
+                        ->whereHas('items', fn ($query) => $query->where('product_id', $batch->product_id))
+                        ->update(['status' => 'pending_warehouse_check']);
+                }
+
+                app(SalesOrderPlanner::class)->releaseOrdersWaitingForFinishedGoods($batch);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'QA đã ban hành lô thành phẩm. Kho có thể phân bổ lô vào đơn hàng.');
     }
 
     public function show(ProductionOrder $productionOrder)
@@ -752,6 +877,7 @@ class ProductionController extends Controller
             'finishedBatches',
             'allocatedFinishedBatches',
             'monthlyPlanLine.plan',
+            'makeupPlanLine.plan',
         ]);
         $productionOrder->setRelation(
             'allFinishedBatches',
@@ -809,13 +935,16 @@ class ProductionController extends Controller
                     throw new DomainException('Lệnh sản xuất đã có lô thành phẩm; không thể gán thêm lô.');
                 }
 
-                $order->loadMissing(['product', 'orderItem', 'monthlyPlanLine']);
+                $order->loadMissing(['product', 'orderItem', 'monthlyPlanLine', 'makeupPlanLine']);
                 $batchNumber = trim($validated['batch_number']);
                 if ($batchNumber === '') {
                     throw new DomainException('Số lô không được để trống.');
                 }
 
-                $ppcbId = $order->orderItem?->ppcb_id ?? $order->monthlyPlanLine?->ppcb_id;
+                $ppcbId = $order->orderItem?->ppcb_id
+                    ?? $order->monthlyPlanLine?->ppcb_id
+                    ?? $order->makeupPlanLine?->ppcb_id
+                    ?? $order->product?->ppcb_id;
                 $finishedBatch = ProductionFinishedBatch::create([
                     'production_order_id' => $order->id,
                     'product_id' => $order->product_id,

@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng DLNH ERP
 
-**Tài liệu thao tác theo vai trò · Phiên bản 1.2 · Rà soát theo code ngày 09/10/2026**
+**Tài liệu thao tác theo vai trò · Phiên bản 1.6 · Rà soát luồng theo code ngày 15/12/2026**
 
 Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang có trong ứng dụng: chuẩn bị danh mục, mua hàng, nhận hàng, kiểm soát chất lượng, bán hàng, lập kế hoạch, sản xuất, nhập kho, giao hàng và truy xuất. Tên nút và trường được ghi theo giao diện hiện tại của hệ thống.
 
@@ -8,6 +8,7 @@ Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang 
 
 ## Mục lục
 
+- Sơ đồ chức năng nghiệp vụ và luồng bàn giao
 1. Bắt đầu và đọc trạng thái
 2. Vai trò và menu
 3. Chuẩn bị danh mục
@@ -21,6 +22,16 @@ Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang 
 11. Xử lý tình huống thường gặp
 12. Danh sách kiểm tra bàn giao công việc
 
+## Sơ đồ chức năng nghiệp vụ
+
+Sơ đồ dưới đây tóm tắt nhiệm vụ chính và điểm bàn giao giữa các bộ phận trong các luồng mua hàng, bán hàng và sản xuất. Chi tiết thao tác nằm tại các mục tương ứng bên dưới.
+
+![Sơ đồ tổng quan chức năng nghiệp vụ DLNH ERP](/images/erp-business-workflow.svg)
+
+Trên màn hình nhỏ, vuốt ngang trên sơ đồ để xem đầy đủ các bộ phận và mũi tên bàn giao.
+
+**Phân biệt trách nhiệm:** Kho ghi nhận thông tin lô nhà cung cấp và tải COA nhận được; QC độc lập kiểm nghiệm, lập và duyệt PKN; QA rà soát hồ sơ và ban hành lô thành phẩm sau khi PKN được QC duyệt. Với lô nhà cung cấp, QA đối chiếu COA; QA cũng gán số lô sản xuất trước khi chạy. Kho chỉ phân bổ lô đã được QA ban hành vào đơn và ghi nhận nhận/xuất/giao. IT hỗ trợ hệ thống, không thay người có trách nhiệm nghiệp vụ để phê duyệt.
+
 ## 1. Bắt đầu và đọc trạng thái
 
 1. Đăng nhập bằng tài khoản cá nhân được cấp. Tài khoản phải còn hiệu lực và được gán phòng ban/chức danh phù hợp.
@@ -29,7 +40,7 @@ Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang 
 4. Sau khi lưu hoặc duyệt, đọc thông báo thành công/lỗi và kiểm tra lại trạng thái mới. Lỗi xác thực thường được hiển thị ngay trên màn hình; sửa trường được nêu rồi gửi lại.
 5. Sử dụng các bộ lọc và phân trang để tìm hồ sơ cũ. Mã đơn, mã lô và mã lệnh là các thông tin tra cứu hữu ích nhất.
 
-Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang chờ theo quyền và dẫn tới màn hình xử lý. QA nhận thông báo lệnh chờ gán lô; Kho nhận thông báo lô trong kho tạm chờ chuyển kiểm tra, phiếu trả nhà cung cấp chờ giao, lệnh chờ xuất nguyên liệu hoặc xác nhận hoàn tất và đơn đã đóng chờ xác nhận gửi. Số trên chuông là tổng số lượt việc trong các mục, không nhất thiết là số hồ sơ duy nhất. Chuông không lưu lịch sử thông báo hoặc trạng thái đã đọc/chưa đọc. Nếu tải lỗi, mở lại chuông hoặc tải lại trang.
+Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang chờ theo quyền và dẫn tới màn hình xử lý. Mở chuông để xem các nhóm việc và chọn một nhóm để đi thẳng tới danh sách cần xử lý. QA có thể nhận việc gán lô; Kho có thể nhận việc lô tạm chờ QC, phiếu trả NCC chờ giao, lệnh chờ xuất nguyên liệu hoặc xác nhận hoàn tất, đơn đã đóng chờ xác nhận gửi. Các nhóm và số lượng hiển thị tùy quyền, trạng thái và dữ liệu hiện có. Số trên chuông là tổng lượt việc của các nhóm, không nhất thiết là số hồ sơ duy nhất. Chuông hiện không lưu lịch sử thông báo hoặc trạng thái đã đọc/chưa đọc. Nếu tải lỗi, mở lại chuông hoặc tải lại trang; không coi số trên chuông là chứng từ hay thao tác đã được lưu.
 
 ### Trạng thái cần phân biệt
 
@@ -47,13 +58,13 @@ Menu có thể thay đổi theo quyền. Bảng dưới đây mô tả nơi thư
 
 | Nhóm người dùng | Menu và công việc chính |
 |---|---|
-| Ban Giám Đốc / người duyệt | Duyệt đơn mua, duyệt đơn bán, duyệt kế hoạch sản xuất/tháng và BOM theo quyền tài khoản. Hàng đợi chỉ thao tác được khi controller xác nhận quyền; menu có thể không hiện đồng nhất với quyền được cấp. |
+| Ban Giám Đốc / người duyệt | Duyệt đơn mua, duyệt đơn bán, duyệt kế hoạch sản xuất bù/tháng và BOM theo quyền tài khoản. Hàng đợi chỉ thao tác được khi controller xác nhận quyền; menu có thể không hiện đồng nhất với quyền được cấp. |
 | Kinh doanh | Quản lý khách hàng, nhà cung cấp, đơn bán và đơn mua; theo dõi trạng thái và phản hồi từ bước duyệt. |
-| QA | Cập nhật số lô NCC/COA cho dược liệu thô; gán số lô thành phẩm cho từng lệnh đã duyệt trước khi sản xuất; theo dõi và phân bổ lô sau khi đáp ứng điều kiện chất lượng. |
-| Kế hoạch | Lập kế hoạch theo đơn và kế hoạch sản xuất tháng; nhập sản lượng tháng thủ công; quản lý BOM. MRP là màn tính dựa trên BOM sản phẩm đã duyệt. |
+| QA | Quản lý danh mục sản phẩm; sau khi QC duyệt PKN thành phẩm, rà soát hồ sơ và ban hành lô; đối soát COA và thông tin lô do Kho ghi nhận, ban hành lô NCC; gán số lô thành phẩm cho lệnh sản xuất đã duyệt trước khi sản xuất. QA không thay Kho nhập dữ liệu lô NCC và không chọn lô giao cho đơn bán. |
+| Kế hoạch | Gom nhu cầu thiếu theo sản phẩm để lập kế hoạch sản xuất bù; lập kế hoạch sản xuất tháng; nhập sản lượng tháng thủ công; quản lý BOM. MRP là màn tính dựa trên BOM sản phẩm đã duyệt. |
 | Sản xuất | Xem lệnh sản xuất, chốt sản lượng và nguyên liệu trả; xác nhận đóng gói; xem/in nhãn. |
-| Kho | Nhận đơn mua, lập phiếu nhận; kiểm tra tồn đơn bán; xuất nguyên liệu sản xuất; nhập thành phẩm; đóng hàng và xác nhận gửi. |
-| QC | Kết luận đạt/không đạt cho lô dược liệu thô, phụ liệu và cập nhật PKN cho lô thành phẩm theo quyền. |
+| Kho | Nhận đơn mua, lập phiếu nhận, ghi số lô NCC/NSX/HSD và tải COA; chọn lô thành phẩm cho đơn bán theo gợi ý FEFO; xuất nguyên liệu sản xuất; nhập thành phẩm; đóng hàng và xác nhận gửi. |
+| QC | Kết luận đạt/không đạt cho lô dược liệu thô, nguyên liệu/phụ liệu và lô thành phẩm; với thành phẩm, lập PKN và duyệt phiếu. QA ban hành lô riêng sau đó; QC duyệt PKN không tự mở quyền phân bổ. |
 | IT / Quản trị kỹ thuật | Tạo/cấp và quản lý tài khoản, là nhóm duy nhất được xem danh sách nhân sự, quản lý phòng ban; có quyền hỗ trợ một số màn hình theo controller. **IT không phải một bước phê duyệt nghiệp vụ.** |
 
 Trong menu **Kho**, các chức năng được nhóm theo luồng: **Mua hàng** (nhận và trả nhà cung cấp), **Sản xuất** (xuất/nhận lại nguyên liệu và nhập thành phẩm), **Đơn bán** (kiểm tra tồn, xuất và giao hàng), và **Tồn kho** (tra cứu tồn).
@@ -66,43 +77,51 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 
 ### 3.1. Sản phẩm / dược liệu
 
-1. Mở **Kinh doanh → Sản phẩm** (mục sản phẩm có thể nằm ngoài nhóm tùy bố trí menu).
-2. Chọn **Thêm mới**.
-3. Nhập tối thiểu **Mã hàng (SKU)** và **Tên hàng hóa**. Chọn phân loại theo mã: **DL** (Dược Liệu), **DLSC** (Dược Liệu Sơ Chế), **VTCT** (Vị Thuốc Cổ Truyền), **VT** (Vị Thuốc), **TCT** (Thuốc Cổ Truyền) hoặc **TPCN** (Thực Phẩm Chức Năng). Điền thêm **Đơn vị tính**, **Nguồn gốc**, **Bộ phận dùng**, **PPCB**, **Tên khoa học**, **Mã GTIN**, tài liệu tham khảo và ghi chú khi có dữ liệu được xác nhận.
-4. Chọn **Lưu sản phẩm**. Nếu nhập sai hoặc trùng mã, đọc thông báo lỗi, sửa dữ liệu rồi lưu lại.
-5. Khi cần nạp/cập nhật danh mục hàng loạt, dùng chức năng **Import/Export** nếu tài khoản được cấp quyền. Kiểm tra cấu trúc mẫu và dữ liệu trước khi nhập.
+1. Mở **QA → Danh mục → Sản phẩm**. Danh sách tên màn hình là **Quản lý Danh mục Dược liệu / Hàng hóa**. Có thể tìm theo tên sản phẩm hoặc lọc theo phân loại. Người dùng đăng nhập có thể xem danh sách; chỉ QA và IT được thêm, sửa, xóa, import hoặc export.
+2. Chọn **Thêm sản phẩm mới**. Biểu mẫu mở ngay trên danh sách. Trường có dấu `*` là bắt buộc: **Phân loại**, **Mã hàng (SKU)** và **Tên hàng hóa**. Mã hàng phải duy nhất; tên hàng hóa là tên chính dùng để nhận diện sản phẩm.
+3. Chọn đúng phân loại: **DL** (Dược Liệu), **DLSC** (Dược Liệu Sơ Chế), **VTCT** (Vị Thuốc Cổ Truyền), **VT** (Vị Thuốc), **TCT** (Thuốc Cổ Truyền) hoặc **TPCN** (Thực Phẩm Chức Năng). Phân loại ảnh hưởng cách sản phẩm được chọn trong các luồng đơn hàng và sản xuất; không chọn theo tên gọi gần giống.
+4. Điền các trường tùy chọn theo hồ sơ đã được xác nhận: **Đơn vị tính**, **Nguồn gốc**, **Dược liệu thô nguồn** (nếu cần liên kết), **Bộ phận dùng**, **Phương pháp chế biến (PPCB)**, **Tên khoa học**, **Mã GTIN**, **Tài liệu tham khảo tên khoa học** và **Ghi chú**. Không nhập GTIN hoặc PPCB chưa được xác minh.
+5. Chọn **Lưu sản phẩm**. Khi lưu thành công, hệ thống quay về danh sách và báo kết quả. Nếu SKU hoặc GTIN bị trùng, hoặc trường bắt buộc chưa hợp lệ, biểu mẫu hiển thị lỗi; sửa lỗi rồi lưu lại. Không tạo mã khác chỉ để né trùng khi đó là cùng một sản phẩm.
+6. Để nhập hàng loạt, chọn **Import Excel**. Tệp được chấp nhận là `.xlsx`, `.xls` hoặc `.csv`, tối đa 2 MB. Dòng đầu phải có tên cột theo mẫu trên màn hình; ba cột bắt buộc là `phan_loai`, `ma_hang_sku`, `ten_hang_hoa`. Các cột tùy chọn gồm `dvt`, `nguon_goc`, `bo_phan_dung`, `ma_ppcb`, `ten_khoa_hoc`, `ghi_chu`, `gtin` và `tai_lieu_tham_khao`. Hệ thống bỏ qua dòng trống; dòng lỗi được báo theo số dòng và không ngăn các dòng hợp lệ được import. Kiểm tra kết quả và sửa các dòng bị bỏ qua trước khi import lại.
+7. Chọn **Export Excel** để tải danh sách. Trước khi xuất, có thể tìm theo tên và lọc theo phân loại; file xuất theo điều kiện lọc hiện tại. Chỉ dùng file export làm dữ liệu đầu vào sau khi đã kiểm tra lại mã và phân loại.
 
 ### 3.2. Khách hàng
 
-1. Mở **Kinh doanh → Khách hàng → Thêm mới**.
-2. Nhập **Mã khách hàng**, **Tên khách hàng/đơn vị**, **Phân loại**; có thể bổ sung giấy phép kinh doanh, điện thoại, email, địa chỉ và ghi chú.
-3. Chọn **Lưu khách hàng**. Mã và tên là trường bắt buộc.
-4. Khi lập đơn bán, tìm khách bằng ô chọn khách hàng; mã và địa chỉ được điền/hiển thị từ danh mục. Đối chiếu địa chỉ thực tế trước khi gửi đơn.
-5. Khi khách không còn giao dịch, tại danh sách chọn **Ngưng dùng** thay vì xóa. Khách ngưng dùng không xuất hiện khi tạo đơn mới; đơn cũ vẫn giữ nguyên lịch sử. Có thể lọc trạng thái và chọn **Kích hoạt** nếu cần dùng lại.
+1. Mở **Kinh doanh → Khách hàng**. Có thể tìm theo mã, tên, số điện thoại hoặc địa chỉ và lọc **Đang hoạt động / Không hoạt động**.
+2. Chọn **Thêm khách hàng mới** để mở biểu mẫu.
+3. Nhập **Mã khách hàng**, **Tên khách hàng / Đơn vị** và **Phân loại**; cả ba trường đều bắt buộc. Giấy phép kinh doanh, điện thoại, địa chỉ, email và ghi chú là thông tin bổ sung.
+4. Chọn **Lưu khách hàng**. Nếu hệ thống báo trường thiếu hoặc mã đã được dùng, sửa theo thông báo rồi lưu lại.
+5. Khi lập đơn bán, chọn đúng khách hàng và đối chiếu thông tin liên hệ/địa chỉ giao hàng với yêu cầu thực tế.
+6. Khi khách không còn giao dịch, tại danh sách chọn **Ngưng dùng** thay vì xóa. Có thể lọc trạng thái rồi chọn **Kích hoạt** để dùng lại. Chỉ tài khoản có quyền quản lý mới thấy thao tác thêm/sửa/ngưng dùng.
 
 ### 3.3. Nhà cung cấp
 
-1. Mở **Kinh doanh → Nhà cung cấp → Thêm mới**.
-2. Nhập **Mã NCC** và **Tên NCC**; bổ sung điện thoại, email, địa chỉ, người liên hệ và ghi chú.
-3. Chọn **Lưu lại**. Kiểm tra kỹ thông tin trước khi dùng NCC cho đơn mua.
-4. Khi ngừng giao dịch với NCC, ở danh sách chọn **Ngưng dùng** thay vì xóa. NCC ngưng dùng không xuất hiện khi lập PO mới; PO và lịch sử nhập/trả cũ vẫn được giữ. Có thể lọc trạng thái rồi chọn **Kích hoạt** để sử dụng lại.
+1. Mở **Kinh doanh → Nhà cung cấp**. Có thể tìm theo tên, mã, điện thoại, email hoặc người liên hệ và lọc trạng thái hoạt động.
+2. Chọn **Thêm mới Nhà Cung Cấp** để mở biểu mẫu.
+3. Nhập **Mã NCC** và **Tên NCC** (bắt buộc); bổ sung điện thoại, email, địa chỉ, người liên hệ và ghi chú nếu có.
+4. Chọn **Lưu nhà cung cấp** trong cửa sổ thêm mới. Nếu dùng trang tạo riêng, nút lưu có thể ghi **Lưu lại**. Sửa các lỗi được hiển thị trước khi gửi lại.
+5. Khi ngừng giao dịch, chọn **Ngưng dùng** thay vì xóa. NCC không hoạt động không được chọn cho PO mới; lịch sử PO cũ vẫn được giữ. Có thể lọc trạng thái rồi chọn **Kích hoạt** để sử dụng lại.
 
 ### 3.4. PPCB và hồ sơ liên quan
 
-PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đơn bán. Người có quyền quản trị danh mục có thể mở **PPCB** để tạo/sửa hoặc import/export theo menu. Chỉ chọn mã PPCB đã được xác nhận; không tự suy đoán quy trình bào chế từ tên gần giống.
+1. Mở **QA → Danh mục → Phương pháp chế biến (PPCB)**; tìm theo mã, tên hoặc chi tiết để tránh tạo trùng.
+2. QA hoặc IT chọn **Thêm mới PPCB**, nhập **Mã PPCB** duy nhất và **Tên PPCB**; bổ sung chi tiết và ghi chú theo hồ sơ đã được xác nhận, rồi lưu.
+3. Dùng thao tác sửa trên dòng để cập nhật khi được phân công; kiểm tra sản phẩm và các đơn đang sử dụng trước khi xóa.
+4. Có thể **Import Excel** theo mẫu của màn hình hoặc **Export Excel** theo bộ lọc. Tệp import hỗ trợ XLSX, XLS, CSV tối đa 2 MB; kiểm tra thông báo các dòng bị bỏ qua.
+5. PPCB được chọn trên sản phẩm và một số dòng đơn bán/kế hoạch; không tự suy đoán quy trình từ tên gần giống.
 
 ### 3.5. Dược liệu thô, nguyên liệu, phụ liệu, tá dược và bao bì
 
-1. Mở **QA → Dược liệu thô**, **Phụ liệu**, **Tá dược** hoặc **Bao bì**, chọn tạo mới hoặc import theo mẫu do màn hình cung cấp.
-2. Các danh mục dùng chung trường SKU, tên, đơn vị tính, nguồn gốc, bộ phận dùng, tên khoa học, tài liệu tham khảo và ghi chú; có thể lọc, sửa, xóa, import và export như Phụ liệu.
-3. Tá dược và bao bì có thể được chọn làm thành phần khi tạo BOM. Đơn vị thành phần phải trùng đơn vị gốc đã khai báo trên danh mục.
+1. Mở **QA → Danh mục** rồi chọn **Dược liệu thô**, **Nguyên liệu**, **Phụ liệu**, **Tá dược** hoặc **Bao bì**. Mỗi màn hình có bộ trường và quyền thao tác riêng; dùng đúng biểu mẫu và mẫu import của loại hàng đó.
+2. Tìm theo tên/mã hàng. Chỉ sửa/xóa danh mục khi được giao quản lý dữ liệu chuẩn; trước khi import, kiểm tra tên cột, đơn vị và mã hàng theo hướng dẫn ngay trên màn hình.
+3. Dược liệu thô, nguyên liệu, phụ liệu, tá dược, bao bì và sản phẩm khác có thể được chọn làm thành phần BOM. Mỗi loại hàng có danh mục và tồn riêng. Đơn vị của vật tư phải trùng đơn vị gốc đã khai báo trên danh mục.
 4. Không chỉnh số tồn bằng cách sửa danh mục. Dược liệu thô, nguyên liệu/phụ liệu, tá dược và bao bì được theo dõi qua phiếu nhận/QC và giao dịch kho. Nguyên liệu/phụ liệu, tá dược và bao bì theo dõi tồn tổng; dược liệu thô cần số lô, ngày sản xuất, hạn dùng và COA trước khi QC duyệt nhập tồn.
 
 ### 3.6. Hồ sơ, tiêu chuẩn và bảo quản sản phẩm
 
-- **SCB/SĐK sản phẩm**: mở **QA → SCB/SĐK sản phẩm**, chọn sản phẩm và quản lý hồ sơ theo màn hình. Tệp hồ sơ gắn với sản phẩm, không thay thế PPCB hoặc BOM.
-- **Tiêu chuẩn chất lượng**: mở **QC → Tiêu chuẩn chất lượng** để quản lý tiêu chuẩn của sản phẩm. Chọn đúng sản phẩm và khai báo chỉ tiêu theo tài liệu chất lượng đã được phê duyệt.
-- **Phương pháp bảo quản**: mở **QA → Phương pháp bảo quản** để gắn hướng dẫn bảo quản cho sản phẩm. Đây là dữ liệu danh mục có thể được dùng trên nhãn/tài liệu.
+- **SCB/SĐK sản phẩm**: mở **QA → SCB/SĐK sản phẩm**, tìm theo sản phẩm hoặc số hồ sơ. QA/IT thêm hồ sơ bằng cách chọn sản phẩm, loại hồ sơ, loại hình/cơ quan cấp, số và ngày cấp rồi lưu. GPNK chỉ được chọn cho sản phẩm có nguồn gốc Trung Quốc. Màn hình lưu thông tin hồ sơ, không có chức năng tải tệp hồ sơ.
+- **Tiêu chuẩn chất lượng**: mở **QC → Tiêu chuẩn chất lượng**, tìm hoặc lọc theo sản phẩm/phân loại. QC/IT thêm tiêu chuẩn bằng cách chọn loại và sản phẩm, nhập loại tiêu chuẩn, chỉ tiêu, yêu cầu và phương pháp, rồi lưu.
+- **Phương pháp bảo quản**: mở **QA → Phương pháp bảo quản**, tìm theo sản phẩm hoặc nội dung. QA/IT chọn sản phẩm, nhập phương pháp bảo quản và ghi chú nếu có, rồi lưu. Khi in nhãn, kiểm tra nội dung bảo quản trên biểu mẫu in; không mặc định hệ thống đã tự lấy đúng nội dung này.
 - Chỉ nhập tài liệu và chỉ tiêu đã được bộ phận chất lượng/pháp chế xác nhận; giao diện không thay thế SOP và hồ sơ pháp lý gốc.
 
 ## 4. Mua hàng và nhận hàng
@@ -110,11 +129,11 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 ### 4.1. Lập đơn mua (Kinh doanh)
 
 1. Mở **Kinh doanh → Đơn mua hàng**, chọn tạo đơn mới.
-2. Chọn **Loại hàng đặt mua**: **DLT** (Dược liệu thô), **NL** (Nguyên liệu), **PL** (Phụ liệu), **BB** (Bao bì) hoặc **TD** (Tá dược); nhập mã PO, nhà cung cấp, ngày đặt và ngày giao dự kiến.
-3. Thêm từng dòng từ danh mục tương ứng. Trường **Hàng hóa** gợi ý theo loại hàng đã chọn; **Nguyên liệu** và **Phụ liệu** dùng chung danh mục/tồn kho Phụ liệu. Chọn hàng hóa, nhập số lượng và đơn giá; đơn vị lấy theo danh mục. Không trộn nhiều loại hàng trong cùng PO.
+2. Chọn **Loại hàng đặt mua**: **DLT** (Dược liệu thô), **NL** (Nguyên liệu), **PL** (Phụ liệu), **BB** (Bao bì) hoặc **TD** (Tá dược); nhập mã PO, nhà cung cấp, ngày đặt và ngày giao dự kiến nếu đã có.
+3. Thêm từng dòng từ danh mục tương ứng. Trên biểu mẫu hiện tại, loại hàng được chọn áp dụng cho các dòng của PO; không đổi loại giữa các dòng. **Nguyên liệu** và **Phụ liệu** là hai danh mục và nhóm tồn riêng. Chọn đúng hàng hóa, nhập số lượng và đơn giá; đơn vị lấy theo danh mục.
 4. Nhập ghi chú nếu cần, kiểm tra tiền hàng, thuế và tổng thanh toán.
 5. Lưu PO, mở lại chi tiết, rà soát rồi gửi duyệt.
-6. Theo dõi trạng thái ở danh sách đơn mua. Nếu bị từ chối, đọc lý do, sửa đơn (trạng thái nháp/từ chối hoặc khi có quyền sửa đơn khóa) và gửi duyệt lại.
+6. Theo dõi trạng thái ở danh sách đơn mua. Nếu bị từ chối, đọc lý do, sửa đơn khi ở trạng thái **Nháp** hoặc **Bị từ chối**, rồi gửi duyệt lại. Đơn đã gửi duyệt hoặc đã được duyệt không thể sửa bằng luồng hiện tại.
 
 ### 4.2. Duyệt đơn mua (Ban Giám Đốc)
 
@@ -126,46 +145,51 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 
 ### 4.3. Kho xác nhận hàng đến và nhập nguyên liệu
 
-1. Mở **Kho → Nhận đơn mua nguyên liệu**. Với PO đã duyệt, chọn **Xác nhận đợt giao đến**; thao tác này chuyển PO sang trạng thái hàng đã đến và mở bước nhập kho.
-2. Mở nhập kho PO, đối chiếu từng dòng, số lượng PO và **Còn xử lý**. Nhập **SL nhập kho**, **SL trả lại** và ghi chú theo số thực tế.
-3. Tổng số nhập và trả của mỗi dòng không được vượt lượng PO còn lại. Có thể xử lý PO qua nhiều đợt; trạng thái PO cập nhật theo lượng đã xử lý.
-4. Lưu nhập kho. Hàng nhập được tạo thành lô đang **Chờ QC**, chưa được cộng tồn khả dụng. Với dược liệu thô, QA cần bổ sung số lô NCC, NSX/HSD và COA trước khi QC có thể duyệt. Các loại còn lại không yêu cầu thông tin lô/COA.
+**Luồng vật tư/dược liệu thô theo danh mục kho**:
 
-> Đây là luồng cho dược liệu thô, nguyên liệu/phụ liệu, tá dược và bao bì. Luồng phiếu nhận dược liệu cũ (nếu còn được bật trong môi trường triển khai) là màn hình riêng; không dùng các bước trên để kết luận trạng thái lô dược liệu.
+1. Mở **Kho → Nhận đơn mua dược liệu thô và vật tư**, tìm PO theo mã đơn/NCC và mở đúng đơn đã duyệt.
+2. Chọn **Xác nhận đợt giao đến** khi hàng thực sự đến kho. Khi PO chuyển sang trạng thái hàng đã đến, chọn **Nhập kho nguyên liệu** để lập phiếu tiếp nhận tạm.
+3. Với từng dòng, đối chiếu **Còn xử lý**; nhập **SL tiếp nhận tạm**, **SL không tiếp nhận** và ghi chú theo thực nhận. Tổng hai lượng không được vượt phần PO còn xử lý. Chọn **Lập phiếu tiếp nhận tạm** để lưu.
+4. Phiếu này đưa hàng vào **kho tạm**, chưa cộng vào tồn sử dụng. Mở **Kho → Danh sách kho tạm**, kiểm tra hàng, vị trí lưu và trạng thái chờ QA/QC; khi sẵn sàng, chọn **Chuyển sang kiểm tra**.
+5. Với dược liệu thô, Kho nhập số lô NCC, NSX, HSD và tải COA; QC kiểm nghiệm trước. Nếu QC đạt, QA đối soát COA và ban hành lô; nếu QA yêu cầu điều chỉnh thì Kho cập nhật và lô phải qua QC lại. Nguyên liệu, phụ liệu, tá dược và bao bì chuyển đến QC sau khi được đưa ra khỏi kho tạm.
+6. Với nguyên liệu, phụ liệu, tá dược và bao bì, sau khi QC kết luận đạt, Kho mở **Kho → Nhập kho hàng đạt kiểm nghiệm** và chọn **Lập phiếu nhập kho**. Với dược liệu thô, chỉ làm bước này sau khi QA đã đối soát COA và ban hành lô. Phiếu nhập chính thức mới cộng lượng vào tồn sử dụng. Hàng QC không đạt không được dùng/xuất; xử lý theo mục QC và quy trình trả NCC.
+7. Nếu mới nhận một phần PO, hệ thống để phần còn lại tiếp tục chờ giao. Khi nhà cung cấp giao tiếp, Kho xác nhận hàng đến lần nữa rồi lập phiếu cho phần **Còn xử lý**; không nhập vượt số dư PO.
 
-### 4.4. Trả hàng nhà cung cấp (nguyên liệu)
+**Luồng phiếu nhận sản phẩm hiện hữu (nếu PO có dòng sản phẩm `product_id`)**: tại cùng danh sách, chọn **Lập phiếu nhập kho** thay vì **Nhập kho nguyên liệu**. Nhập ngày nhận, số lượng hàng nhận đạt, lượng trả tại điểm nhận và lý do trả; lượng tạo lô chỉ là phần nhận đạt. Bản ghi nhập làm tăng sổ giao dịch kho, nhưng lô vẫn ở trạng thái chờ QA/QC và chưa được phân bổ/xuất cho đến khi QC đạt và QA duyệt COA. Không lập thêm phiếu nhập kho lần nữa cho cùng lượng hàng.
 
-1. Mở **Kho → Trả hàng nhà cung cấp** và tìm dòng PO đã nhập.
-2. Chọn đúng lô/đợt nhập còn tồn để trả. Với dược liệu thô chọn số lô NCC; nguyên liệu/phụ liệu, tá dược và bao bì theo dõi theo dòng hàng, không yêu cầu số lô NCC.
-3. Nhập số lượng trả, số phiếu kiểm nghiệm, ngày kiểm nghiệm và lý do. Số trả không được vượt số lượng đã nhận còn trả được hoặc tồn lô hiện có.
-4. Lập đơn trả sẽ ghi giảm tồn ngay và tạo mã trả ở trạng thái chờ giao. Sau khi hàng thực sự được giao NCC, dùng **Xác nhận giao trả** để hoàn tất trạng thái.
-5. Nếu hàng vừa nhập nhưng QC chưa duyệt hoặc chưa có số lô/COA, trao đổi với QA/QC để xử lý kết luận chất lượng trước; không xem hàng chờ QC là tồn khả dụng.
+### 4.4. Trả hàng nhà cung cấp (lô vật tư QC không đạt)
+
+1. Mở **Kho → Trả hàng nhà cung cấp**. Danh sách chỉ hiện các dòng PO có lô vật tư đã bị QC kết luận không đạt; đây không phải màn trả hàng tùy ý từ tồn khả dụng.
+2. Chọn đúng lô không đạt còn được trả. Với dược liệu thô đối chiếu số lô NCC; với nguyên liệu, phụ liệu, tá dược và bao bì đối chiếu đúng lần tiếp nhận/lô vật tư.
+3. Nhập số lượng trả và lý do (bắt buộc); bổ sung số phiếu kiểm nghiệm và ngày kiểm nghiệm nếu có. Số trả không được vượt số lượng còn được trả của đúng lô.
+4. Chọn lập đơn trả để tạo mã trả ở trạng thái **Chờ giao**. Lô QC không đạt chưa được cộng vào tồn sử dụng, nên không coi thao tác này là giao dịch trừ tồn khả dụng.
+5. Sau khi hàng thực sự được giao NCC, dùng **Xác nhận giao trả** để hoàn tất trạng thái. Nếu lô chưa có kết luận QC hoặc hồ sơ cần thiết, trao đổi QA/QC để hoàn thành bước chất lượng trước.
 
 ## 5. Kiểm tra chất lượng lô nhà cung cấp
 
 ### 5.1. COA và quyết định QC
 
-1. Với dược liệu thô hoặc các nhóm nguyên liệu mới, dùng **QC → Kiểm tra lô NCC / Kiểm tra nguyên liệu** theo mục 5.3. Đây là luồng nhập PO mới.
-2. Nếu môi trường còn dùng màn hình **QA → Kiểm tra lô NCC** (`qa.batches`), màn hình đó là luồng lô dược liệu cũ. Tìm theo lô/sản phẩm, kiểm tra COA và lượng khả dụng theo chính giao diện đang triển khai.
-3. Lô nguyên liệu mới chỉ cộng tồn sau khi QC xác nhận đạt ở mục 5.3. Với luồng dược liệu cũ, kiểm tra trạng thái và hướng dẫn trên màn hình; không áp quy tắc/mã trạng thái của hai loại lô qua lại.
-4. Trả NCC cho raw materials/accessories thực hiện tại **Kho → Trả hàng nhà cung cấp** (mục 4.4). Không ghi nhận một phiếu trả chỉ bằng cách thay trạng thái lô.
-5. Tệp COA/PKN trong hệ thống là tài liệu riêng tư, chỉ mở sau đăng nhập và khi tài khoản có quyền phù hợp.
+1. Với phiếu tiếp nhận vật tư mới, đi theo thứ tự **Kho tiếp nhận tạm → Kho chuyển sang kiểm tra → Kho ghi thông tin lô/tải COA nếu là dược liệu thô → QC kiểm nghiệm → QA đối soát COA và ban hành lô nếu QC đạt → Kho nhập chính thức**. Vật tư khác không cần QA ban hành lô; QC kết luận xong thì Kho nhập chính thức nếu đạt. Xem thao tác cụ thể tại mục 4.3 và 5.3.
+2. Với lô sản phẩm mua từ nhà cung cấp, Kho nhập số lô, NSX, HSD và COA; QC ghi nhận kết quả kiểm nghiệm trước, sau đó QA đối soát COA và ban hành lô. Sổ giao dịch ghi nhận lượng hàng nhận đạt khi lập phiếu, nhưng lô chờ QA/QC chưa phải tồn khả dụng để phân bổ hoặc xuất. QC xử lý tại **QC → Kiểm nghiệm lô nhà cung cấp**; QA xử lý hồ sơ tại **QA → Thẩm tra COA**.
+3. Hàng QC đạt nhưng chưa có phiếu nhập chính thức vẫn chưa phải tồn khả dụng. Hàng không đạt không được dùng; xử lý kiểm tra lại hoặc trả NCC theo quyết định và quy trình đã duyệt.
+4. Tài liệu COA/PKN chỉ mở được theo trạng thái đăng nhập và quyền truy cập của ứng dụng. Không tải hoặc chia sẻ hồ sơ ra ngoài phạm vi công việc.
 
 ### 5.2. PKN cho lô nội bộ
 
-1. Mở **QC → Phiếu kiểm nghiệm (PKN)**, tìm lô nội bộ đang chờ cập nhật.
+1. Mở **QC → Kiểm Nghiệm / Duyệt Lô Thành Phẩm**, tìm theo mã lô hoặc sản phẩm. Trang hiển thị lô đã nhập kho đang chờ QC hoàn thiện PKN hoặc duyệt phiếu.
 2. Đối chiếu sản phẩm, mã lô, NSX/HSD, giấy phép, tồn và lượng chờ nhập.
 3. Nhập **Số PKN** và **Ngày ra phiếu**, tải lên tệp PKN dạng PDF/JPG/PNG.
-4. Chọn **Ghi nhận PKN đạt** hoặc **Ghi nhận PKN không đạt** đúng theo kết quả phê duyệt; không chọn thay cho kết quả thử nghiệm.
-5. Tệp PKN và trạng thái sẽ gắn với lô để tra cứu. Một số luồng nhập kho có thể cho nhập trước khi PKN hoàn tất; điều đó không đồng nghĩa lô đã đạt hoặc được phép giao/bán.
+4. Chọn **Ghi nhận kết quả đạt** hoặc **Ghi nhận kết quả không đạt** đúng theo kết quả thử nghiệm. Nếu kết quả đạt, QC thực hiện riêng **QC duyệt phiếu kiểm nghiệm**.
+5. QA mở **QA → QA ban hành lô thành phẩm**, xem PKN và người QC duyệt; chỉ ban hành sau khi rà soát hồ sơ. Từ thời điểm QA ban hành, lô mới xuất hiện trong lựa chọn phân bổ của Kho. PKN đạt hoặc QC duyệt phiếu riêng lẻ chưa đủ để phân bổ.
 
 ### 5.3. QC dược liệu thô và các nhóm nguyên liệu
 
-1. Mở **QC → Kiểm tra lô NCC** hoặc **QC → Kiểm tra nguyên liệu**.
-2. Với dược liệu thô đang chờ QC, QA mở thông tin lô, nhập **Số lô NCC**, **NSX**, **HSD** và tải COA PDF. Lô không thể được QC duyệt nếu còn thiếu các thông tin bắt buộc hoặc COA.
-3. Với nguyên liệu/phụ liệu, tá dược và bao bì, lô được theo dõi tổng hợp và không có số lô/COA trong hệ thống.
-4. QC chọn **QC xác nhận đạt** để ghi nhận giao dịch nhập tồn. Nếu không đạt, nhập lý do và kết luận **Không đạt**; lượng đó không được cộng vào tồn.
-5. Sau khi duyệt, kiểm tra tại **Kho → Tồn nguyên liệu / phụ liệu / bao bì / tá dược**. Lưu ý màn hình COA chỉ cho người dùng có quyền phù hợp và phải đăng nhập.
+1. Với dược liệu thô, sau khi Kho chuyển lô khỏi kho tạm, Kho mở **Kho → Nhập hồ sơ lô / COA dược liệu thô**. Nhập **Lô NCC**, **NSX**, **HSD**, đính kèm COA PDF và gửi lô sang QC.
+2. QC mở **QC → Kiểm Nghiệm Dược Liệu Thô**, tìm đúng lô đang chờ kiểm tra. Nhập số phiếu kiểm nghiệm, ngày ra phiếu và tệp PKN; ghi nhận nhận xét/lý do nếu cần, rồi chọn **OK** hoặc **NG** đúng kết quả đã được xác nhận.
+3. Sau khi QC xác nhận đạt, QA mở **QA → Thẩm tra COA dược liệu thô**, đối chiếu COA với nhà cung cấp, số lô và thông tin ngày. Chọn **Đối soát COA, ban hành lô** nếu phù hợp hoặc **Yêu cầu Kho điều chỉnh** và ghi rõ lý do. Nếu Kho thay đổi hồ sơ, lô quay lại bước QC kiểm nghiệm.
+4. Với **Nguyên liệu**, **Phụ liệu**, **Tá dược** và **Bao bì**, mở **QC → Kiểm Nghiệm NL, PL, TD, BB** và chọn đúng loại hàng. QC chọn **OK** nếu đạt hoặc ghi rõ lý do rồi chọn **NG** nếu không đạt; một số trạng thái bị từ chối có thể được yêu cầu kiểm tra lại.
+5. Với nguyên liệu, phụ liệu, tá dược và bao bì, QC kết luận đạt chuyển lô sang trạng thái **Đạt, chờ Kho nhập**; thao tác này chưa cộng tồn chính thức. Kho mở **Kho → Nhập kho hàng đạt kiểm nghiệm**, kiểm tra đúng PO/hàng/lượng rồi chọn **Lập phiếu nhập kho** để cộng tồn. Riêng dược liệu thô phải qua bước QA đối soát COA và ban hành trước khi Kho nhập chính thức (bước 3).
+6. Sau khi nhập chính thức, đối chiếu tại **Kho → Tồn nguyên liệu / phụ liệu / bao bì / tá dược**. Hàng chờ QC, không đạt hoặc đạt nhưng chưa có phiếu nhập kho không được xem là tồn khả dụng.
 
 ## 6. Lập đơn bán và xử lý đơn hàng
 
@@ -177,7 +201,7 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 4. Danh sách hàng gợi ý theo loại đơn; các loại thành phẩm lọc theo mã phân loại tương ứng trong danh mục, còn **DLT** lấy từ danh mục dược liệu thô. Với thành phẩm, nhập **Số lượng**, **QCĐG**, chọn PPCB nếu áp dụng và ghi chú. Đơn **DLT** không áp dụng PPCB/QCĐG thành phẩm.
 5. Thành phẩm dự kiến được tính từ số lượng yêu cầu và QCĐG khi có giá trị QCĐG hợp lệ. Rà soát kết quả từng dòng, đơn vị, lô/ghi chú và ngày giao.
 6. Chọn **Lưu Đơn Hàng Mới**. Mở chi tiết đơn và gửi/đưa đơn qua phê duyệt theo nút và trạng thái được hiển thị.
-7. Danh sách đơn hỗ trợ tìm theo mã đơn, khách hàng hoặc số lô và lọc theo trạng thái. Các trạng thái thường gặp: chờ duyệt, chờ Kho xác nhận tồn, chờ QA chốt lô, chờ hoạch định, chờ sản xuất, chờ Kho nhập lô thành phẩm, chờ xuất giao và hoàn thành.
+7. Danh sách đơn hỗ trợ tìm theo mã đơn, khách hàng hoặc số lô và lọc theo trạng thái. Các trạng thái thường gặp: chờ duyệt, chờ Kho xác nhận tồn, chờ lập kế hoạch bù, chờ sản xuất, chờ Kho xác nhận tồn bổ sung, chờ xuất giao và hoàn thành.
 
 ### 6.2. Duyệt đơn bán (Ban Giám Đốc)
 
@@ -186,24 +210,25 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 3. Duyệt nếu thông tin phù hợp hoặc từ chối theo chức năng trên màn hình. Khi trả lại, nêu lý do rõ để Kinh doanh sửa.
 4. Sau duyệt, đơn đi tiếp đến bước Kho xác nhận tồn; việc duyệt không tự động giữ/trừ hàng trong kho.
 
-### 6.3. Kho xác nhận tồn đơn dược liệu/vị thuốc
+### 6.3. Kho xác nhận tồn và chọn lô theo FEFO
 
-1. Mở **Kho → Kiểm tra tồn đơn bán**. Tìm đơn theo mã, khách hàng hoặc sản phẩm.
-2. Xem số lượng cần và tồn khả dụng theo từng lô. Kiểm tra mã lô, hạn dùng và lượng đã giữ.
-3. Nhập **Kho xác nhận** cho từng sản phẩm theo tồn thực tế đã đối chiếu; số xác nhận không được âm.
-4. Chọn **Lưu xác nhận, chuyển QA**. Nếu thiếu hàng, ghi nhận đúng lượng hiện có; đơn vẫn chuyển QA để đánh giá phân bổ lô/sản xuất.
-5. Bước này chỉ lưu xác nhận tồn, **không giữ cũng không trừ tồn kho**.
+1. Mở **Kho → Kiểm tra tồn đơn bán** sau khi đơn được duyệt. Danh sách xếp đơn có hạn giao sớm trước, hiển thị lượng còn cần, lượng đã giữ và các lô đủ điều kiện còn khả dụng.
+2. Hệ thống gợi ý lô theo **FEFO**: hạn dùng sớm hơn được ưu tiên trước; cùng hạn dùng thì ưu tiên lô nhập trước. Lô hết hạn, lô NCC chưa được QA ban hành sau QC hoặc lô thành phẩm chưa có PKN đạt, QC duyệt phiếu và QA ban hành không được đưa vào lựa chọn.
+3. Kho đối chiếu mã lô, HSD và số lượng, sau đó nhập số lượng muốn giữ ở từng lô. Có thể chọn lô đủ điều kiện khác gợi ý, nhưng phải ghi lý do. Khi tồn không đủ cho các đơn cùng sản phẩm, ưu tiên đơn hẹn giao sớm; nếu xác nhận đơn đến hạn muộn hơn trước, phải ghi lý do. Không chọn lô hết hạn hoặc chưa đủ điều kiện chất lượng.
+4. Chọn **Xác nhận lô / chuyển kế hoạch**. Hàng được giữ cho đơn nhưng chưa trừ tồn vật lý; tồn chỉ giảm khi Kho xác nhận gửi hàng. Đơn còn thiếu chuyển sang hàng đợi Kế hoạch sản xuất bù.
+5. Khi thành phẩm sản xuất bù đã nhập kho, QC ghi nhận PKN đạt và duyệt phiếu; sau đó QA rà soát và ban hành lô. Chỉ sau khi QA ban hành, lô mới đủ điều kiện để Kho chọn. Đơn thiếu được đưa lại vào hàng đợi xác nhận tồn; Kho tiếp tục chọn lô theo FEFO cho lượng còn thiếu. Phần sản xuất dư không gắn đơn sẽ ở tồn khả dụng cho đơn sau.
 
 > Đơn loại **Dược Liệu Thô** đi theo mục 6.5 sau khi được duyệt, không qua bước kiểm tra tồn đơn thành phẩm này.
 
-### 6.4. QA chốt lô đơn bán
+### 6.4. Kế hoạch sản xuất bù cho đơn thiếu
 
-1. Mở chi tiết đơn đang chờ QA từ danh sách đơn bán.
-2. Đối chiếu nhu cầu từng sản phẩm, lượng Kho xác nhận và các lô QC đạt còn khả dụng. Chỉ chọn lô phù hợp với sản phẩm, hạn dùng và hồ sơ chất lượng.
-3. Gán lượng từ lô đã nhập kho hoặc lượng dự kiến của lô QA vừa tạo độc lập. Lượng đang chờ Kho nhập vẫn được tính vào khả năng phân bổ và được giữ cho đơn; không được phân bổ vượt lượng QA khai báo.
-4. Có thể chốt phân bổ dù tổng lô được giữ chưa đủ. Phần thiếu được đưa sang Kế hoạch tổng hợp; sau khi lệnh sản xuất được duyệt, QA gán số lô trước khi Kho xuất nguyên liệu. Không tạo mã lô sản xuất độc lập sau khi mẻ đã chạy.
-5. Nếu đã giữ đủ nhu cầu bằng lô đã nhập và lô QA vừa tạo, đơn chuyển sang **Chờ Kho nhập lô thành phẩm**. Chưa thể đóng gói hoặc giao dựa trên lượng đang chờ nhập; Kho phải nhập đủ lượng đã giữ trước.
-6. Kiểm tra trạng thái và số lượng đã gán sau khi lưu. Không gán lô NCC đang chờ QC, bị từ chối hoặc không khả dụng.
+1. Kế hoạch mở **Kế hoạch → Kế hoạch sản xuất bù**. Hệ thống tổng hợp lượng thiếu chưa được giữ và chưa nằm trong kế hoạch đang chờ/đã duyệt theo từng sản phẩm; các đơn được liệt kê kèm hạn giao.
+2. Chọn sản phẩm cần bù, kiểm tra/chọn PPCB và nhập sản lượng kế hoạch. PPCB mặc định theo sản phẩm; có thể chọn PPCB khác nếu quy trình đã được phê duyệt. Có thể tăng/giảm so với tổng thiếu; nếu giảm, phần chưa được đưa vào kế hoạch vẫn hiện là nhu cầu cần xử lý. Khi không có đơn thiếu, vẫn có thể thêm sản phẩm, PPCB và số lượng để lập kế hoạch sản xuất bổ sung.
+3. Chọn **Tạo kế hoạch bù và gửi duyệt**. Hệ thống gắn lượng kế hoạch vào các đơn thiếu theo hạn giao sớm trước, đánh dấu phần đó đang được lên kế hoạch để tránh tạo trùng. Sản lượng vượt nhu cầu không gắn đơn cụ thể.
+4. Ban Giám Đốc mở **Duyệt kế hoạch bù**, kiểm tra sản phẩm, PPCB, số lượng, đơn liên quan và hạn giao; duyệt để tạo các lệnh sản xuất hoặc trả lại kèm lý do.
+5. QA gán số lô thành phẩm cho từng lệnh đã duyệt trước khi Kho xuất nguyên liệu. Đây là số lô phục vụ truy xuất mẻ sản xuất; không phải lô Kho chọn để giao đơn bán.
+6. Sau khi sản xuất, Kho nhập thành phẩm theo sản lượng thực tế; QC ghi nhận PKN đạt và duyệt phiếu, sau đó QA rà soát và ban hành lô. Chỉ sau khi QA ban hành, đơn thiếu mới quay lại hàng đợi xác nhận tồn và Kho mới có thể giữ lô bổ sung theo FEFO. Lượng dư không gắn đơn được để ở tồn khả dụng.
+7. Nếu sản lượng thực nhận thấp hơn kế hoạch hoặc lô không đạt, không tự xác nhận đủ hàng. Ghi nhận đúng lượng hợp lệ, xử lý phần thiếu theo phê duyệt và tiếp tục lập kế hoạch bù khi cần.
 
 ### 6.5. Đơn bán dược liệu thô
 
@@ -217,8 +242,8 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 ### 7.1. Tạo BOM (Kế hoạch/người được phân quyền)
 
 1. Mở **Kế hoạch → Định mức sản xuất (BOM)** (mục có thể bị ẩn khỏi sidebar tùy tài khoản), chọn **Tạo phiên bản BOM**.
-2. Chọn **Thành phẩm**, nhập **Sản lượng định mức**, **Đơn vị đầu ra**, hệ số đổi về đơn vị gốc và **Tỷ lệ thu hồi (%)**. Ghi chú nếu cần.
-3. Trong bảng thành phần, giữ ít nhất một dòng; chọn **Dược liệu thô**, **Phụ liệu**, **Tá dược** hoặc **Bao bì**, rồi nhập lượng tiêu hao theo sản lượng định mức. Đơn vị phải trùng đơn vị gốc trong danh mục. Bấm **Thêm thành phần** để thêm dòng, **Xóa** để bỏ dòng không dùng.
+2. Chọn **Thành phẩm**, nhập **Sản lượng định mức**, **Đơn vị đầu ra** và **Tỷ lệ thu hồi (%)**. Nếu đơn vị đầu ra khác đơn vị gốc của thành phẩm, nhập hệ số quy đổi về đơn vị gốc. Ghi chú nếu cần.
+3. Trong bảng thành phần, giữ ít nhất một dòng; chọn đúng loại và mặt hàng: **Sản phẩm**, **Dược liệu thô**, **Nguyên liệu**, **Phụ liệu**, **Tá dược** hoặc **Bao bì**. Nhập lượng tiêu hao theo sản lượng định mức. Với vật tư, đơn vị phải trùng đơn vị gốc; với thành phần là sản phẩm, khai báo hệ số quy đổi khi đơn vị khác đơn vị gốc. Bấm **Thêm thành phần** để thêm dòng, **Xóa** để bỏ dòng không dùng.
 4. Kiểm tra thành phẩm/nguyên liệu không bị chọn nhầm và các đơn vị/quy đổi nhất quán; chọn **Lưu phiên bản BOM**.
 5. BOM mới ở trạng thái chờ duyệt; chưa được xem là định mức đang áp dụng cho đến khi người có quyền duyệt xác nhận. Tạo BOM cần quyền Kế hoạch hoặc IT; duyệt dùng quyền duyệt BOM riêng.
 
@@ -237,13 +262,15 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 3. Chọn **Tính nguyên liệu**. Đọc BOM phiên bản đang được áp dụng và bảng nguyên liệu cần chuẩn bị.
 4. MRP chỉ là phép tính/kế hoạch; **không giữ hoặc trừ tồn kho**. Dùng số liệu để đối chiếu kế hoạch, không thay cho phiếu xuất thực tế.
 
-### 7.4. Lập và duyệt kế hoạch theo đơn bán
+### 7.4. Lập và duyệt kế hoạch sản xuất bù
 
-1. QA chốt phân bổ lô cho đơn. Kế hoạch mở **Kế hoạch → Đơn chờ kế hoạch**.
-2. Mỗi sản phẩm hiển thị nhu cầu, lượng đã có lô và lượng còn thiếu. Nhập **Sản lượng sản xuất dự kiến** cho phần thiếu; giá trị không thấp hơn phần thiếu đang hiển thị.
-3. Chọn **Lập kế hoạch / lệnh**. Hệ thống tạo kế hoạch/lệnh và nguyên liệu gợi ý theo BOM.
-4. Người có quyền mở **Ban Giám Đốc → Duyệt kế hoạch**, kiểm tra đơn, ngày giao, lệnh, số lượng và nguyên liệu gợi ý.
-5. Chọn **Duyệt kế hoạch** để mở bước xuất nguyên liệu cho Kho. Nếu cần trả lại, nhập **Lý do trả kế hoạch** rồi chọn **Trả lại**.
+1. Mở **Kế hoạch → Kế hoạch sản xuất bù**. Nhu cầu được gom theo sản phẩm từ các đơn đang thiếu sau khi Kho kiểm tra và giữ lượng khả dụng.
+2. Với từng sản phẩm, rà soát tổng thiếu, PPCB và danh sách đơn/hạn giao. Chọn dòng cần đưa vào kế hoạch, nhập sản lượng; có thể bổ sung sản phẩm khác và chọn PPCB. Nếu không có đơn thiếu, vẫn có thể lập kế hoạch từ sản phẩm bổ sung.
+3. Gửi kế hoạch bù lên Ban Giám Đốc. Trong khi chờ duyệt hoặc đang sản xuất, lượng đã gắn kế hoạch được đánh dấu để không lập kế hoạch trùng.
+4. Người duyệt kiểm tra các sản phẩm, PPCB, sản lượng và đơn thiếu liên quan; chọn **Duyệt / tạo lệnh** hoặc trả chỉnh sửa với lý do.
+5. QA gán số lô thành phẩm cho lệnh đã duyệt trước khi Kho xuất nguyên liệu. Kho xuất theo lô nguyên liệu được phép dùng, nhận lại nguyên liệu dư và nhập thành phẩm theo số lượng thực tế.
+6. Sau khi nhập kho, QC ghi PKN đạt và duyệt phiếu; QA rà soát rồi ban hành lô. Đơn thiếu trở lại danh sách Kho xác nhận tồn sau khi lô được ban hành. Kho phân bổ lượng thiếu theo gợi ý FEFO; lượng dư không gắn nhu cầu vẫn nằm trong tồn kho để phục vụ đơn sau.
+7. **Kế hoạch sản xuất tháng** vẫn là luồng riêng, độc lập với đơn bán và kế hoạch bù. Không gộp hoặc thay thế hai loại kế hoạch này.
 
 ### 7.5. Kế hoạch sản xuất theo tháng
 
@@ -260,14 +287,14 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 
 1. Sau khi kế hoạch/lệnh được duyệt, QA mở **QA → Gán số lô cho lệnh sản xuất**, chọn lệnh và gán **một số lô thành phẩm** theo SOP. Mã lô phải được gán trước khi bắt đầu mẻ.
 2. Mở **Kho → Xuất / nhận lại NL sản xuất**, tìm lệnh đã được duyệt và mở lệnh. Kho chỉ xuất được khi lệnh đã có lô được QA gán.
-3. Với thành phần là sản phẩm/dược liệu, chọn lô NCC đạt QC còn khả dụng. Với dược liệu thô/phụ liệu catalog, chọn loại, mặt hàng và lô tồn tương ứng. Nhập lượng xuất cho từng lô; không vượt khả dụng của lô đã chọn.
+3. Với thành phần thuộc danh mục **Sản phẩm**, chọn lô nhà cung cấp đã được duyệt và còn khả dụng. Với **Dược liệu thô**, chọn đúng số lô NCC; với **Nguyên liệu, Phụ liệu, Tá dược, Bao bì**, chọn đúng mặt hàng và lớp tồn theo từng lần nhập FIFO. Nhập lượng xuất cho từng lô/lần nhập; không vượt khả dụng hiển thị.
 4. Kiểm tra tổng lượng theo từng nguyên liệu và lô, sau đó chọn **Lập phiếu xuất và trừ kho**. Đây là giao dịch xuất kho thực tế.
 5. Nếu thiếu tồn ở bất kỳ nguồn nào, dừng thao tác và phối hợp QA/Kế hoạch; không chọn mặt hàng khác hoặc lô chưa được QC chấp nhận. Xuất theo lệnh ghi nhận ledger tương ứng với loại hàng.
 
 ### 8.2. Sản xuất chốt sản lượng và trả nguyên liệu
 
-1. Sau khi sản xuất xong, mở **Sản xuất → Lệnh sản xuất**, chọn lệnh ở trạng thái đã xuất nguyên liệu.
-2. Nhập **Sản lượng thực tế Sản xuất**, **Ngày sản xuất** và lượng nguyên liệu chưa dùng trả kho theo từng dòng/lô đã xuất.
+1. Mở **Sản xuất → Lệnh sản xuất**, chọn lệnh đã được Kho xuất nguyên liệu, rồi chọn **Bắt đầu sản xuất** khi mẻ thực sự bắt đầu.
+2. Khi hoàn tất mẻ, nhập **Sản lượng thực tế Sản xuất**, **Ngày sản xuất** và lượng nguyên liệu chưa dùng trả kho theo từng dòng/lô đã xuất.
 3. Số lượng trả không vượt lượng đã xuất từ lô đó. Lượng tiêu hao theo truy xuất được xác định bằng lượng xuất trừ lượng trả.
 4. Chọn **Gửi xác nhận sản lượng**. Kiểm tra trạng thái lệnh và lượng thành phẩm chờ nhập.
 5. Sau khi báo cáo sản lượng, số thực tế được gắn vào lô đã cấp trước cho lệnh. Kho mở lại **Kho → Xuất / nhận lại NL sản xuất**, chọn **Xác nhận nguyên liệu trả** để xác nhận hoàn thành, rồi nhập thành phẩm theo số thực tế.
@@ -285,34 +312,94 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 1. Mở **Kho → Nhập thành phẩm**. Tìm lô đang chờ nhập theo mã lô, sản phẩm hoặc lệnh (nếu có).
 2. Kiểm tra mã lô, nguồn lô, lượng sản xuất thực tế, lượng đã nhập và lượng còn chờ.
 3. Nhập **SL nhận thực tế** không vượt lượng còn chờ theo báo cáo sản xuất, rồi chọn **Nhập kho**. Không cần đợi đơn bán đóng gói để nhập kho.
-4. Có thể nhập thành nhiều lần cho đến khi nhận đủ. Khi Kho đã nhập đủ lượng lô đang giữ cho đơn, hệ thống tự chuyển đơn sang trạng thái chờ đóng gói/giao.
+4. Có thể nhập thành nhiều lần cho đến khi nhận đủ. Nhập kho chưa tự làm đơn sẵn sàng giao: thành phẩm còn phải có PKN đạt, QC duyệt phiếu và QA ban hành lô. Chỉ khi toàn bộ lượng hàng đã giữ cho đơn được nhập đủ và các lô qua QA, hệ thống mới có thể chuyển đơn sang bước đóng gói/giao; với phần thiếu từ kế hoạch bù, đơn quay lại Kho xác nhận tồn để giữ lô bổ sung.
 5. PKN đang chờ không nhất thiết chặn thao tác nhập, nhưng lô chưa đạt QC không được coi là đã đạt để xuất hàng.
 
 ## 9. Nhãn, đóng gói và giao hàng
 
-### 9.1. In nhãn theo lô đơn hàng (Sản xuất)
+### 9.1. In nhãn theo lô đơn hàng
 
 1. Mở **Sản xuất → In nhãn theo lô đơn hàng**, chọn đơn cần xử lý.
-2. Đối chiếu sản phẩm, QCĐG, lô QA chỉ định, trạng thái QA, thành phẩm, số tem chuẩn, số đã in và số còn phải in.
+2. IT hoặc người được cấp quyền in đối chiếu sản phẩm, QCĐG, lô, số tem chuẩn, số đã in và số còn phải in. Với lô từ lệnh sản xuất, chỉ in sau khi Sản xuất đã chọn **Bắt đầu sản xuất**; hệ thống chặn cả đơn nếu có lô giữ cho đơn thuộc lệnh chưa bắt đầu. Lô thành phẩm đang chờ QA vẫn có thể được in nhãn; việc in không đồng nghĩa lô đã được QA ban hành hay đủ điều kiện xuất giao.
 3. Nhập số tem cần in theo từng lô (tối đa 1.000 tem/lô mỗi lần), **Tiêu chuẩn chất lượng** và **Bảo quản** nếu yêu cầu trên biểu mẫu.
-4. Nếu in vượt số tem chuẩn/còn lại, ghi **Lý do in bổ sung**.
+4. Khi số tem chuẩn của lô lớn hơn 0, phần in vượt số còn lại được tính là in bổ sung và phải ghi **Lý do in bổ sung**. Nếu số tem chuẩn bằng 0, hệ thống tính số nhập là lượt in theo thành phẩm và không tự bắt buộc lý do; cần kiểm tra số lượng trước khi in.
 5. Chọn **In trực tiếp** để mở bản xem trước. Chỉ bấm nút **In** trong bản xem trước để mở hộp thoại máy in và ghi nhận lượt in.
-6. Hoặc chọn **Tải mẫu Excel để in** nếu quy trình sử dụng mẫu Excel. Kiểm tra số in ghi nhận sau khi hoàn tất.
+6. Hệ thống ghi nhận lượt in khi bấm **In**, trước khi biết máy in đã in thành công hay người dùng hủy hộp thoại. Đối chiếu nhãn giấy thực tế và lịch sử trước khi in lại; nếu được tính là in bổ sung, phải ghi lý do.
 
 ### 9.2. Sản xuất xác nhận đóng gói
 
 1. Mở **Sản xuất → Xác nhận đóng gói**.
-2. Chỉ xác nhận khi QA đã gán đủ lô và nhãn đã được in. Đối chiếu đơn, sản phẩm, lô đã giữ và số nhãn.
+2. Chỉ xác nhận khi Kho đã kiểm tra tồn và giữ đủ lô cho đơn, lô đủ điều kiện chất lượng, và nhãn đã được in. Đối chiếu đơn, sản phẩm, lô đã giữ và số nhãn.
 3. Chọn **In / xem nhãn** nếu cần kiểm tra, rồi chọn **Xác nhận đơn đã đóng gói**.
 4. Xác nhận đóng gói không tự gửi hàng và chưa trừ tồn kho.
 
 ### 9.3. Kho đóng hàng và xác nhận gửi
 
-1. Mở **Kho → Đóng gói và xuất hàng**, mở đơn đã đóng gói.
+1. Mở **Kho → Đóng gói và xuất hàng**, mở đơn đã sẵn sàng giao. Nếu đơn có lô sản xuất gắn đơn, Sản xuất phải xác nhận đóng gói trước.
 2. Nếu chưa đóng, đối chiếu lô đã giữ, số lượng theo đơn và thành phẩm dự kiến. Nhập **SL đóng hàng đợt này** theo từng sản phẩm, không vượt lượng còn có thể xuất/được giữ.
 3. Chọn **Xác nhận đóng hàng**. Có thể giao nhiều đợt; phần chưa giao còn lại để tiếp tục xử lý.
-4. Khi đơn hiển thị hàng đã đóng, kiểm tra số lượng đóng và thông tin giao nhận, sau đó chọn **Xác nhận đã gửi hàng**.
-5. Xác nhận gửi hàng là thời điểm ghi nhận giao dịch **SALE_SHIPMENT** và trừ tồn kho. Không bấm trước khi hàng thực sự được gửi đi.
+4. Khi đơn hiển thị hàng đã đóng, kiểm tra số lượng đóng và thông tin giao nhận, sau đó chọn **Xác nhận đã gửi hàng**. Cần có xe/chuyến chưa gửi được phân bổ trước khi xác nhận gửi; nếu chia nhiều chuyến, phân bổ một chuyến cho mỗi lần gửi.
+5. Xác nhận gửi hàng là thời điểm ghi nhận giao dịch **SALE_SHIPMENT** và trừ tồn kho. Nếu gửi một phần, phần còn lại tiếp tục chờ xử lý và cần chuyến xe mới; không bấm trước khi hàng thực sự rời kho.
+
+### 9.4. In Nhãn Tay
+
+Đây là chức năng riêng, dùng khi được cấp quyền in nhãn không theo màn hình nhãn của đơn bán. Không nhầm **In Nhãn Tay** với **Sản xuất → In nhãn theo lô đơn hàng**.
+
+#### Tạo nhãn nhập tay
+
+1. Mở **In Nhãn Tay → In nhãn mới**. Nếu có dữ liệu lệnh sản xuất, dùng ô tìm kiếm để tìm theo mã nhãn, lệnh sản xuất, tên hàng hoặc số lô; nhập ít nhất hai ký tự rồi chọn kết quả để điền trước thông tin.
+2. Chọn **Loại nhãn**, nhập **Tên sản phẩm** và **Số lô**. Đây là các thông tin bắt buộc. Kiểm tra mẫu nhãn có đúng chủng loại và mục đích sử dụng không.
+3. Điền **Tên khoa học**, **Bộ phận dùng**, **NSX**, **HSD**, **Nguồn gốc**, **SĐK/SCB**, **Tiêu chuẩn chất lượng** và **Bảo quản** theo hồ sơ đã được xác nhận. Không tự điền giá trị ước đoán.
+4. Nhập **Khối lượng tịnh** nếu cần in. Chọn **Ẩn Khối Lượng Tịnh** nếu mẫu/đơn hàng yêu cầu không hiển thị trường này.
+5. Nhập **Nội dung mã QR** nếu cần QR; có thể để trống nếu không in. Nhập **Số lượng nhãn in** từ 1 đến 1.000 cho mỗi lần và ghi chú khi cần.
+6. Kiểm tra cảnh báo các trường còn trống hoặc có giá trị như `NA`. Cảnh báo giúp rà soát nhưng không tự chặn in; người in chịu trách nhiệm xác minh dữ liệu trên bản xem trước.
+7. Chọn **In nhãn**. Hệ thống mở trang in và ghi nhận lượt in vào lịch sử. Kiểm tra nội dung/mẫu trước khi gửi máy in; sau khi in hãy đối chiếu số lượng thực tế.
+
+#### Quản lý lệnh nhãn và mã hàng
+
+1. Mở **In Nhãn Tay → Lệnh sản xuất** để tìm theo mã nhãn, lệnh sản xuất, tên hàng hoặc số lô. Màn hình cho biết số lượng lệnh, số nhãn cần, đã in, còn thiếu và trạng thái.
+2. Chọn **Thêm lệnh** để tạo dữ liệu. Nhập mã lệnh, ngày, rồi thêm từng dòng với tên hàng, số lô, NSX/HSD, **QCĐG (kg)**, **Số lượng (kg)**, mẫu nhãn, nội dung QR và bảo quản nếu áp dụng. Mã nhãn được tự sinh khi lưu.
+3. Số nhãn cần được tính từ **Số lượng / QCĐG**. Kiểm tra giá trị còn lẻ; dữ liệu QCĐG/số lượng không hợp lệ sẽ khiến hệ thống không tính được số nhãn.
+4. Khi cần nạp nhiều dòng, dùng **Import Excel** và đúng mẫu do màn hình cung cấp. Sau import, tìm các dòng có lỗi hoặc tên hàng chưa có trong danh mục mã hàng và sửa trước khi in.
+5. **Mã hàng** là danh mục dùng để điền nhanh thông tin nhãn. Tạo/sửa mã hàng với tên chính xác; bổ sung chủng loại, tên khoa học, tiêu chuẩn, nguồn gốc, bộ phận dùng và số đăng ký. Có thể Import Excel khi được cấp quyền.
+6. **Export Excel** trong danh sách lệnh hỗ trợ lọc theo ngày, tuần (từ thứ Hai đến Chủ nhật), tháng hoặc khoảng ngày. Kiểm tra ngày lọc và nội dung file trước khi bàn giao.
+
+#### In theo lệnh và theo dõi tồn nhãn
+
+1. Từ lệnh sản xuất, chọn **In theo lệnh SX**, kiểm tra từng mã nhãn, tên hàng, số lô, mẫu, số cần in, đã in và còn thiếu.
+2. Nhập số nhãn cần in cho từng dòng; không vượt phần còn thiếu nếu chưa được cho phép. Mỗi lần in tối đa 1.000 nhãn. Hệ thống hiển thị số tờ đủ bốn nhãn và số nhãn ở tờ cuối.
+3. Chọn **Chỉ in tờ đủ 4 nhãn** hoặc, khi cần, xác nhận **In cả tờ cuối chưa đủ**. Lượt in được ghi nhận khi mở trang in, kể cả khi hủy hộp thoại máy in; kiểm tra lịch sử trước khi bấm in lại để tránh ghi nhận trùng.
+4. Mở **Quản lý nhãn** để lọc theo lệnh, mã nhãn, tên hàng, lô hoặc trạng thái còn/hết tồn. Tồn nhãn được tính theo **Số nhãn in − Thực xuất + Nhãn trả**.
+5. Chọn **Xuất** để ghi số nhãn thực giao; nhập số lượng, khách hàng, người nhận và ghi chú nếu có. Chỉ nhập số đã giao thực tế, không dùng số dự kiến.
+6. Chọn **Trả** để ghi số nhãn khách/đơn vị nhận trả. Không nhập vượt số lượng có thể trả. Xem **Nhật ký** để đối chiếu thời điểm, số lượng, người thực hiện và ghi chú.
+7. Có thể dùng **In lại** khi cần bản in thay thế; lượt in lại cũng được ghi nhận. Thao tác **Xóa** không thể hoàn tác và có thể xóa cả lịch sử xuất/trả liên quan, vì vậy chỉ dùng khi có phê duyệt và đã đối chiếu dữ liệu.
+
+### 9.5. Phân bổ xe và theo dõi giao hàng
+
+#### Phân bổ xe
+
+1. Mở **Kế hoạch → Phân bổ xe giao hàng**. Danh sách gồm các đơn đang chờ đóng gói/giao; tìm bằng mã đơn hoặc tên khách hàng.
+2. Kiểm tra mã đơn, khách hàng, địa chỉ/tỉnh thành và ngày hẹn giao trước khi phân bổ.
+3. Nhập **Biển số xe**, chọn lái xe là nhân viên hoặc nhập **Tên lái xe ngoài**, thêm số điện thoại, **Ngày giao** và ghi chú nếu cần. Chọn **Phân bổ xe** để lưu.
+4. Đơn chưa có xe/chuyến chưa gửi sẽ chưa thể được Kho xác nhận gửi và trừ tồn. Việc ghi nhận đóng hàng có thể thực hiện trước; bước gửi hàng mới bắt buộc phải có chuyến chưa gửi. Nếu cần thay đổi phân bổ chưa xuất, dùng **Hủy xe** rồi tạo phân bổ đúng. Phân bổ đã gửi không thể hủy tại màn hình này.
+5. Chức năng tạo/hủy phân bổ phụ thuộc quyền tài khoản. Nếu chỉ xem được danh sách, liên hệ người phụ trách điều phối hoặc quản trị để xác nhận quyền.
+
+#### Xác nhận giao và khóa đơn
+
+1. Người phụ trách Kinh doanh/Thầu mở **Giao hàng & theo dõi đơn**, chọn nhóm **Chờ xác nhận giao thành công**, **Đang theo dõi** hoặc **Đã khóa**.
+2. Tìm đơn, đối chiếu thời điểm Kho xuất hàng và xe/lái xe đã giao. Chỉ chọn **Giao thành công** sau khi khách thực sự nhận hàng.
+3. Sau khi xác nhận giao thành công, kiểm tra lại tình trạng hàng. Nếu đơn đạt, chọn **Đạt · Khóa đơn** để kết thúc theo dõi. Đơn đã khóa không còn được tiếp nhận hàng trả trong luồng này.
+4. Nếu khách báo hàng không đạt, nhập rõ **Lý do hàng không đạt** rồi chọn **NG**; không khóa đơn đạt. Kho dùng ghi nhận này để nhận hàng trả vào khu cách ly theo luồng bên dưới.
+5. Màn hình có thể lọc/tìm đơn theo mã hoặc khách hàng. Nếu không thấy, kiểm tra đúng nhóm trạng thái và quyền tài khoản trước khi thao tác lại.
+
+### 9.6. Tiếp nhận hàng khách trả và xử lý QC
+
+1. Mở **Kho → Hàng khách trả / khu cách ly**. Chỉ đơn chưa khóa và còn trong thời hạn **30 ngày kể từ lúc Kho xác nhận gửi hàng** mới xuất hiện để nhận trả.
+2. Đối chiếu đơn, khách hàng, sản phẩm, lô đã giao và lượng **Còn được trả**. Nhập số lượng thực nhận theo từng dòng/lô; không vượt lượng cho phép. Ghi chú hiện trạng khi tiếp nhận.
+3. Chọn **Nhận vào khu cách ly**. Hàng trả chưa được cộng vào tồn và không được phân bổ/xuất dùng trong lúc chờ QC.
+4. QC mở danh sách phiếu hàng trả, đối chiếu đúng đơn, sản phẩm, lô và số lượng; chọn một quyết định: **Đạt · nhập lại tồn đúng lô**, **Tái sản xuất** hoặc **Hủy**. Nhập ghi chú QC bắt buộc để lưu căn cứ xử lý.
+5. Chọn nhập lại chỉ khi QC kết luận hàng đủ điều kiện; hệ thống nhập lại đúng lô đã giao, không tự chuyển sang một lô khác. Chọn tái sản xuất khi có BOM đang áp dụng; hệ thống tạo lệnh tái sản xuất chờ người có quyền duyệt kế hoạch, không tự tạo tồn mới ngay. Chọn hủy khi lô không được phép tái sử dụng.
+6. Kiểm tra trạng thái phiếu sau khi lưu: **Chờ QC kiểm tra**, **Đã nhập lại đúng lô**, **Chờ tái sản xuất** hoặc **Đã hủy**. Nếu đơn đã khóa hoặc quá hạn, không cố tạo phiếu ngoài hệ thống; báo người phụ trách để xử lý theo quy trình được phê duyệt.
 
 ## 10. Tồn kho, truy xuất và quản trị
 
@@ -320,9 +407,9 @@ PPCB là dữ liệu chọn được trên danh mục sản phẩm và dòng đ�
 
 Mở **Kho → Tồn kho dược liệu / thành phẩm** để xem số liệu kho. Đối chiếu tồn thực tế, trạng thái QC, lượng đã giữ và lượng khả dụng theo lô. Tồn khả dụng có thể thấp hơn tồn thực tế vì đã giữ cho đơn khác; không dùng tổng tồn để hứa giao khi chưa kiểm tra lượng có thể phân bổ.
 
-### 10.1.1. Tồn dược liệu thô/phụ liệu
+### 10.1.1. Tồn dược liệu thô và vật tư
 
-Mở **Kho → Tồn dược liệu thô / phụ liệu**, lọc loại hàng hoặc tìm theo tên/SKU. Màn hình này tổng hợp giao dịch nhập, xuất và số dư của catalog vật tư; riêng dược liệu thô có thể xem số dư theo lô. Chỉ lô đã được QC xác nhận đạt mới tạo giao dịch nhập tồn khả dụng. Phụ liệu không có tồn theo số lô.
+Mở **Kho → Tồn nguyên liệu / phụ liệu / bao bì / tá dược** (tên trang: **Tồn kho dược liệu thô, nguyên liệu, phụ liệu, tá dược & bao bì**). Tìm theo tên/mã hoặc lọc theo loại. Màn hình tổng hợp nhập, xuất, trả và số dư; dược liệu thô hiển thị số lô NCC, còn các vật tư khác được theo dõi theo từng lần nhập/FIFO. Chỉ phiếu nhập kho chính thức mới làm tăng tồn sử dụng; đối chiếu lượng tồn với lịch sử biến động trước khi xuất.
 
 ### 10.2. Tra cứu nguồn gốc lô
 
@@ -345,6 +432,7 @@ Mở **Kho → Tồn dược liệu thô / phụ liệu**, lọc loại hàng ho
 - IT mở **Quản trị → Nhân sự** để xem và quản lý hồ sơ nhân viên; danh sách này không hiển thị cho vai trò khác. Người có quyền quản trị mở **Phòng ban** để quản lý dữ liệu tương ứng; một số danh sách hỗ trợ import/export. Gán phòng ban, vai trò và trạng thái làm việc theo phê duyệt nội bộ. Người dùng không tự đăng ký tài khoản.
 - Người dùng mở hồ sơ cá nhân để cập nhật thông tin của mình hoặc đổi mật khẩu. Không chia sẻ mật khẩu hay dùng chung tài khoản vì các giao dịch được ghi nhận theo người thao tác.
 - **IT là vai trò hỗ trợ kỹ thuật, không phải vai trò nghiệp vụ/phê duyệt.** Quyền hệ thống cao cần được sử dụng theo ủy quyền, đúng mục đích hỗ trợ và tuân thủ lưu vết/audit trail của doanh nghiệp. Không dùng đặc quyền IT để tự phê duyệt nghiệp vụ hoặc thay thế người chịu trách nhiệm nghiệp vụ.
+- **Phân quyền in nhãn**: IT mở **Quản trị → Phân Quyền**, tìm nhân viên và cấp/bỏ quyền theo phê duyệt. Chỉ cấp cho người thực sự có nhiệm vụ in; tài khoản không có quyền sẽ không thấy nhóm **In Nhãn Tay**.
 
 ## 11. Xử lý tình huống thường gặp
 
@@ -353,9 +441,9 @@ Mở **Kho → Tồn dược liệu thô / phụ liệu**, lọc loại hàng ho
 | Không thấy menu hoặc nút | Kiểm tra đúng tài khoản/phòng ban; nhờ quản trị xác nhận quyền. Không suy ra rằng hồ sơ không tồn tại chỉ vì menu không hiện. |
 | Không tìm thấy mã đơn/lô | Bỏ bộ lọc trạng thái, thử tìm bằng mã chính xác hoặc tên sản phẩm/khách hàng, kiểm tra phân trang. |
 | Không gửi/duyệt được hồ sơ | Đọc thông báo lỗi; kiểm tra trường bắt buộc, trạng thái hiện tại và quyền thao tác. Một hồ sơ đã qua bước sau thường không còn nút sửa/gửi ở bước trước. |
-| Lô không xuất hiện khi phân bổ | Kiểm tra trạng thái QC, hạn dùng, sản phẩm, tồn khả dụng và lượng đã giữ. Lô chờ QC/không đạt/hết hạn không thể dùng như lô đạt. |
+| Lô không xuất hiện khi phân bổ | Kiểm tra PKN, QC đã duyệt phiếu, QA đã ban hành, hạn dùng, sản phẩm, tồn khả dụng và lượng đã giữ. Lô chờ QC/QA, không đạt hoặc hết hạn không thể dùng như lô đạt. |
 | Không thể nhận PO đủ số lượng | Xem lượng còn xử lý. Ghi số nhận thực tế theo đợt; không vượt phần còn lại. Lập phiếu nhận sau cho phần nhà cung cấp giao bổ sung. |
-| Đơn bán thiếu hàng | Kho ghi lượng xác nhận đúng thực tế; QA phân bổ lượng có sẵn; phần thiếu chuyển Kế hoạch để lập sản xuất theo luồng. |
+| Đơn bán thiếu hàng | Kho giữ lượng có sẵn theo lô FEFO; phần thiếu chưa có kế hoạch được gom theo sản phẩm trong Kế hoạch sản xuất bù. Sau sản xuất, nhập kho, QC ghi PKN đạt và duyệt phiếu, QA ban hành lô, Kho mới chọn lô bổ sung cho đơn. |
 | Không thấy nguyên liệu để xuất | Kiểm tra BOM gợi ý, kế hoạch đã được duyệt và lô NCC đạt QC còn khả dụng. Liên hệ QA/Kế hoạch để xử lý dữ liệu nguồn. |
 | Đã đóng nhưng tồn chưa giảm | Đây là hành vi đúng: đóng gói chưa trừ tồn. Chỉ xác nhận gửi hàng sau khi hàng thực sự rời kho. |
 | PKN/COA thiếu hoặc không đạt | Không tự thay trạng thái. Bổ sung hồ sơ, chờ QC xử lý hoặc làm theo quy trình trả hàng; hỏi người phụ trách chất lượng khi chưa rõ. |
@@ -375,8 +463,9 @@ Mở **Kho → Tồn dược liệu thô / phụ liệu**, lọc loại hàng ho
 
 ### QA/QC
 - [ ] Hồ sơ COA/PKN và kết quả gắn đúng lô.
-- [ ] Lô được chọn đúng sản phẩm, trạng thái và lượng khả dụng.
-- [ ] Mã dự trù/mã chính thức và lịch sử mã được kiểm tra.
+- [ ] Số lô sản xuất được gán trước khi xuất nguyên liệu; trạng thái QC và hồ sơ chất lượng được kiểm tra.
+- [ ] QC duyệt PKN; QA ban hành lô riêng; lô chưa QA ban hành không được phân bổ.
+- [ ] Kết luận đạt/không đạt và lịch sử mã lô được ghi nhận đúng.
 
 ### Kế hoạch/Sản xuất
 - [ ] BOM đã được duyệt, lượng kế hoạch và quy đổi đơn vị được đối chiếu.
@@ -385,6 +474,7 @@ Mở **Kho → Tồn dược liệu thô / phụ liệu**, lọc loại hàng ho
 
 ### Kho
 - [ ] Phiếu nhận ghi đúng số thực nhận, trả tại điểm nhận và lý do.
+- [ ] Lô đơn bán được chọn theo FEFO; ngoại lệ về lô hoặc ưu tiên đơn có lý do.
 - [ ] Xuất nguyên liệu từ lô đạt QC; không vượt khả dụng.
 - [ ] Nhập thành phẩm theo lô và lượng chờ nhận.
 - [ ] Chỉ xác nhận gửi hàng khi lô, số lượng và việc gửi thực tế đã được kiểm tra.

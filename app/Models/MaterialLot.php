@@ -73,7 +73,9 @@ class MaterialLot extends Model
     {
         return match ($this->status) {
             'temporary_stored' => 'Đã nhập kho tạm',
-            'pending_qa' => $this->material_type === 'raw_material' ? 'Chờ QA cập nhật COA' : 'Chờ QC xác nhận',
+            'pending_qa' => $this->material_type === 'raw_material' ? 'Chờ Kho nhập lô / COA' : 'Chờ QC xác nhận',
+            'qa_release_pending' => 'QC đạt · Chờ QA đối soát và ban hành lô',
+            'qa_review_pending' => 'Chờ QA thẩm tra COA',
             'qa_reviewed' => 'QA đã cập nhật, chờ QC',
             'pending_qc_inspection' => 'Chờ QC kiểm tra',
             'qc_passed_pending_receipt' => 'QC đạt - chờ Kho nhập chính thức',

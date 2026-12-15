@@ -272,7 +272,7 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.production-batches'))
             ->assertOk()
-            ->assertSee('Chờ QC · không chặn nhập kho');
+            ->assertSee('Chờ QC · chưa được phân bổ');
         foreach ($finishedBatches as $batch) {
             $pendingQuantity = (float) $batch->pending_warehouse_quantity;
             $firstReceipt = $pendingQuantity / 2;
@@ -303,7 +303,7 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->assertEquals(0, $finishedBatch->pending_warehouse_quantity);
         $this->assertEquals(8, InventoryMovement::where('movement_type', 'RECEIVE_PRODUCTION')->sum('quantity'));
 
-        $this->assertSame('ready_to_ship', $order->fresh()->status);
+        $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
         $this->actingAs($productionUser)
             ->post(route('labels.orders.print-direct', $order), ['additional' => $orderItem->lotAllocations()->pluck('id')->mapWithKeys(fn ($id) => [$id => 0])->all()])
@@ -329,7 +329,7 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertSee('11.3211')
             ->assertSee('MO-PROD-WH-TEST');
 
-        $this->assertSame('ready_to_ship', $order->fresh()->status);
+        $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
         $this->assertNotNull($order->fresh()->production_packaged_at);
         $this->assertSame(1, $orderItem->lotAllocations()->where('status', 'reserved')->count());
 
@@ -338,13 +338,13 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->assertNotNull($qcQueueBatch->warehouse_received_at);
         $this->assertNull($qcQueueBatch->qc_test_report_file);
         $this->actingAs($qcUser)
-            ->get(route('qa.production-batches.index', ['search' => 'PROD-WH-FIN-LOT-1']))
+            ->get(route('qc.production-batches.index', ['search' => 'PROD-WH-FIN-LOT-1']))
             ->assertOk()
             ->assertSee('PROD-WH-FIN-LOT-1')
             ->assertSee('name="qc_test_report_file"', false);
 
         $this->actingAs($qcUser)
-            ->post(route('qa.production-batches.approve', $finishedBatches->first()), [
+            ->post(route('qc.production-batches.record', $finishedBatches->first()), [
                 'qc_test_report' => 'PKN-PROD-1',
                 'qc_date' => today()->toDateString(),
                 'qc_result' => 'passed',
@@ -355,7 +355,7 @@ class ProductionWarehouseFlowTest extends TestCase
 
         foreach ($finishedBatches as $index => $batch) {
             $this->actingAs($qcUser)
-                ->post(route('qa.production-batches.approve', $batch), [
+                ->post(route('qc.production-batches.record', $batch), [
                     'qc_test_report' => 'PKN-PROD-'.($index + 1),
                     'qc_date' => today()->toDateString(),
                     'qc_result' => 'passed',
@@ -364,8 +364,13 @@ class ProductionWarehouseFlowTest extends TestCase
                     'exp_date' => today()->addYear()->toDateString(),
                 ])
                 ->assertRedirect();
+            $this->actingAs($qcUser)
+                ->post(route('qc.production-batches.approve', $batch))
+                ->assertRedirect()
+                ->assertSessionHas('success');
         }
 
+        $this->assertSame('ready_to_ship', $order->fresh()->status);
         $this->assertSame('active', $finishedBatch->fresh()->status);
         $this->assertNotEmpty($finishedBatch->fresh()->qc_test_report_file);
         Storage::disk('local')->assertExists($finishedBatch->fresh()->qc_test_report_file);

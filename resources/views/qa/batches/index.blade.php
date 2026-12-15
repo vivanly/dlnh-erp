@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">
-                Kiểm tra lô sản phẩm mua từ nhà cung cấp
+                QC kiểm nghiệm lô nhà cung cấp
             </h2>
         </div>
     </x-slot>
@@ -24,12 +24,12 @@
 
             <!-- THANH TÌM KIẾM & BỘ LỌC -->
             <div class="bg-white border border-slate-300 p-3">
-                <form action="{{ route('qa.batches.index') }}" method="GET" class="flex flex-wrap gap-2 items-center justify-between">
+                <form action="{{ route('qc.supplier-batches.index') }}" method="GET" class="flex flex-wrap gap-2 items-center justify-between">
                     <div class="flex items-center gap-2 flex-1">
                         <input type="text" name="search" value="{{ request('search') }}" placeholder="Tìm theo số lô hoặc tên dược liệu..." class="w-full sm:w-80 text-xs border-slate-300 py-1.5">
                         
                         <select name="status" class="text-xs border-slate-300 py-1.5">
-                            <option value="">-- Tất cả trạng thái COA --</option>
+                            <option value="">-- Tất cả tình trạng COA --</option>
                             <option value="missing" {{ request('status') == 'missing' ? 'selected' : '' }}>Chưa có COA</option>
                             <option value="uploaded" {{ request('status') == 'uploaded' ? 'selected' : '' }}>Đã có COA</option>
                         </select>
@@ -54,8 +54,8 @@
                             <th class="p-2.5 border-r text-center w-20">Đã giữ</th>
                             <th class="p-2.5 border-r text-center w-24">Khả dụng</th>
                             <th class="p-2.5 border-r text-center w-24">Trạng thái tồn</th>
-                            <th class="p-2.5 border-r text-center w-28">Trạng thái COA</th>
-                            <th class="p-2.5 text-center w-32">Thao tác</th>
+                            <th class="p-2.5 border-r text-center w-32">COA / kết quả QC</th>
+                            <th class="p-2.5 text-center w-72">QC xử lý</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-200">
@@ -104,17 +104,36 @@
                                         Chưa có COA
                                     </span>
                                 @endif
+                                @if($batch->qc_result)
+                                    <span class="mt-1 block text-[10px] font-bold {{ $batch->qc_result === 'passed' ? 'text-emerald-700' : 'text-rose-700' }}">
+                                        {{ $batch->qc_result === 'passed' ? 'QC ĐẠT' : 'QC KHÔNG ĐẠT' }} · {{ $batch->qc_report_number }}
+                                    </span>
+                                    @if($batch->qc_report_file)
+                                        <a href="{{ route('private-documents.supplier-batch-qc-report', $batch) }}" target="_blank" rel="noopener" class="text-[10px] text-blue-700 underline">Xem PKN</a>
+                                    @endif
+                                @endif
                             </td>
                             <td class="p-2.5 text-center">
-                                @if($canManageBatches && (auth()->user()->isQCDepartment() || auth()->user()->isITDepartment()) && $batch->status === 'pending_qa' && $batch->current_quantity > 0)
-                                    <form method="POST" action="{{ route('supplier-batches.approve', $batch) }}" class="mb-2">
+                                @if($canManageBatches && $batch->status === 'pending_qa' && !$batch->qc_result && $batch->warehouse_recorded_at && $batch->coa_file)
+                                    <form method="POST" enctype="multipart/form-data" action="{{ route('supplier-batches.record-qc', $batch) }}" class="space-y-1 text-left">
                                         @csrf
-                                        <button class="w-full px-2 py-1 bg-emerald-700 text-white text-[10px] font-bold uppercase">QC xác nhận đạt</button>
+                                        <input name="qc_report_number" required maxlength="255" class="w-full border-slate-300 py-1 text-[10px]" placeholder="Số phiếu kiểm nghiệm">
+                                        <input type="date" name="qc_date" required class="w-full border-slate-300 py-1 text-[10px]">
+                                        <input type="file" name="qc_report_file" required accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="w-full text-[10px]">
+                                        <textarea name="qc_note" rows="2" maxlength="2000" class="w-full border-slate-300 py-1 text-[10px]" placeholder="Ghi chú; bắt buộc nếu không đạt"></textarea>
+                                        <div class="flex gap-1">
+                                            <button name="qc_result" value="passed" class="flex-1 bg-emerald-700 px-2 py-1 text-[10px] font-bold uppercase text-white">Kết quả đạt</button>
+                                            <button name="qc_result" value="failed" class="flex-1 bg-rose-700 px-2 py-1 text-[10px] font-bold uppercase text-white">Không đạt</button>
+                                        </div>
                                     </form>
-                
+                                @elseif($batch->qc_result === 'passed' && $batch->status === 'pending_qa')
+                                    <span class="text-amber-700 italic text-[10px]">QC đạt · Chờ QA đối soát và ban hành lô</span>
+                                @elseif($batch->status === 'pending_qa' && !$batch->warehouse_recorded_at)
+                                    <span class="text-amber-700 italic text-[10px]">Chờ Kho nhập hồ sơ lô và COA</span>
                                 @endif
 
-                                @if($batch->status !== 'pending_qa')<span class="text-slate-400 italic text-[10px]">{{ $batch->status === 'active' ? 'Đã đạt QC' : $batch->status }}</span>@endif
+                                @if($batch->status === 'active')<span class="text-emerald-700 italic text-[10px]">QA đã ban hành lô</span>@endif
+                                @if($batch->status === 'rejected')<span class="text-rose-700 italic text-[10px]">QC không đạt · Lô bị chặn</span>@endif
                             </td>
                         </tr>
                         @empty

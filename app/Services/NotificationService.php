@@ -7,6 +7,7 @@ use App\Models\MaterialLot;
 use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionMonthlyPlan;
+use App\Models\ProductionMakeupPlan;
 use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
 use App\Models\OrderItem;
@@ -40,6 +41,7 @@ class NotificationService
         }
 
         if ($user->canApproveProductionPlan()) {
+            $add('Kế hoạch sản xuất bù cần duyệt', ProductionMakeupPlan::where('status', 'pending_approval')->count(), 'production-makeup-plans.approvals');
             $add('Kế hoạch sản xuất cần duyệt', Order::where('status', 'pending_production_approval')->count(), 'production-planning.approvals');
         }
 
@@ -58,16 +60,22 @@ class NotificationService
         if (! $isExecutiveBoardMember && $user->isQADepartment()) {
             $add('Lệnh sản xuất chờ QA gán số lô', ProductionOrder::awaitingBatchAssignment()->count(), 'qa.production-batch-assignments.index');
             $add('Lệnh sản xuất hoàn tất chờ phân bổ lô', ProductionOrder::where('status', 'completed')->where('pending_finished_quantity', '>', 0)->count(), 'qa.internal-lots.create');
-            $add('Lô sản phẩm mua từ NCC chờ QA cập nhật COA', SupplierBatch::where('status', 'pending_qa')->where(fn ($q) => $q->whereNull('coa_file')->orWhereNull('mfg_date')->orWhereNull('exp_date'))->count(), 'qa.coas.index');
-            $rawMaterialNeedsQa = \App\Models\MaterialLot::where('status', 'pending_qa')
+            $add('Lô thành phẩm chờ QA ban hành', ProductionFinishedBatch::awaitingQaRelease()->count(), 'qa.production-batch-releases.index');
+            $add('Lô NCC QC đạt chờ QA đối soát COA', SupplierBatch::where('status', 'pending_qa')
+                ->where('qc_result', 'passed')
+                ->whereNotNull('qc_report_file')
+                ->where('coa_review_status', 'pending')
+                ->whereNotNull('warehouse_recorded_at')
+                ->whereNotNull('coa_file')
+                ->count(), 'qa.coas.index');
+            $rawMaterialNeedsQa = \App\Models\MaterialLot::where('status', 'qa_release_pending')
                 ->where('material_type', 'raw_material')
-                ->where(fn ($query) => $query->whereNull('coa_file')->orWhereNull('batch_number')->orWhereNull('mfg_date')->orWhereNull('exp_date'))
                 ->count();
-            $add('Dược liệu thô chờ QA cập nhật COA', $rawMaterialNeedsQa, 'qa.material-lots.index');
+            $add('Dược liệu thô QC đạt chờ QA đối soát và ban hành lô', $rawMaterialNeedsQa, 'qa.material-lots.index');
         }
 
         if (! $isExecutiveBoardMember && $user->isPlanningDepartment()) {
-            $add('Đơn hàng chờ lập kế hoạch', Order::where('status', 'pending_planning')->count(), 'production-planning.index');
+            $add('Nhu cầu chờ kế hoạch sản xuất bù', Order::where('status', 'pending_planning')->count(), 'production-planning.index');
             $add('Đơn hàng chờ phân bổ xe giao hàng', Order::where('status', 'ready_to_ship')
                 ->whereNotNull('qa_confirmed_at')
                 ->whereNull('warehouse_confirmed_at')
@@ -87,7 +95,13 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isQCDepartment()) {
-            $add('Lô sản phẩm mua từ NCC chờ QC xác nhận', SupplierBatch::where('status', 'pending_qa')->whereNotNull('coa_file')->whereNotNull('mfg_date')->whereNotNull('exp_date')->where('current_quantity', '>', 0)->count(), 'qa.batches.index');
+            $add('Lô NCC chờ QC kiểm nghiệm', SupplierBatch::where('status', 'pending_qa')
+                ->whereNull('qc_result')
+                ->whereNotNull('warehouse_recorded_at')
+                ->whereNotNull('coa_file')
+                ->whereNotNull('mfg_date')
+                ->whereNotNull('exp_date')
+                ->count(), 'qc.supplier-batches.index');
             foreach ([
                 'raw_material' => 'Dược liệu thô',
                 'ingredient' => 'Nguyên liệu',
@@ -104,11 +118,23 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isQCDepartment()) {
-            $add('Lô nội bộ do QA cấp chờ PKN', ProductionFinishedBatch::awaitingQualityReport()->count(), 'qa.production-batches.index');
+            $add('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', ProductionFinishedBatch::awaitingQcAction()->count(), 'qc.production-batches.index');
             $add('Hàng khách trả chờ QC kiểm tra', SalesOrderReturnItem::where('status', 'pending_inspection')->count(), 'warehouse.customer-returns');
         }
 
         if (! $isExecutiveBoardMember && $user->isWarehouseDepartment()) {
+            $add('Lô NCC cần Kho nhập hoặc sửa hồ sơ', SupplierBatch::where('status', 'pending_qa')
+                ->where(function ($query) {
+                    $query->whereNull('warehouse_recorded_at')
+                        ->orWhereNull('coa_file')
+                        ->orWhere('coa_review_status', 'correction_required');
+                })
+                ->where(function ($query) {
+                    $query->whereNull('qc_result')
+                        ->orWhere('coa_review_status', 'correction_required');
+                })
+                ->count(), 'qa.coas.index');
+            $add('Dược liệu thô chờ Kho nhập lô và COA', MaterialLot::where('material_type', 'raw_material')->where('status', 'pending_qa')->count(), 'warehouse.material-lots.coa');
             $add('Lô vật tư trong kho tạm chờ chuyển kiểm tra', MaterialLot::where('status', 'temporary_stored')->count(), 'material-lots.temporary-storage');
             $add('Phiếu trả nhà cung cấp chờ giao', SupplierReturnOrder::where('status', 'pending_dispatch')->count(), 'supplier-returns.index');
             $add(
@@ -172,7 +198,10 @@ class NotificationService
                     ->select(['id', 'order_item_id', 'supplier_batch_id', 'production_finished_batch_id', 'reserved_quantity', 'status'])
                     ->whereIn('status', ['reserved', 'shipped'])
                     ->withSum('labelPrints', 'copies_count')
-                    ->with(['supplierBatch:id,batch_number,status,exp_date', 'finishedBatch:id,batch_number,status,exp_date']),
+                    ->with([
+                        'supplierBatch:id,batch_number,status,exp_date,coa_file',
+                        'finishedBatch:id,batch_number,status,exp_date,qc_result,qc_test_report_file,qc_approved_at',
+                    ]),
             ])
             ->get()
             ->filter(function (Order $order): bool {
@@ -189,7 +218,7 @@ class NotificationService
                     return $allocations->contains(function (SalesOrderLotAllocation $allocation) use ($targets): bool {
                         $batch = $allocation->supplierBatch ?? $allocation->finishedBatch;
 
-                        return $allocation->isLabelQaApproved()
+                        return $allocation->isLabelEligible()
                             && (! $batch->exp_date || $batch->exp_date >= today())
                             && (int) $allocation->label_prints_sum_copies_count < ($targets[$allocation->id] ?? 0);
                     });

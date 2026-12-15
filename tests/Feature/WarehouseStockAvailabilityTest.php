@@ -130,7 +130,7 @@ class WarehouseStockAvailabilityTest extends TestCase
 
         $qaUser = User::factory()->create(['role' => 'qa']);
         $this->actingAs($qaUser)
-            ->get(route('qa.batches.index'))
+            ->get(route('qc.supplier-batches.index'))
             ->assertOk()
             ->assertSee('Đã giữ')
             ->assertSee('Khả dụng')

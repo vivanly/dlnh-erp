@@ -27,7 +27,7 @@
                             <tr>
                                 <td class="p-2.5"><strong>{{ $row['item']->product->name }}</strong><span class="block text-[10px] text-slate-500">QCĐG {{ $row['item']->packaging_spec ?: '---' }} · {{ $row['item']->product->unit }}</span></td>
                                 <td class="p-2.5 font-mono">{{ $row['batch_code'] }}</td>
-                                <td class="p-2.5">{{ $row['qa_approved'] ? 'Đã duyệt' : 'Chờ QA' }}</td>
+                                <td class="p-2.5">{{ $row['lot_eligible'] ? 'Đủ điều kiện in' : 'Chờ đủ điều kiện in' }}</td>
                                 <td class="p-2.5">{{ $row['label_type_name'] }}</td>
                                 <td class="p-2.5 text-right font-mono">{{ number_format((float) $row['item']->finished_quantity, 2) }}</td>
                                 <td class="p-2.5 text-right font-mono">{{ number_format($row['target']) }}</td>

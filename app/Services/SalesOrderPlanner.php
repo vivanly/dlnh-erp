@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionOrder;
 use App\Models\SalesOrderLotAllocation;
 use DomainException;
@@ -89,7 +90,11 @@ class SalesOrderPlanner
             $lockedOrder->update([
                 'status' => $hasProductionShortage
                     ? 'pending_production_approval'
-                    : (($this->hasUnreceivedAllocatedFinishedGoods($lockedOrder) || $this->hasUnreceivedProductionOutput($lockedOrder)) ? 'waiting_finished_goods_receipt' : 'ready_to_ship'),
+                    : (($this->hasUnreceivedAllocatedFinishedGoods($lockedOrder)
+                        || $this->hasUnreceivedProductionOutput($lockedOrder)
+                        || $this->hasUnapprovedAllocatedFinishedGoods($lockedOrder))
+                        ? 'waiting_finished_goods_receipt'
+                        : 'ready_to_ship'),
                 'production_plan_approved_at' => null,
                 'production_plan_approved_by' => null,
                 'production_plan_rejection_reason' => null,
@@ -119,10 +124,11 @@ class SalesOrderPlanner
                 continue;
             }
 
-            $onHand = max(0, (float) $batch->current_quantity);
+            $qcFailed = $allocation->finishedBatch && $batch->qc_result === 'failed';
+            $onHand = $qcFailed ? 0 : max(0, (float) $batch->current_quantity);
             if ($allocation->finishedBatch) {
                 $hasProductionSource = $batch->production_order_id !== null || $batch->orderAllocations->isNotEmpty();
-                if ($hasProductionSource && in_array($batch->status, ['pending_qa', 'active'], true)) {
+                if (! $qcFailed && $hasProductionSource && in_array($batch->status, ['pending_qa', 'active'], true)) {
                     $onHand += max(0, (float) $batch->pending_warehouse_quantity);
                 }
                 $reservationColumn = 'production_finished_batch_id';
@@ -156,6 +162,85 @@ class SalesOrderPlanner
             ->where('status', 'completed')
             ->where('pending_finished_quantity', '>', 0.0001)
             ->exists();
+    }
+
+    private function hasUnapprovedAllocatedFinishedGoods(Order $order): bool
+    {
+        return $order->items->contains(function (OrderItem $item) {
+            return $item->lotAllocations->where('status', 'reserved')->contains(function ($allocation) {
+                $batch = $allocation->finishedBatch;
+
+                return $batch
+                    && $batch->status === 'active'
+                    && (float) $batch->current_quantity > 0.0001
+                    && ! $batch->qaReleasedForSales();
+            });
+        });
+    }
+
+    public function releaseOrdersWaitingForFinishedGoods(ProductionFinishedBatch $batch): void
+    {
+        $orderItemIds = SalesOrderLotAllocation::query()
+            ->where('production_finished_batch_id', $batch->id)
+            ->where('status', 'reserved')
+            ->pluck('order_item_id');
+        $orderIds = OrderItem::whereIn('id', $orderItemIds)->pluck('order_id')->unique()->sort();
+
+        foreach ($orderIds as $orderId) {
+            $order = Order::whereKey($orderId)->lockForUpdate()->first();
+            if (! $order || $order->status !== 'waiting_finished_goods_receipt') {
+                continue;
+            }
+
+            $order->load(['items.lotAllocations.finishedBatch', 'items.lotAllocations.supplierBatch']);
+            $allItemsReady = $order->items->isNotEmpty() && $order->items->every(function (OrderItem $item) {
+                $allocations = $item->lotAllocations->where('status', 'reserved');
+                $allocatedQuantity = $allocations->sum(fn ($allocation) => max(
+                    0,
+                    (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity,
+                ));
+                $remainingDemand = max(0, (float) $item->quantity - (float) $item->actual_quantity);
+                if ($allocatedQuantity + 0.0001 < $remainingDemand) {
+                    return false;
+                }
+
+                foreach ($allocations as $allocation) {
+                    if ((float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity <= 0.0001) {
+                        continue;
+                    }
+
+                    $finishedBatch = $allocation->finishedBatch;
+                    $supplierBatch = $allocation->supplierBatch;
+                    $lot = $finishedBatch ?? $supplierBatch;
+                    if (
+                        ! $lot
+                        || $lot->status !== 'active'
+                        || ($finishedBatch && ! $finishedBatch->qaReleasedForSales())
+                        || ($supplierBatch && ! $supplierBatch->coa_file)
+                    ) {
+                        return false;
+                    }
+
+                    $allocationColumn = $finishedBatch
+                        ? 'production_finished_batch_id'
+                        : 'supplier_batch_id';
+                    $reservedQuantity = (float) SalesOrderLotAllocation::query()
+                        ->where($allocationColumn, $lot->id)
+                        ->where('status', 'reserved')
+                        ->selectRaw('COALESCE(SUM(reserved_quantity - shipped_quantity), 0) as reserved_quantity')
+                        ->value('reserved_quantity');
+                    if ((float) $lot->current_quantity + 0.0001 < $reservedQuantity) {
+                        return false;
+                    }
+                }
+
+                return true;
+            });
+
+            if ($allItemsReady) {
+                $order->update(['status' => 'ready_to_ship']);
+            }
+        }
     }
 
     private function hasUnreceivedAllocatedFinishedGoods(Order $order): bool

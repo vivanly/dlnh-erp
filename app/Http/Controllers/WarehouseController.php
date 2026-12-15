@@ -7,6 +7,8 @@ use App\Models\OrderItem;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductionFinishedBatch;
+use App\Models\ProductionMakeupPlan;
+use App\Models\ProductionMakeupPlanDemand;
 use App\Models\ProductionMaterialLot;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderBatchAllocation;
@@ -14,6 +16,7 @@ use App\Models\PurchaseOrder;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Services\InventoryLedger;
+use App\Services\SalesOrderPlanner;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -112,15 +115,35 @@ class WarehouseController extends Controller
                         ->orWhereHas('items.product', fn ($productQuery) => $productQuery->where('name', 'like', "%{$search}%"));
                 });
             })
-            ->latest()
+            ->orderBy('delivery_date')
+            ->orderBy('id')
             ->paginate($this->perPage($request))
             ->withQueryString();
 
         $orders->getCollection()->each(function (Order $order) {
             foreach ($order->items as $item) {
                 $lots = $this->availableSalesLots($order, $item);
+                $remainingToSuggest = max(
+                    0,
+                    (float) $item->quantity
+                        - (float) $item->actual_quantity
+                        - (float) $item->warehouse_stock_confirmed_quantity,
+                );
+                foreach ($lots as &$lot) {
+                    $lot['suggested_quantity'] = min($remainingToSuggest, $lot['available_quantity']);
+                    $remainingToSuggest -= $lot['suggested_quantity'];
+                }
+                unset($lot);
                 $item->setAttribute('stock_check_lots', $lots);
                 $item->setAttribute('stock_check_available', collect($lots)->sum('available_quantity'));
+                $remainingNeed = max(
+                    0,
+                    (float) $item->quantity - (float) $item->actual_quantity - (float) $item->warehouse_stock_confirmed_quantity,
+                );
+                $earlierNeed = $this->earlierBackorderNeed($order, $item);
+                $item->setAttribute('priority_override_required', $earlierNeed > 0.0001
+                    && (float) $item->stock_check_available + 0.0001 < $remainingNeed + $earlierNeed);
+                $item->setAttribute('earlier_backorder_need', $earlierNeed);
             }
         });
 
@@ -135,6 +158,14 @@ class WarehouseController extends Controller
         $validated = $request->validate([
             'confirmed_quantities' => ['required', 'array'],
             'confirmed_quantities.*' => ['required', 'numeric', 'min:0'],
+            'lot_quantities' => ['nullable', 'array'],
+            'lot_quantities.*' => ['nullable', 'array'],
+            'lot_quantities.*.*' => ['nullable', 'array'],
+            'lot_quantities.*.*.*' => ['nullable', 'numeric', 'min:0'],
+            'fefo_override_reasons' => ['nullable', 'array'],
+            'fefo_override_reasons.*' => ['nullable', 'string', 'max:1000'],
+            'order_priority_override_reasons' => ['nullable', 'array'],
+            'order_priority_override_reasons.*' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
@@ -157,39 +188,98 @@ class WarehouseController extends Controller
                 foreach ($items as $item) {
                     $lots = $this->availableSalesLots($lockedOrder, $item, true);
                     $availableQuantity = collect($lots)->sum('available_quantity');
-                    $confirmedQuantity = round((float) $validated['confirmed_quantities'][$item->id], 4);
-                    if ($confirmedQuantity > (float) $item->quantity + 0.0001) {
-                        throw new DomainException("Số lượng Kho xác nhận của {$item->product->name} không được vượt số lượng đơn ({$item->quantity}).");
+                    $selectedQuantities = $validated['lot_quantities'][$item->id] ?? [];
+                    $availableLots = collect($lots)->keyBy(fn (array $lot) => $lot['allocation_column'].':'.$lot['id']);
+                    $confirmedQuantity = 0.0;
+                    $selectedByKey = [];
+
+                    foreach ($selectedQuantities as $allocationColumn => $batchQuantities) {
+                        foreach ($batchQuantities as $batchId => $quantity) {
+                            $quantity = round((float) $quantity, 4);
+                            if ($quantity <= 0.0001) {
+                                continue;
+                            }
+
+                            $key = $allocationColumn.':'.$batchId;
+                            $lot = $availableLots->get($key);
+                            if (! $lot) {
+                                throw new DomainException("Lô được chọn cho {$item->product->name} không còn khả dụng. Vui lòng tải lại danh sách.");
+                            }
+                            if ($quantity > (float) $lot['available_quantity'] + 0.0001) {
+                                throw new DomainException("Số lượng chọn tại lô {$lot['code']} vượt tồn khả dụng ({$lot['available_quantity']}).");
+                            }
+
+                            $selectedByKey[$key] = $quantity;
+                            $confirmedQuantity += $quantity;
+                        }
+                    }
+
+                    $confirmedQuantity = round($confirmedQuantity, 4);
+                    $submittedTotal = round((float) $validated['confirmed_quantities'][$item->id], 4);
+                    if (abs($confirmedQuantity - $submittedTotal) > 0.0001) {
+                        throw new DomainException("Tổng số lượng chọn theo lô của {$item->product->name} không khớp số lượng xác nhận.");
+                    }
+
+                    $alreadyReserved = (float) $item->lotAllocations()
+                        ->where('status', 'reserved')
+                        ->selectRaw('COALESCE(SUM(reserved_quantity - shipped_quantity), 0) as reserved_quantity')
+                        ->value('reserved_quantity');
+                    $remainingNeed = max(0, (float) $item->quantity - (float) $item->actual_quantity - $alreadyReserved);
+                    if ($confirmedQuantity > $remainingNeed + 0.0001) {
+                        throw new DomainException("Số lượng Kho xác nhận bổ sung của {$item->product->name} vượt nhu cầu còn thiếu ({$remainingNeed}).");
                     }
                     if ($confirmedQuantity > $availableQuantity + 0.0001) {
                         throw new DomainException("Số lượng Kho xác nhận của {$item->product->name} vượt tồn khả dụng ({$availableQuantity}).");
                     }
 
-                    $remainingToReserve = $confirmedQuantity;
+                    $remainingForFefo = $confirmedQuantity;
+                    $overridesFefo = false;
                     foreach ($lots as $lot) {
-                        if ($remainingToReserve <= 0.0001) {
-                            break;
+                        $key = $lot['allocation_column'].':'.$lot['id'];
+                        $expectedQuantity = min($remainingForFefo, (float) $lot['available_quantity']);
+                        $actualQuantity = (float) ($selectedByKey[$key] ?? 0);
+                        if (abs($expectedQuantity - $actualQuantity) > 0.0001) {
+                            $overridesFefo = true;
                         }
-                        $reserveQuantity = min($remainingToReserve, (float) $lot['available_quantity']);
-                        if ($reserveQuantity <= 0.0001) {
-                            continue;
-                        }
+                        $remainingForFefo -= $expectedQuantity;
+                    }
+
+                    $overrideReason = trim((string) ($validated['fefo_override_reasons'][$item->id] ?? ''));
+                    if ($overridesFefo && $overrideReason === '') {
+                        throw new DomainException("Chọn lô khác gợi ý FEFO cho {$item->product->name} cần ghi rõ lý do.");
+                    }
+                    $priorityOverrideReason = trim((string) ($validated['order_priority_override_reasons'][$item->id] ?? ''));
+                    $earlierNeed = $this->earlierBackorderNeed($lockedOrder, $item);
+                    $priorityOverrideRequired = $earlierNeed > 0.0001
+                        && $availableQuantity + 0.0001 < $remainingNeed + $earlierNeed;
+                    if ($priorityOverrideRequired && $confirmedQuantity > 0.0001 && $priorityOverrideReason === '') {
+                        throw new DomainException("Đơn có hạn giao muộn hơn đang cạnh tranh tồn với đơn đến hạn sớm hơn. Ghi lý do ưu tiên {$lockedOrder->order_code} trước.");
+                    }
+
+                    foreach ($selectedByKey as $key => $reserveQuantity) {
+                        $lot = $availableLots->get($key);
                         SalesOrderLotAllocation::create([
                             'order_item_id' => $item->id,
                             'supplier_batch_id' => $lot['allocation_column'] === 'supplier_batch_id' ? $lot['id'] : null,
                             'production_finished_batch_id' => $lot['allocation_column'] === 'production_finished_batch_id' ? $lot['id'] : null,
                             'reserved_quantity' => $reserveQuantity,
                             'status' => 'reserved',
+                            'fefo_override_reason' => $overridesFefo ? $overrideReason : null,
+                            'order_priority_override_reason' => $priorityOverrideRequired ? $priorityOverrideReason : null,
                         ]);
-                        $remainingToReserve -= $reserveQuantity;
                     }
+                    $makeupPlanIds = $this->allocateMakeupPlanDemand($item, $confirmedQuantity);
 
-                    $shortage = max(0, (float) $item->quantity - $confirmedQuantity);
+                    $totalConfirmed = $alreadyReserved + $confirmedQuantity;
+                    $shortage = max(0, (float) $item->quantity - (float) $item->actual_quantity - $totalConfirmed);
                     $hasShortage = $hasShortage || $shortage > 0.0001;
                     $item->update([
                         'warehouse_stock_available_quantity' => $availableQuantity,
-                        'warehouse_stock_confirmed_quantity' => $confirmedQuantity,
+                        'warehouse_stock_confirmed_quantity' => $totalConfirmed,
                     ]);
+                    foreach ($makeupPlanIds as $makeupPlanId) {
+                        ProductionMakeupPlan::find($makeupPlanId)?->refreshCompletionStatus();
+                    }
                 }
 
                 $lockedOrder->update([
@@ -203,10 +293,10 @@ class WarehouseController extends Controller
                 }
             });
         } catch (DomainException $exception) {
-            return back()->with('error', $exception->getMessage());
+            return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return redirect()->route('warehouse.sales-order-stock-checks')->with('success', 'Đã xác nhận tồn theo FIFO và giữ lượng khả dụng. Đơn đủ hàng chờ Kho đóng/gửi; đơn thiếu được chuyển sang Kế hoạch.');
+        return redirect()->route('warehouse.sales-order-stock-checks')->with('success', 'Đã giữ hàng theo lô Kho chọn. Đơn đủ hàng chờ Kho đóng/gửi; đơn thiếu được chuyển sang Kế hoạch.');
     }
 
     private function availableSalesLots(Order $order, OrderItem $item, bool $lockLots = false): array
@@ -226,10 +316,16 @@ class WarehouseController extends Controller
                 ->where('product_id', $item->product_id)
                 ->where('status', 'active')
                 ->where('current_quantity', '>', 0)
+                ->when($model === SupplierBatch::class, fn ($query) => $query->whereNotNull('coa_file'))
+                ->when($model === ProductionFinishedBatch::class, fn ($query) => $query
+                    ->where('qc_result', 'passed')
+                    ->whereNotNull('qc_test_report_file')
+                    ->whereNotNull('qc_approved_at')
+                    ->whereNotNull('warehouse_received_at')
+                    ->whereNotNull('qa_approved_at'))
                 ->where(function ($query) {
                     $query->whereNull('exp_date')->orWhereDate('exp_date', '>=', today());
                 })
-                ->orderBy('id')
                 ->when($lockLots, fn ($query) => $query->lockForUpdate())
                 ->get();
 
@@ -256,8 +352,8 @@ class WarehouseController extends Controller
                     'allocation_column' => $allocationColumn,
                     'type' => $typeLabel,
                     'code' => $batch->{$codeColumn},
-                    'exp_date' => $batch->exp_date,
-                    'fifo_timestamp' => ($batch instanceof ProductionFinishedBatch
+                    'exp_date' => $batch->exp_date?->toDateString(),
+                    'receipt_timestamp' => ($batch instanceof ProductionFinishedBatch
                         ? ($batch->warehouse_received_at ?? $batch->created_at)
                         : $batch->created_at)?->getTimestamp() ?? 0,
                     'current_quantity' => (float) $batch->current_quantity,
@@ -266,10 +362,75 @@ class WarehouseController extends Controller
             }
         }
 
-        usort($rows, fn (array $left, array $right) => ($left['fifo_timestamp'] <=> $right['fifo_timestamp'])
-            ?: ($left['id'] <=> $right['id']));
+        usort($rows, function (array $left, array $right) {
+            if ($left['exp_date'] === null || $right['exp_date'] === null) {
+                if ($left['exp_date'] !== $right['exp_date']) {
+                    return $left['exp_date'] === null ? 1 : -1;
+                }
+            } else {
+                $expiryComparison = strcmp($left['exp_date'], $right['exp_date']);
+                if ($expiryComparison !== 0) {
+                    return $expiryComparison;
+                }
+            }
+
+            return ($left['receipt_timestamp'] <=> $right['receipt_timestamp'])
+                ?: ($left['id'] <=> $right['id']);
+        });
 
         return $rows;
+    }
+
+    private function allocateMakeupPlanDemand(OrderItem $item, float $quantity): array
+    {
+        $remaining = $quantity;
+        $planIds = [];
+        $demands = ProductionMakeupPlanDemand::query()
+            ->where('order_item_id', $item->id)
+            ->whereColumn('allocated_quantity', '<', 'planned_quantity')
+            ->whereHas('line.plan', fn ($query) => $query->where('status', 'approved'))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($demands as $demand) {
+            if ($remaining <= 0.0001) {
+                break;
+            }
+
+            $toAllocate = min(
+                $remaining,
+                (float) $demand->planned_quantity - (float) $demand->allocated_quantity,
+            );
+            if ($toAllocate <= 0.0001) {
+                continue;
+            }
+
+            $demand->increment('allocated_quantity', $toAllocate);
+            $remaining -= $toAllocate;
+            $planIds[] = (int) $demand->line()->value('production_makeup_plan_id');
+        }
+
+        return array_values(array_unique($planIds));
+    }
+
+    private function earlierBackorderNeed(Order $order, OrderItem $item): float
+    {
+        return (float) OrderItem::query()
+            ->where('product_id', $item->product_id)
+            ->whereHas('order', fn ($query) => $query
+                ->where('status', 'pending_warehouse_check')
+                ->whereNotNull('sales_approved_at')
+                ->whereDate('delivery_date', '<', $order->delivery_date))
+            ->with('lotAllocations')
+            ->get()
+            ->sum(function (OrderItem $earlierItem) {
+                $reserved = $earlierItem->lotAllocations
+                    ->where('status', 'reserved')
+                    ->sum(fn ($allocation) => max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity));
+
+                return max(0, (float) $earlierItem->quantity - (float) $earlierItem->actual_quantity - $reserved);
+            });
     }
 
     public function salesOrders(Request $request)
@@ -373,7 +534,15 @@ class WarehouseController extends Controller
     {
         $this->ensureWarehouseViewAccess();
 
-        $batches = ProductionFinishedBatch::with(['product', 'productionOrder.order', 'productionOrder.monthlyPlanLine.plan', 'orderAllocations.productionOrder'])
+        $batches = ProductionFinishedBatch::with([
+            'product',
+            'qcApprover',
+            'productionOrder.order',
+            'productionOrder.monthlyPlanLine.plan',
+            'productionOrder.makeupPlanLine.plan',
+            'orderAllocations.productionOrder.monthlyPlanLine',
+            'orderAllocations.productionOrder.makeupPlanLine',
+        ])
             ->withCount(['salesOrderAllocations', 'inputs', 'inventoryMovements', 'orderAllocations'])
             ->withSum(['inventoryMovements as received_quantity' => fn ($query) => $query->where('direction', 'in')], 'quantity')
             ->awaitingWarehouseReceipt()
@@ -382,7 +551,9 @@ class WarehouseController extends Controller
                 $query->where(function ($subQuery) use ($search) {
                     $subQuery->where('batch_number', 'like', "%{$search}%")
                         ->orWhereHas('product', fn ($productQuery) => $productQuery->where('name', 'like', "%{$search}%"))
-                        ->orWhereHas('productionOrder', fn ($orderQuery) => $orderQuery->where('production_code', 'like', "%{$search}%"))
+                        ->orWhereHas('productionOrder', fn ($orderQuery) => $orderQuery
+                            ->where('production_code', 'like', "%{$search}%")
+                            ->orWhereHas('makeupPlanLine.plan', fn ($planQuery) => $planQuery->where('plan_code', 'like', "%{$search}%")))
                         ->orWhereHas('orderAllocations.productionOrder', fn ($orderQuery) => $orderQuery->where('production_code', 'like', "%{$search}%"));
                 });
             })
@@ -403,7 +574,7 @@ class WarehouseController extends Controller
             }
         }
 
-        $productionOrders = ProductionOrder::with(['monthlyPlanLine.plan', 'order'])
+        $productionOrders = ProductionOrder::with(['monthlyPlanLine.plan', 'makeupPlanLine.plan', 'order'])
             ->where('status', 'completed')
             ->where('actual_quantity', '>', 0)
             ->orderByDesc('completed_at')
@@ -610,59 +781,7 @@ class WarehouseController extends Controller
 
     private function releaseOrdersWaitingForFinishedGoodsReceipt(ProductionFinishedBatch $receivedBatch): void
     {
-        $orderItemIds = SalesOrderLotAllocation::query()
-            ->where('production_finished_batch_id', $receivedBatch->id)
-            ->where('status', 'reserved')
-            ->pluck('order_item_id');
-        $orderIds = OrderItem::whereIn('id', $orderItemIds)->pluck('order_id')->unique()->sort();
-
-        foreach ($orderIds as $orderId) {
-            $order = Order::whereKey($orderId)->lockForUpdate()->first();
-            if (! $order || $order->status !== 'waiting_finished_goods_receipt') {
-                continue;
-            }
-
-            $order->load(['items.lotAllocations.finishedBatch', 'items.lotAllocations.supplierBatch']);
-            $allItemsReady = $order->items->isNotEmpty() && $order->items->every(function (OrderItem $item) {
-                $allocations = $item->lotAllocations->where('status', 'reserved');
-                $allocatedQuantity = $allocations->sum(fn ($allocation) => max(
-                    0,
-                    (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity,
-                ));
-                $remainingDemand = max(0, (float) $item->quantity - (float) $item->actual_quantity);
-                if ($allocatedQuantity + 0.0001 < $remainingDemand) {
-                    return false;
-                }
-
-                foreach ($allocations as $allocation) {
-                    if ((float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity <= 0.0001) {
-                        continue;
-                    }
-
-                    $batch = $allocation->finishedBatch ?? $allocation->supplierBatch;
-                    if (! $batch || $batch->status !== 'active') {
-                        return false;
-                    }
-                    $allocationColumn = $allocation->finishedBatch
-                        ? 'production_finished_batch_id'
-                        : 'supplier_batch_id';
-                    $reservedQuantity = (float) SalesOrderLotAllocation::query()
-                        ->where($allocationColumn, $batch->id)
-                        ->where('status', 'reserved')
-                        ->selectRaw('COALESCE(SUM(reserved_quantity - shipped_quantity), 0) as reserved_quantity')
-                        ->value('reserved_quantity');
-                    if ((float) $batch->current_quantity + 0.0001 < $reservedQuantity) {
-                        return false;
-                    }
-                }
-
-                return true;
-            });
-
-            if ($allItemsReady) {
-                $order->update(['status' => 'ready_to_ship']);
-            }
-        }
+        app(SalesOrderPlanner::class)->releaseOrdersWaitingForFinishedGoods($receivedBatch);
     }
 
     public function materialStock(Request $request)
@@ -1043,8 +1162,14 @@ class WarehouseController extends Controller
         }
         foreach ($order->items as $item) {
             foreach ($item->lotAllocations->where('status', 'reserved') as $allocation) {
-                if ($allocation->finishedBatch && (! $allocation->finishedBatch->qc_test_report_file || $allocation->finishedBatch->qc_result !== 'passed')) {
-                    $reason = $allocation->finishedBatch->qc_result === 'failed' ? 'PKN chưa đạt' : 'chưa có PKN đạt';
+                if ($allocation->finishedBatch && ! $allocation->finishedBatch->qaReleasedForSales()) {
+                    $reason = $allocation->finishedBatch->qc_result === 'failed'
+                        ? 'PKN không đạt'
+                        : ($allocation->finishedBatch->qc_result !== 'passed' || ! $allocation->finishedBatch->qc_test_report_file
+                            ? 'chưa có PKN đạt'
+                            : (! $allocation->finishedBatch->qc_approved_at
+                                ? 'chờ QC duyệt phiếu kiểm nghiệm'
+                                : 'chờ QA ban hành lô'));
                     $shipmentBlockers[] = "Lô nội bộ {$allocation->finishedBatch->batch_number}: {$reason}.";
                 } elseif ($allocation->supplierBatch && ($allocation->supplierBatch->status !== 'active' || ! $allocation->supplierBatch->coa_file)) {
                     $reason = $allocation->supplierBatch->status !== 'active' ? 'chưa được QC duyệt' : 'chưa có COA';
@@ -1166,8 +1291,15 @@ class WarehouseController extends Controller
                     foreach ($item->lotAllocations->where('status', 'reserved') as $allocation) {
                         if ($allocation->production_finished_batch_id) {
                             $batch = ProductionFinishedBatch::whereKey($allocation->production_finished_batch_id)->lockForUpdate()->firstOrFail();
-                            if (! $batch->qc_test_report_file || $batch->qc_result !== 'passed') {
-                                throw new DomainException("Lô {$batch->batch_number} chưa có PKN đạt; chưa thể xác nhận xuất hàng.");
+                            if (! $batch->qaReleasedForSales()) {
+                                $reason = $batch->qc_result === 'failed'
+                                    ? 'PKN không đạt'
+                                    : ($batch->qc_result !== 'passed' || ! $batch->qc_test_report_file
+                                        ? 'chưa có PKN đạt'
+                                        : (! $batch->qc_approved_at
+                                            ? 'chưa được QC duyệt phiếu kiểm nghiệm'
+                                            : 'chưa được QA ban hành lô'));
+                                throw new DomainException("Lô {$batch->batch_number} {$reason}; chưa thể xác nhận xuất hàng.");
                             }
                         } elseif ($allocation->supplier_batch_id) {
                             $batch = SupplierBatch::whereKey($allocation->supplier_batch_id)->lockForUpdate()->firstOrFail();

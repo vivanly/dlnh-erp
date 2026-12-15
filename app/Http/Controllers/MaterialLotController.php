@@ -29,6 +29,13 @@ class MaterialLotController extends Controller
         return $user && ($user->isQCDepartment() || $user->isITDepartment());
     }
 
+    private function canWarehouse(): bool
+    {
+        $user = auth()->user();
+
+        return $user && ($user->isWarehouseDepartment() || $user->isWarehouseManager() || $user->isITDepartment());
+    }
+
     private function canViewQa(): bool
     {
         $user = auth()->user();
@@ -55,6 +62,13 @@ class MaterialLotController extends Controller
         return $this->materialLotsIndex($request, 'qa');
     }
 
+    public function warehouseCoaIndex(Request $request)
+    {
+        abort_unless($this->canWarehouse(), 403, 'Chỉ Kho mới được cập nhật thông tin lô và COA.');
+
+        return $this->materialLotsIndex($request, 'warehouse');
+    }
+
     public function qcIndex(Request $request)
     {
         abort_unless($this->canViewQc(), 403);
@@ -65,8 +79,8 @@ class MaterialLotController extends Controller
     private function materialLotsIndex(Request $request, string $stage)
     {
         $user = auth()->user();
-        abort_unless($user && ($stage === 'qa'
-            ? $this->canViewQa()
+        abort_unless($user && (in_array($stage, ['qa', 'warehouse'], true)
+            ? ($stage === 'qa' ? $this->canViewQa() : $this->canWarehouse())
             : (
             $user->isExecutiveBoardMember()
             || $this->canQa()
@@ -76,11 +90,11 @@ class MaterialLotController extends Controller
             )), 403);
 
         $validated = $request->validate([
-            'type' => $stage === 'qa' ? ['prohibited'] : ['nullable', 'in:raw_material,ingredient,accessory,excipient,packaging'],
-            'status' => $stage === 'qa' ? ['prohibited'] : ['nullable', 'in:pending_qc_inspection,pending_reinspection,qc_passed_pending_receipt,active,rejected'],
+            'type' => in_array($stage, ['qa', 'warehouse'], true) ? ['prohibited'] : ['nullable', 'in:raw_material,ingredient,accessory,excipient,packaging'],
+            'status' => in_array($stage, ['qa', 'warehouse'], true) ? ['prohibited'] : ['nullable', 'in:pending_qc_inspection,pending_reinspection,qc_passed_pending_receipt,active,rejected'],
             'search' => ['nullable', 'string', 'max:255'],
         ]);
-        $type = $stage === 'qa' ? 'raw_material' : ($validated['type'] ?? 'raw_material');
+        $type = in_array($stage, ['qa', 'warehouse'], true) ? 'raw_material' : ($validated['type'] ?? 'raw_material');
         $materialTypes = $type === 'raw_material'
             ? ['raw_material']
             : ['ingredient', 'accessory', 'excipient', 'packaging'];
@@ -92,7 +106,8 @@ class MaterialLotController extends Controller
             'supplierReturns',
         ])
             ->where('material_type', $type)
-            ->when($stage === 'qa', fn ($query) => $query->where('status', 'pending_qa'))
+            ->when($stage === 'warehouse', fn ($query) => $query->where('status', 'pending_qa'))
+            ->when($stage === 'qa', fn ($query) => $query->where('status', 'qa_release_pending'))
             ->when($stage === 'qc', fn ($query) => $query
                 ->whereIn('status', ['pending_qc_inspection', 'pending_reinspection', 'rejected', 'qc_passed_pending_receipt', 'active'])
                 ->when(!empty($validated['status']), fn ($statusQuery) => $statusQuery->where('status', $validated['status'])))
@@ -116,6 +131,7 @@ class MaterialLotController extends Controller
             'materialTypes' => $materialTypes,
             'canQa' => $this->canQa(),
             'canQc' => $this->canQc(),
+            'canWarehouse' => $this->canWarehouse(),
         ]);
     }
 
@@ -172,7 +188,7 @@ class MaterialLotController extends Controller
     }
 
     /**
-     * Move lot from temporary storage to QA review or QC inspection
+     * Move lots from temporary storage into the applicable QC workflow.
      */
     public function moveFromTemporaryStorage(MaterialLot $materialLot)
     {
@@ -187,8 +203,7 @@ class MaterialLotController extends Controller
                     throw new DomainException('Chỉ lô trong kho tạm mới có thể được chuyển sang kiểm tra.');
                 }
 
-                // Nếu là dược liệu thô → chờ QA cập nhật
-                // Nếu là vật tư khác → chờ QC kiểm tra
+                // Raw materials need Warehouse lot/COA details before QC; other materials go directly to QC.
                 $newStatus = $lot->material_type === 'raw_material' 
                     ? 'pending_qa' 
                     : 'pending_qc_inspection';
@@ -204,12 +219,12 @@ class MaterialLotController extends Controller
 
     public function updateCoa(Request $request, MaterialLot $materialLot)
     {
-        abort_unless($this->canQa(), 403, 'Chỉ QA mới được cập nhật COA.');
+        abort_unless($this->canWarehouse(), 403, 'Chỉ Kho mới được nhập thông tin lô và tải COA.');
         if ($materialLot->material_type !== 'raw_material') {
-            return back()->with('error', 'Chỉ dược liệu thô mới yêu cầu QA cập nhật COA.');
+            return back()->with('error', 'Chỉ dược liệu thô yêu cầu nhập hồ sơ lô NCC và COA.');
         }
         if ($materialLot->status !== 'pending_qa') {
-            return back()->with('error', 'Lô đã được QC kết luận, không thể sửa.');
+            return back()->with('error', 'Lô không còn chờ Kho cập nhật hồ sơ.');
         }
 
         $data = $request->validate([
@@ -225,41 +240,96 @@ class MaterialLotController extends Controller
             $path = $request->file('coa_file')->store('material-coas', 'local');
         }
         if (!$path) {
-            return back()->withInput()->with('error', 'Cần tải COA PDF của dược liệu thô lên trước khi chuyển QC.');
+            return back()->withInput()->with('error', 'Kho cần tải COA PDF lên trước khi chuyển lô cho QC kiểm nghiệm.');
         }
 
         try {
             DB::transaction(function () use ($materialLot, $data, $path, $oldPath) {
                 $lot = MaterialLot::whereKey($materialLot->id)->lockForUpdate()->firstOrFail();
-                
+                if ($lot->status !== 'pending_qa') {
+                    throw new DomainException('Lô không còn chờ Kho cập nhật hồ sơ.');
+                }
+
+                $before = [
+                    'batch_number' => $lot->batch_number,
+                    'mfg_date' => $lot->mfg_date?->toDateString(),
+                    'exp_date' => $lot->exp_date?->toDateString(),
+                    'coa_file' => $lot->coa_file,
+                ];
                 $lot->update([
                     'batch_number' => trim($data['batch_number']),
                     'mfg_date' => $data['mfg_date'],
                     'exp_date' => $data['exp_date'],
                     'coa_file' => $path,
                     'status' => 'pending_qc_inspection',
-                    'qa_reviewed_at' => now(),
-                    'qa_reviewed_by' => auth()->id(),
+                    'qa_reviewed_at' => null,
+                    'qa_reviewed_by' => null,
                 ]);
-                
-                if ($oldPath && $oldPath !== $path) {
-                    Storage::disk('local')->delete($oldPath);
-                }
 
                 MaterialLotInspection::create([
                     'material_lot_id' => $lot->id,
                     'checked_by' => auth()->id(),
-                    'result' => 'qa_reviewed',
-                    'inspection_stage' => 'qa_review',
-                    'detailed_findings' => 'QA đã cập nhật COA và thông tin lô',
+                    'result' => 'warehouse_recorded',
+                    'inspection_stage' => 'warehouse_receipt',
+                    'detailed_findings' => json_encode([
+                        'before' => $before,
+                        'after' => [
+                            'batch_number' => $lot->batch_number,
+                            'mfg_date' => $lot->mfg_date?->toDateString(),
+                            'exp_date' => $lot->exp_date?->toDateString(),
+                            'coa_file' => $path,
+                        ],
+                    ], JSON_UNESCAPED_UNICODE),
                     'checked_at' => now(),
                 ]);
             });
-        } catch (\Exception $e) {
-            return back()->withInput()->with('error', 'Lỗi khi cập nhật COA: ' . $e->getMessage());
+        } catch (DomainException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'QA đã cập nhật số lô nhà cung cấp và COA. Lô chờ QC xác nhận.');
+        return back()->with('success', 'Kho đã ghi nhận thông tin lô và COA. Lô đang chờ QC kiểm nghiệm.');
+    }
+
+    public function reviewCoa(Request $request, MaterialLot $materialLot)
+    {
+        abort_unless($this->canQa(), 403, 'Chỉ QA mới được thẩm tra COA.');
+        $data = $request->validate([
+            'decision' => ['required', 'in:verified,correction_required'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        if ($data['decision'] === 'correction_required' && empty(trim($data['notes'] ?? ''))) {
+            return back()->withErrors(['notes' => 'Cần ghi rõ nội dung yêu cầu Kho điều chỉnh.'])->withInput();
+        }
+
+        try {
+            DB::transaction(function () use ($materialLot, $data) {
+                $lot = MaterialLot::whereKey($materialLot->id)->lockForUpdate()->firstOrFail();
+                if ($lot->material_type !== 'raw_material' || $lot->status !== 'qa_release_pending' || $lot->needsQa()) {
+                    throw new DomainException('QA chỉ đối soát và ban hành lô sau khi QC xác nhận đạt.');
+                }
+
+                $verified = $data['decision'] === 'verified';
+                $lot->update([
+                    'status' => $verified ? 'qc_passed_pending_receipt' : 'pending_qa',
+                    'qa_reviewed_at' => now(),
+                    'qa_reviewed_by' => auth()->id(),
+                ]);
+                MaterialLotInspection::create([
+                    'material_lot_id' => $lot->id,
+                    'checked_by' => auth()->id(),
+                    'result' => $data['decision'],
+                    'inspection_stage' => 'qa_review',
+                    'detailed_findings' => $data['notes'] ?? ($verified ? 'QA xác minh COA và thông tin lô phù hợp.' : null),
+                    'checked_at' => now(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', $data['decision'] === 'verified'
+            ? 'QA đã đối soát COA và ban hành lô. Lô chờ Kho nhập kho chính thức.'
+            : 'QA đã yêu cầu Kho điều chỉnh hồ sơ. Sau khi cập nhật, lô phải được QC kiểm nghiệm lại.');
     }
 
     public function recordInspection(Request $request, MaterialLot $materialLot)
@@ -289,7 +359,7 @@ class MaterialLotController extends Controller
             return back()->with('error', 'Lô chưa ở trạng thái chờ QC kiểm tra.');
         }
         if ($materialLot->material_type === 'raw_material' && $materialLot->needsQa()) {
-            return back()->with('error', 'QA cần cập nhật đầy đủ COA và thông tin lô trước khi QC kết luận.');
+            return back()->with('error', 'Kho cần nhập đầy đủ COA và thông tin lô trước khi QC kết luận.');
         }
 
         $rules = [
@@ -326,11 +396,13 @@ class MaterialLotController extends Controller
                     throw new DomainException('Lô không còn ở trạng thái chờ QC kiểm tra.');
                 }
                 if ($lot->material_type === 'raw_material' && $lot->needsQa()) {
-                    throw new DomainException('QA cần cập nhật COA trước khi QC kết luận.');
+                    throw new DomainException('Kho cần nhập COA và thông tin lô trước khi QC kết luận.');
                 }
 
                 $lot->update([
-                    'status' => $result === 'passed' ? 'qc_passed_pending_receipt' : 'rejected',
+                    'status' => $result === 'passed'
+                        ? ($lot->material_type === 'raw_material' ? 'qa_release_pending' : 'qc_passed_pending_receipt')
+                        : 'rejected',
                     'qc_by' => auth()->id(),
                     'qc_at' => now(),
                     'qc_note' => $data['qc_note'] ?? ($data['detailed_findings'] ?? null),
@@ -364,7 +436,9 @@ class MaterialLotController extends Controller
         }
 
         return back()->with('success', $result === 'passed'
-            ? 'QC xác nhận đạt. Lô sẵn sàng được nhập kho chính thức.'
+            ? ($materialLot->material_type === 'raw_material'
+                ? 'QC xác nhận đạt. Hồ sơ chuyển QA đối soát COA và ban hành lô.'
+                : 'QC xác nhận đạt. Lô sẵn sàng được nhập kho chính thức.')
             : 'QC xác định không đạt. Có thể yêu cầu kiểm tra lại hoặc lập phiếu trả nhà cung cấp.');
     }
 

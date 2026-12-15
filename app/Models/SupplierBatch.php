@@ -18,6 +18,19 @@ class SupplierBatch extends Model
         'exp_date',
         'coa_file',
         'status',
+        'warehouse_recorded_at',
+        'warehouse_recorded_by',
+        'coa_review_status',
+        'coa_review_notes',
+        'coa_reviewed_at',
+        'coa_reviewed_by',
+        'qc_result',
+        'qc_report_number',
+        'qc_date',
+        'qc_report_file',
+        'qc_note',
+        'qc_recorded_at',
+        'qc_recorded_by',
     ];
 
     protected $casts = [
@@ -25,6 +38,10 @@ class SupplierBatch extends Model
         'current_quantity' => 'decimal:4',
         'mfg_date' => 'date',
         'exp_date' => 'date',
+        'qc_date' => 'date',
+        'warehouse_recorded_at' => 'datetime',
+        'coa_reviewed_at' => 'datetime',
+        'qc_recorded_at' => 'datetime',
     ];
 
     // Mối quan hệ ngược lại với GoodsReceiptItem
@@ -56,5 +73,20 @@ class SupplierBatch extends Model
     public function inventoryMovements()
     {
         return $this->hasMany(InventoryMovement::class);
+    }
+
+    public function events()
+    {
+        return $this->hasMany(SupplierBatchEvent::class)->latest();
+    }
+
+    public function coaReviewer()
+    {
+        return $this->belongsTo(User::class, 'coa_reviewed_by');
+    }
+
+    public function qcRecorder()
+    {
+        return $this->belongsTo(User::class, 'qc_recorded_by');
     }
 }

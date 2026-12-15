@@ -13,6 +13,8 @@ class SalesOrderLotAllocation extends Model
         'reserved_quantity',
         'shipped_quantity',
         'status',
+        'fefo_override_reason',
+        'order_priority_override_reason',
         'label_printed_at',
         'label_printed_by',
     ];
@@ -43,7 +45,7 @@ class SalesOrderLotAllocation extends Model
         return $this->hasMany(SalesOrderLabelPrint::class, 'sales_order_lot_allocation_id');
     }
 
-    public function isLabelQaApproved(): bool
+    public function isLabelEligible(): bool
     {
         $batch = $this->supplierBatch ?? $this->finishedBatch;
 

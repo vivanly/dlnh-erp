@@ -62,7 +62,7 @@
                                     <a href="{{ route('qa.internal-lots.edit', $batch) }}" class="erp-action-text font-semibold text-blue-700 hover:text-blue-900">Sửa</a>
                                     @php
                                         $appendableOrders = $availableProductionOrders->where('product_id', $batch->product_id);
-                                        $canAppendProduction = in_array($batch->status, ['pending_qa', 'active'], true) && !$batch->qa_approved_at && (float) $batch->initial_quantity < (float) $batch->planned_quantity;
+                                        $canAppendProduction = in_array($batch->status, ['pending_qa', 'active'], true) && !$batch->qc_test_report_file && !$batch->qc_approved_at && (float) $batch->initial_quantity < (float) $batch->planned_quantity;
                                     @endphp
                                     @if($canAppendProduction && $appendableOrders->isNotEmpty())
                                         <form method="POST" action="{{ route('qa.internal-lots.allocate-production-order', $batch) }}" class="mt-2 flex max-w-xs flex-col gap-1 border-t border-slate-200 pt-2">

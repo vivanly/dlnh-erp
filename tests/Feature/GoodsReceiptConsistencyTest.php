@@ -77,24 +77,61 @@ class GoodsReceiptConsistencyTest extends TestCase
 
         Storage::fake('local');
         $qaUser = User::factory()->create(['role' => 'qa']);
+        $qcUser = User::factory()->create(['role' => 'qc']);
         $qaData = [
             'batch_number' => $batch->batch_number,
             'mfg_date' => today()->subMonth()->toDateString(),
             'exp_date' => today()->addYear()->toDateString(),
+            'coa_file' => UploadedFile::fake()->create('supplier-coa.pdf', 10, 'application/pdf'),
         ];
         $this->actingAs($qaUser)
-            ->patch(route('supplier-batches.update-coa', $batch), $qaData)
-            ->assertRedirect();
-        $this->assertSame('pending_qa', $batch->fresh()->status);
+            ->patch(route('supplier-batches.update-receipt-details', $batch), $qaData)
+            ->assertForbidden();
 
-        $this->actingAs($qaUser)
-            ->patch(route('supplier-batches.update-coa', $batch), $qaData + [
-                'coa_file' => UploadedFile::fake()->create('supplier-coa.pdf', 10, 'application/pdf'),
-            ])
+        $this->actingAs($warehouseUser)
+            ->patch(route('supplier-batches.update-receipt-details', $batch), $qaData)
             ->assertRedirect();
         $this->assertSame('pending_qa', $batch->fresh()->status);
         $this->assertNotNull($batch->fresh()->coa_file);
+        $this->assertSame('pending', $batch->fresh()->coa_review_status);
+        $this->assertSame($warehouseUser->id, $batch->fresh()->warehouse_recorded_by);
         Storage::disk('local')->assertExists($batch->fresh()->coa_file);
+
+        $this->actingAs($qaUser)
+            ->post(route('supplier-batches.review-coa', $batch), ['decision' => 'correction_required'])
+            ->assertSessionHasErrors('notes');
+        $this->actingAs($qaUser)
+            ->post(route('supplier-batches.review-coa', $batch), [
+                'decision' => 'correction_required',
+                'notes' => 'Số lô trên COA chưa khớp nhãn.',
+            ])
+            ->assertSessionHas('error');
+        $this->actingAs($qcUser)
+            ->post(route('supplier-batches.record-qc', $batch), [
+                'qc_result' => 'passed',
+                'qc_report_number' => 'QC-GR-CHECK-1',
+                'qc_date' => today()->toDateString(),
+                'qc_report_file' => UploadedFile::fake()->create('qc-report-first.pdf', 10, 'application/pdf'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->actingAs($qaUser)
+            ->post(route('supplier-batches.review-coa', $batch), [
+                'decision' => 'correction_required',
+                'notes' => 'Số lô trên COA chưa khớp nhãn.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame('correction_required', $batch->fresh()->coa_review_status);
+        $this->assertSame('Số lô trên COA chưa khớp nhãn.', $batch->fresh()->coa_review_notes);
+        $this->actingAs($warehouseUser)
+            ->patch(route('supplier-batches.update-receipt-details', $batch), array_merge($qaData, [
+                'coa_file' => UploadedFile::fake()->create('supplier-coa-corrected.pdf', 10, 'application/pdf'),
+            ]))
+            ->assertRedirect();
+        $this->assertSame('pending', $batch->fresh()->coa_review_status);
+        $this->assertNull($batch->fresh()->coa_review_notes);
+        $this->assertNull($batch->fresh()->qc_result);
 
         auth()->logout();
         $this->get(route('private-documents.supplier-coa', $batch))
@@ -107,13 +144,26 @@ class GoodsReceiptConsistencyTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
 
         $this->actingAs($qaUser)
-            ->post(route('supplier-batches.approve', $batch))
+            ->post(route('supplier-batches.record-qc', $batch), [])
             ->assertForbidden();
-        $this->actingAs(User::factory()->create(['role' => 'qc']))
-            ->post(route('supplier-batches.approve', $batch))
+        $this->actingAs($qcUser)
+            ->post(route('supplier-batches.record-qc', $batch), [
+                'qc_result' => 'passed',
+                'qc_report_number' => 'QC-GR-CHECK-2',
+                'qc_date' => today()->toDateString(),
+                'qc_report_file' => UploadedFile::fake()->create('qc-report-final.pdf', 10, 'application/pdf'),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $this->assertSame('pending_qa', $batch->fresh()->status);
+
+        $this->actingAs($qaUser)
+            ->post(route('supplier-batches.review-coa', $batch), ['decision' => 'verified'])
             ->assertRedirect();
         $this->assertSame('active', $batch->fresh()->status);
         $this->assertSame('partially_passed', GoodsReceipt::sole()->qc_status);
+        $this->assertDatabaseHas('supplier_batch_events', ['supplier_batch_id' => $batch->id, 'event_type' => 'qa_verified']);
+        $this->assertDatabaseHas('supplier_batch_events', ['supplier_batch_id' => $batch->id, 'event_type' => 'qc_passed']);
 
         $this->actingAs($warehouseUser)
             ->post(route('goods-receipts.store', $purchaseOrder), array_merge($receiptData, ['receipt_code' => 'GRN-GR-CHECK-RETRY']))

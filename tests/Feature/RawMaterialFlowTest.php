@@ -41,6 +41,8 @@ class RawMaterialFlowTest extends TestCase
             $this->uploadCoa($user, $lot, $batch);
             $this->actingAs($user)->post(route('material-lots.inspect', $lot), $this->qcInspectionPayload())
                 ->assertSessionHas('success');
+            $this->actingAs($user)->post(route('material-lots.review-coa', $lot), ['decision' => 'verified'])
+                ->assertSessionHas('success');
         } else {
             $this->actingAs($user)->post(route('material-lots.approve', $lot))->assertSessionHas('success');
         }
@@ -261,13 +263,15 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($user)->post(route('material-lots.move-from-temporary', $lot))->assertSessionHas('success');
         $lot->refresh();
         $this->assertSame('pending_qa', $lot->status);
-        $this->actingAs($user)->get(route('qa.material-lots.index'))->assertOk()->assertSee('NL400');
+        $this->actingAs($user)->get(route('warehouse.material-lots.coa'))->assertOk()->assertSee('NL400');
 
         $this->actingAs($user)->post(route('material-lots.approve', $lot))->assertSessionHas('error');
         $this->assertSame(0.0, MaterialStockMovement::balance('raw_material', $raw->id));
 
         $this->uploadCoa($user, $lot, 'NCC-LOT-9');
         $this->actingAs($user)->post(route('material-lots.inspect', $lot), $this->qcInspectionPayload())->assertSessionHas('success');
+        $this->assertSame('qa_release_pending', $lot->fresh()->status);
+        $this->actingAs($user)->post(route('material-lots.review-coa', $lot), ['decision' => 'verified'])->assertSessionHas('success');
         $this->assertSame('qc_passed_pending_receipt', $lot->fresh()->status);
         $inspection = $lot->fresh()->inspections()->where('inspection_stage', 'qc_inspection')->sole();
         $this->assertSame('PKN-RAW-001', $inspection->report_number);
@@ -300,6 +304,76 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(0.0, MaterialStockMovement::balance('raw_material', $raw->id));
         $this->assertSame(4.0, $item->fresh()->processedQuantity());
         $this->actingAs($user)->post(route('material-lots.approve', $lot))->assertSessionHas('error');
+    }
+
+    public function test_warehouse_records_raw_material_coa_then_qc_pass_and_qa_release_are_required_before_stock(): void
+    {
+        $warehouse = User::factory()->create(['role' => 'warehouse_manager']);
+        $qa = User::factory()->create(['role' => 'qa']);
+        $qc = User::factory()->create(['role' => 'qc']);
+        $supplier = Supplier::create(['name' => 'NCC raw material review', 'code' => 'NCC-RAW-REVIEW']);
+        $raw = RawMaterial::create(['sku' => 'RAW-REVIEW', 'name' => 'Raw review', 'slug' => 'raw-review', 'unit' => 'Kg']);
+        $purchaseOrder = PurchaseOrder::create([
+            'po_number' => 'PO-RAW-REVIEW',
+            'supplier_id' => $supplier->id,
+            'order_date' => today(),
+            'status' => 'delivered',
+            'user_id' => $warehouse->id,
+        ]);
+        $item = $purchaseOrder->items()->create([
+            'material_type' => 'raw_material',
+            'material_id' => $raw->id,
+            'quantity' => 3,
+            'unit_price' => 1,
+            'total_price' => 3,
+            'unit' => 'Kg',
+        ]);
+        $this->actingAs($warehouse)->post(route('material-receipts.store', $purchaseOrder), $this->receiptPayload([
+            $item->id => ['received_quantity' => 3, 'returned_quantity' => 0],
+        ]))->assertSessionHas('success');
+        $lot = MaterialLot::where('material_type', 'raw_material')->sole();
+        $this->actingAs($warehouse)->post(route('material-lots.move-from-temporary', $lot))->assertSessionHas('success');
+
+        \Illuminate\Support\Facades\Storage::fake('local');
+        $coaData = [
+            'batch_number' => 'RAW-REVIEW-LOT',
+            'mfg_date' => today()->subMonth()->toDateString(),
+            'exp_date' => today()->addYear()->toDateString(),
+            'coa_file' => \Illuminate\Http\UploadedFile::fake()->create('coa.pdf', 10, 'application/pdf'),
+        ];
+        $this->actingAs($qa)
+            ->patch(route('material-lots.update-coa', $lot), $coaData)
+            ->assertForbidden();
+        $this->actingAs($warehouse)
+            ->get(route('warehouse.material-lots.coa'))
+            ->assertOk()
+            ->assertSee('RAW-REVIEW');
+        $this->actingAs($warehouse)
+            ->patch(route('material-lots.update-coa', $lot), $coaData)
+            ->assertSessionHas('success');
+        $this->assertSame('pending_qc_inspection', $lot->fresh()->status);
+        $this->actingAs($qa)
+            ->post(route('material-lots.review-coa', $lot), ['decision' => 'verified'])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $this->actingAs($qc)
+            ->post(route('material-lots.inspect', $lot), $this->qcInspectionPayload())
+            ->assertSessionHas('success');
+        $this->assertSame('qa_release_pending', $lot->fresh()->status);
+
+        $this->actingAs($warehouse)->post(route('material-lots.stock-receipt.post', $lot))->assertSessionHas('error');
+        $this->actingAs($qa)
+            ->post(route('material-lots.review-coa', $lot), ['decision' => 'verified'])
+            ->assertSessionHas('success');
+        $this->assertSame('qc_passed_pending_receipt', $lot->fresh()->status);
+        $this->actingAs($warehouse)->post(route('material-lots.stock-receipt.post', $lot))->assertSessionHas('success');
+        $this->assertSame('active', $lot->fresh()->status);
+        $this->assertDatabaseHas('material_lot_inspections', [
+            'material_lot_id' => $lot->id,
+            'inspection_stage' => 'qa_review',
+            'result' => 'verified',
+        ]);
     }
 
     public function test_qc_lot_filters_keep_raw_material_separate_from_other_materials(): void
@@ -394,23 +468,32 @@ class RawMaterialFlowTest extends TestCase
 
         $qaDepartment = Department::firstOrCreate(['code' => 'QA'], ['name' => 'QA']);
         $qcDepartment = Department::firstOrCreate(['code' => 'QC'], ['name' => 'QC']);
+        $warehouseUser = User::factory()->create(['role' => 'warehouse_manager']);
         $qaUser = User::factory()->create(['department_id' => $qaDepartment->id, 'role' => 'qa']);
         $qcUser = User::factory()->create(['department_id' => $qcDepartment->id, 'role' => 'qc']);
 
         $this->actingAs($qaUser)->get(route('qa.material-lots.index'))
             ->assertOk()
-            ->assertSee('cập nhật COA')
+            ->assertSee('thẩm tra COA')
             ->assertDontSee('name="qc_test_report"', false);
+        $this->actingAs($qaUser)
+            ->patch(route('material-lots.update-coa', $lot), [
+                'batch_number' => 'QA-QC-LOT',
+                'mfg_date' => '2026-01-01',
+                'exp_date' => '2028-01-01',
+                'coa_file' => \Illuminate\Http\UploadedFile::fake()->create('coa.pdf', 10, 'application/pdf'),
+            ])
+            ->assertForbidden();
         $this->actingAs($qaUser)->get(route('qc.material-lots.index'))->assertForbidden();
 
-        $this->uploadCoa($qaUser, $lot, 'QA-QC-LOT');
+        $this->uploadCoa($warehouseUser, $lot, 'QA-QC-LOT');
         $this->actingAs($qcUser)->post(route('material-lots.inspect', $lot), [
             'result' => 'passed',
         ])->assertSessionHasErrors(['qc_test_report', 'qc_date', 'qc_test_report_file']);
 
         $this->actingAs($qaUser)->get(route('qa.material-lots.index'))
             ->assertOk()
-            ->assertSee('Không có dược liệu thô chờ cập nhật COA.');
+            ->assertSee('Không có dược liệu thô chờ QA thẩm tra COA.');
         $this->actingAs($qcUser)->get(route('qc.material-lots.index', ['type' => 'raw_material']))
             ->assertOk()
             ->assertSee('Phiếu kiểm nghiệm')
@@ -418,6 +501,9 @@ class RawMaterialFlowTest extends TestCase
             ->assertDontSee('name="coa_file"', false);
 
         $this->actingAs($qcUser)->post(route('material-lots.inspect', $lot), $this->qcInspectionPayload())
+            ->assertSessionHas('success');
+        $this->assertSame('qa_release_pending', $lot->fresh()->status);
+        $this->actingAs($qaUser)->post(route('material-lots.review-coa', $lot), ['decision' => 'verified'])
             ->assertSessionHas('success');
         $this->assertSame('qc_passed_pending_receipt', $lot->fresh()->status);
     }

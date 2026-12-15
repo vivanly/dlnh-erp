@@ -32,7 +32,7 @@ class MaterialLotService
     }
 
     /**
-     * Update COA for raw material (QA action)
+     * Record supplier lot details and COA for raw material (Warehouse action)
      */
     public function updateCoa(MaterialLot $materialLot, array $data): void
     {
@@ -40,28 +40,43 @@ class MaterialLotService
             $lot = MaterialLot::whereKey($materialLot->id)->lockForUpdate()->firstOrFail();
 
             if ($lot->material_type !== 'raw_material') {
-                throw new DomainException('Chỉ dược liệu thô mới yêu cầu QA cập nhật COA.');
+                throw new DomainException('Chỉ dược liệu thô yêu cầu nhập hồ sơ lô NCC và COA.');
             }
 
-            if (!in_array($lot->status, ['temporary_stored', 'pending_qa', 'pending_reinspection'], true)) {
-                throw new DomainException('Lô đã được QC kết luận, không thể sửa.');
+            if ($lot->status !== 'pending_qa') {
+                throw new DomainException('Lô không còn chờ Kho cập nhật hồ sơ.');
             }
 
+            $before = [
+                'batch_number' => $lot->batch_number,
+                'mfg_date' => $lot->mfg_date?->toDateString(),
+                'exp_date' => $lot->exp_date?->toDateString(),
+                'coa_file' => $lot->coa_file,
+            ];
             $lot->update([
                 'batch_number' => $data['batch_number'] ?? $lot->batch_number,
                 'mfg_date' => $data['mfg_date'] ?? $lot->mfg_date,
                 'exp_date' => $data['exp_date'] ?? $lot->exp_date,
                 'coa_file' => $data['coa_file'] ?? $lot->coa_file,
-                'status' => 'qa_reviewed',
-                'qa_reviewed_at' => now(),
-                'qa_reviewed_by' => auth()->id(),
+                'status' => 'pending_qc_inspection',
+                'qa_reviewed_at' => null,
+                'qa_reviewed_by' => null,
             ]);
 
             MaterialLotInspection::create([
                 'material_lot_id' => $lot->id,
                 'checked_by' => auth()->id(),
-                'result' => 'qa_reviewed',
-                'inspection_stage' => 'qa_review',
+                'result' => 'warehouse_recorded',
+                'inspection_stage' => 'warehouse_receipt',
+                'detailed_findings' => json_encode([
+                    'before' => $before,
+                    'after' => [
+                        'batch_number' => $lot->batch_number,
+                        'mfg_date' => $lot->mfg_date?->toDateString(),
+                        'exp_date' => $lot->exp_date?->toDateString(),
+                        'coa_file' => $lot->coa_file,
+                    ],
+                ], JSON_UNESCAPED_UNICODE),
                 'checked_at' => now(),
             ]);
         });

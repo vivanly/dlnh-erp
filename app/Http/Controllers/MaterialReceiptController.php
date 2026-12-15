@@ -145,7 +145,7 @@ class MaterialReceiptController extends Controller
         }
 
         return redirect()->route('material-receipts.show', $receipt)
-            ->with('success', 'Đã lập phiếu tiếp nhận tạm. Dược liệu thô chờ QA cập nhật COA, các vật tư chờ QC xác định chất lượng trước khi nhập kho chính thức.');
+            ->with('success', 'Đã lập phiếu tiếp nhận tạm. Kho nhập số lô, ngày và COA của dược liệu thô; QC kiểm nghiệm trước, sau đó QA đối soát và ban hành lô trước khi Kho nhập chính thức.');
     }
 
     public function show(MaterialReceipt $materialReceipt)

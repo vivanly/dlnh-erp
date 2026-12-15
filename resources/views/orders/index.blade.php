@@ -68,7 +68,7 @@
                             <option value="sales_rejected" {{ request('status') == 'sales_rejected' ? 'selected' : '' }}>Kinh doanh từ chối</option>
                             <option value="pending_warehouse_check" {{ request('status') == 'pending_warehouse_check' ? 'selected' : '' }}>Chờ Kho xác nhận tồn</option>
                             <option value="pending_planning" {{ request('status') == 'pending_planning' ? 'selected' : '' }}>Chờ hoạch định</option>
-                            <option value="waiting_finished_goods_receipt" {{ request('status') == 'waiting_finished_goods_receipt' ? 'selected' : '' }}>Chờ Kho nhập lô thành phẩm</option>
+                            <option value="waiting_finished_goods_receipt" {{ request('status') == 'waiting_finished_goods_receipt' ? 'selected' : '' }}>Chờ Kho nhập / QC duyệt PKN / QA ban hành lô</option>
                             <option value="waiting_production" {{ request('status') == 'waiting_production' ? 'selected' : '' }}>Chờ sản xuất</option>
                             <option value="processing" {{ request('status') == 'processing' ? 'selected' : '' }}>Đang sản xuất</option>
                             <option value="ready_to_ship" {{ request('status') == 'ready_to_ship' ? 'selected' : '' }}>Chờ xuất giao</option>
@@ -150,7 +150,7 @@
                                             'pending_warehouse_check' => 'Chờ Kho kiểm tồn',
                                             'pending_material_issue' => 'Chờ Kho xuất nguyên liệu',
                                             'pending_planning' => 'Chờ Kế hoạch',
-                                            'waiting_finished_goods_receipt' => 'Chờ Kho nhập lô thành phẩm',
+                                            'waiting_finished_goods_receipt' => 'Chờ Kho nhập / QC duyệt PKN / QA ban hành lô',
                                             'waiting_production' => 'Chờ sản xuất',
                                             'processing' => 'Đang sản xuất',
                                             'ready_to_ship' => 'Chờ đóng gói / giao',

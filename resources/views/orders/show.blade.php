@@ -12,7 +12,7 @@
                         'pending_warehouse_check' => 'Chờ Kho kiểm tồn',
                         'pending_material_issue' => 'Chờ Kho xuất nguyên liệu',
                         'pending_planning' => 'Chờ Kế hoạch',
-                        'waiting_finished_goods_receipt' => 'Chờ Kho nhập lô thành phẩm',
+                        'waiting_finished_goods_receipt' => 'Chờ Kho nhập / QC duyệt PKN / QA ban hành lô',
                         'waiting_production' => 'Chờ sản xuất',
                         'processing' => 'Đang sản xuất',
                         'ready_to_ship' => 'Chờ đóng gói / giao',
@@ -241,6 +241,12 @@
                                                     <span class="font-mono font-semibold text-emerald-700">{{ $lot->batch_number ?? '---' }}</span>
                                                     <span class="text-[10px] text-slate-500">· {{ number_format($allocation->reserved_quantity, 4) }} {{ optional($item->product)->unit ?? '' }}</span>
                                                 </div>
+                                                @if($allocation->fefo_override_reason)
+                                                    <span class="block text-[10px] text-amber-700">Ngoại lệ FEFO: {{ $allocation->fefo_override_reason }}</span>
+                                                @endif
+                                                @if($allocation->order_priority_override_reason)
+                                                    <span class="block text-[10px] text-amber-700">Ưu tiên đơn giao muộn hơn: {{ $allocation->order_priority_override_reason }}</span>
+                                                @endif
                                             </div>
                                         @empty
                                             <span class="text-slate-400">Chưa phân lô</span>

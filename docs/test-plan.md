@@ -46,7 +46,7 @@ Tester có thể là một người phụ trách nhiều luồng, nhưng mỗi l
 | SO | Đơn bán | Lập đơn nhiều dòng, duyệt/từ chối, kiểm kho, lập kế hoạch; kiểm tra số lượng, khách hàng và trạng thái qua từng bước. |
 | BOM | BOM/MRP | Tạo và duyệt BOM, đơn vị/quy đổi, tính nhu cầu; BOM nháp/chưa duyệt không được dùng theo quy tắc ứng dụng. |
 | PROD | Sản xuất | Kế hoạch tháng/đơn hàng, tạo lệnh, xuất nguyên liệu theo lô, ghi nhận sản lượng và vật tư trả; chặn vượt lượng cho phép. |
-| FG | Thành phẩm & QC | Tạo lô đầu ra, ghi lượng dự kiến/thực tế, báo cáo QC, phê duyệt và nhập kho; số lượng còn chờ nhập phải đúng. |
+| FG | Thành phẩm & QC/QA | Tạo lô đầu ra, nhập kho, QC ghi và duyệt PKN; QA ban hành riêng; chỉ lô đạt, QC duyệt và QA ban hành mới được Kho phân bổ vào đơn bán. |
 | SHIP | Đóng gói & giao | In nhãn, phân bổ lô, xác nhận đóng gói/giao; không giao vượt lượng hoặc dùng lô không khả dụng; tồn giảm đúng một lần. |
 | TRACE | Truy xuất | Tìm theo lô NCC/lô nội bộ/lô thành phẩm; lần được nguồn vào, lệnh, QC và đơn liên quan; mã QR mở đúng thông tin được phép. |
 | DOC | Hồ sơ & tệp | Tải/xem/tải xuống COA, PKN, hồ sơ sản phẩm; người không có quyền không đọc được tệp riêng tư; loại tệp/kích thước sai bị từ chối. |
@@ -61,9 +61,9 @@ Tester có thể là một người phụ trách nhiều luồng, nhưng mỗi l
 
 1. Kinh doanh tạo PO với số lượng kiểm thử, gửi duyệt.
 2. Người duyệt duyệt PO; kiểm tra trạng thái và lịch sử người duyệt.
-3. Kho xác nhận hàng đến và nhận một phần; QA nhập số lô/COA cần thiết.
-4. Trước QC đạt, xác minh lượng đó không dùng được cho sản xuất.
-5. QC duyệt đạt; xác minh tồn khả dụng tăng đúng lượng nhận đạt.
+3. Kho xác nhận hàng đến và nhận một phần; Kho ghi số lô/COA dược liệu thô.
+4. Xác minh QC chưa thể kiểm nghiệm khi Kho chưa nhập lô/COA; sau khi QC đạt, QA mới đối soát COA.
+5. Xác minh QA có thể yêu cầu Kho điều chỉnh, lô phải QC lại và chưa được cộng tồn chính thức cho đến khi QA ban hành lô.
 6. Tạo đơn/kế hoạch sản xuất, phát hành lệnh; Kho cấp nguyên liệu theo lô.
 7. Ghi sản lượng, vật tư sử dụng và trả; đối chiếu sổ giao dịch với tồn cuối.
 
@@ -71,15 +71,15 @@ Tester có thể là một người phụ trách nhiều luồng, nhưng mỗi l
 
 ### E2E-02: Đơn bán đến giao hàng và truy xuất
 
-**Tiền điều kiện:** có khách hàng, sản phẩm, tồn/lô thành phẩm đạt QC và tài khoản Kinh doanh, người duyệt, QA, Kho.
+**Tiền điều kiện:** có khách hàng, sản phẩm, tồn/lô thành phẩm đã QC duyệt PKN và tài khoản Kinh doanh, người duyệt, QA, Kho.
 
 1. Tạo đơn bán có một hoặc nhiều dòng; gửi duyệt và duyệt đơn.
 2. Kho kiểm tra khả năng đáp ứng; Kế hoạch chuyển phần thiếu sang sản xuất nếu quy trình yêu cầu.
-3. QA phân bổ lô thành phẩm cho dòng đơn; xác minh không vượt lượng còn phân bổ.
-4. Kho in nhãn, xác nhận đóng gói rồi xác nhận giao.
+3. Xác minh lô chưa QC duyệt không xuất hiện trong lựa chọn Kho; sau khi QC duyệt PKN, vẫn phải chờ QA ban hành trước khi Kho phân bổ theo FEFO.
+4. Kho in nhãn, xác nhận đóng gói rồi xác nhận giao; thử chặn giao cả khi lô có PKN đạt nhưng chưa QC duyệt và khi QC đã duyệt nhưng QA chưa ban hành.
 5. Mở lịch sử đơn và truy xuất bằng mã lô/QR; đối chiếu khách hàng, sản phẩm, số lượng và các lô nguồn.
 
-**Đạt khi:** trạng thái đi đúng thứ tự; không đóng gói/giao vượt số lượng hoặc từ lô chưa đạt; tồn giảm đúng một lần; truy xuất khớp hồ sơ nguồn.
+**Đạt khi:** trạng thái đi đúng thứ tự; không phân bổ/giao lô chưa đạt, chưa QC duyệt PKN hoặc chưa QA ban hành; tồn giảm đúng một lần; truy xuất khớp hồ sơ nguồn.
 
 ### E2E-03: Từ chối, sửa lại và gửi duyệt lại
 

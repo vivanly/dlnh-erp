@@ -2,11 +2,11 @@
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">
-                COA lô sản phẩm mua từ nhà cung cấp
+                QA đối soát COA lô nhà cung cấp sau khi QC đạt
             </h2>
             <div class="space-x-2">
-                <a href="{{ route('qa.batches.index') }}" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white font-bold text-xs uppercase tracking-wider transition inline-block">
-                    ← Quay lại lô sản phẩm mua từ NCC
+                <a href="{{ route('qc.supplier-batches.index') }}" class="px-3 py-1.5 bg-slate-600 hover:bg-slate-700 text-white font-bold text-xs uppercase tracking-wider transition inline-block">
+                    ← Danh sách kiểm nghiệm QC
                 </a>
             </div>
         </div>
@@ -94,6 +94,9 @@
                                         Chưa có COA
                                     </span>
                                 @endif
+                                <span class="mt-1 block text-[10px] font-semibold {{ $batch->coa_review_status === 'verified' ? 'text-emerald-700' : ($batch->coa_review_status === 'correction_required' ? 'text-rose-700' : 'text-amber-700') }}">
+                                    {{ ['pending' => ($batch->qc_result === 'passed' ? 'QC đạt · chờ QA đối soát' : 'Chờ QC đạt'), 'verified' => 'QA đã đối soát / ban hành', 'correction_required' => 'Kho cần điều chỉnh'][$batch->coa_review_status] ?? $batch->coa_review_status }}
+                                </span>
                             </td>
                             <td class="p-2.5 text-center space-x-1">
                                 <!-- Xem file COA nếu đã có (Ai cũng xem được) -->
@@ -105,12 +108,9 @@
 
                                 <!-- KIỂM TRA PHÂN QUYỀN: CHỈ QA HOẶC IT MỚI ĐƯỢC TẢI LÊN / THAY THẾ COA -->
                                 @if($canManageCoas)
-                                    @if(method_exists(auth()->user(), 'isQADepartment') && auth()->user()->isQADepartment() ||
-                                    method_exists(auth()->user(), 'isITDepartment') && auth()->user()->isITDepartment())
-                                        <a href="{{ route('goods-receipts.show', $batch->goodsReceiptItem->goodsReceipt_id ?? $batch->goodsReceiptItem->goods_receipt_id) }}" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase transition inline-block">
-                                            {{ $batch->coa_file ? 'Thay thế' : 'Tải lên COA' }}
-                                        </a>
-                                    @endif
+                                    <a href="{{ route('goods-receipts.show', $batch->goodsReceiptItem->goods_receipt_id) }}" class="px-2 py-1 bg-blue-600 hover:bg-blue-700 text-white font-bold text-[10px] uppercase transition inline-block">
+                                        {{ auth()->user()->isQADepartment() ? 'Thẩm tra' : 'Nhập hồ sơ' }}
+                                    </a>
                                 @else
                                     <span class="text-slate-400 italic text-[10px]">Chỉ xem</span>
                                 @endif

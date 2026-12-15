@@ -13,6 +13,11 @@ class PrivateDocumentController extends Controller
         return $this->serve($supplierBatch->coa_file, 'coas');
     }
 
+    public function supplierBatchQcReport(SupplierBatch $supplierBatch)
+    {
+        return $this->serve($supplierBatch->qc_report_file, 'supplier-batch-qc-reports');
+    }
+
     public function productionQualityReport(ProductionFinishedBatch $productionFinishedBatch)
     {
         return $this->serve($productionFinishedBatch->qc_test_report_file, 'qc-reports');
