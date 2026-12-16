@@ -50,7 +50,6 @@ class DirectorReadOnlyAccessTest extends TestCase
             'qa.coas.index',
             'qa.material-lots.index',
             'product-regulatory-documents.index',
-            'labels.index',
             'traceability.index',
             'traceability.management.index',
             'material-lots.index',

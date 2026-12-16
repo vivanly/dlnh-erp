@@ -59,7 +59,7 @@
                         @elseif($purchaseOrder->status == 'pending') Đang chờ Giám đốc phòng kinh doanh xem xét phê duyệt.
                         @elseif($purchaseOrder->status == 'approved') Đã duyệt, Kho đang theo dõi tiến độ giao hàng.
                         @elseif($purchaseOrder->status == 'delivered') Kho đã xác nhận hàng đến, đang chờ lập phiếu nhập kho.
-                        @elseif($purchaseOrder->status == 'completed') Đơn hàng đã hoàn tất nghiệm thu và nhập kho thành công.
+                        @elseif($purchaseOrder->status == 'completed') Đã xử lý đủ số lượng theo đơn mua; các lô tiếp tục qua QC và nhập kho chính thức theo quy trình.
                         @elseif($purchaseOrder->status == 'rejected') Đơn hàng đã bị từ chối. Vui lòng chỉnh sửa lại thông tin bên dưới.
                         @endif
                     </span>

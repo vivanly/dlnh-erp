@@ -5,9 +5,11 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductionFinishedBatch;
+use App\Models\ProductionMakeupPlanDemand;
 use App\Models\ProductionOrder;
 use App\Models\SalesOrderLotAllocation;
 use DomainException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class SalesOrderPlanner
@@ -153,6 +155,43 @@ class SalesOrderPlanner
         $remainingDemand = max(0, (float) $item->quantity - (float) $item->actual_quantity);
 
         return min($remainingDemand, $lotCoverage + max(0, $unreceivedProductionOutput));
+    }
+
+    public function activeMakeupPlanQuantities(): Collection
+    {
+        return ProductionMakeupPlanDemand::query()
+            ->whereHas('line.plan', fn ($query) => $query->whereIn('status', ['pending_approval', 'approved']))
+            ->selectRaw('order_item_id, SUM(planned_quantity - allocated_quantity) as quantity')
+            ->groupBy('order_item_id')
+            ->pluck('quantity', 'order_item_id');
+    }
+
+    public function unplannedMakeupQuantity(OrderItem $item, float $activePlannedQuantity = 0): float
+    {
+        $demand = max(0, (float) $item->quantity - (float) $item->actual_quantity);
+
+        return max(0, $demand - $this->availableCoverage($item) - $activePlannedQuantity);
+    }
+
+    public function unplannedMakeupOrderCount(): int
+    {
+        $activePlanned = $this->activeMakeupPlanQuantities();
+
+        return Order::query()
+            ->with([
+                'items.lotAllocations.finishedBatch.productionOrder',
+                'items.lotAllocations.finishedBatch.orderAllocations',
+                'items.lotAllocations.supplierBatch',
+            ])
+            ->where('status', 'pending_planning')
+            ->get()
+            ->filter(function (Order $order) use ($activePlanned): bool {
+                return $order->items->contains(fn (OrderItem $item) => $this->unplannedMakeupQuantity(
+                    $item,
+                    (float) ($activePlanned[$item->id] ?? 0),
+                ) > 0.0001);
+            })
+            ->count();
     }
 
     private function hasUnreceivedProductionOutput(Order $order): bool

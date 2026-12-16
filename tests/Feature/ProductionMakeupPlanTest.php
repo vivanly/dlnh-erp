@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\Department;
 use App\Models\Order;
 use App\Models\Ppcb;
 use App\Models\Product;
@@ -130,6 +131,72 @@ class ProductionMakeupPlanTest extends TestCase
         $productionOrders = ProductionOrder::whereNotNull('production_makeup_plan_line_id')->get();
         $this->assertCount(2, $productionOrders);
         $this->assertSame(['released'], $productionOrders->pluck('status')->unique()->values()->all());
+    }
+
+    public function test_planning_notification_excludes_orders_covered_by_pending_or_approved_makeup_plans(): void
+    {
+        $planningDepartment = Department::firstOrCreate(['code' => 'KE-HOACH'], ['name' => 'Kế hoạch']);
+        $planner = User::factory()->create(['department_id' => $planningDepartment->id]);
+        $customer = Customer::create([
+            'code' => 'MAKEUP-NOTIFY-CUSTOMER',
+            'name' => 'Makeup Notification Customer',
+            'type' => 'Retail',
+        ]);
+        $product = Product::create([
+            'name' => 'Notification shortage product',
+            'slug' => 'makeup-notification-shortage',
+            'sku' => 'MAKEUP-NOTIFY',
+            'unit' => 'kg',
+            'classification' => 'DL',
+        ]);
+        $coveredOrder = $this->createBackorder($customer->id, $product->id, 'SO-MAKEUP-NOTIFY-COVERED', 4, today()->addDays(1));
+        $uncoveredOrder = $this->createBackorder($customer->id, $product->id, 'SO-MAKEUP-NOTIFY-OPEN', 2, today()->addDays(2));
+
+        $readPlanningNotificationCount = function () use ($planner): int {
+            $items = collect($this->actingAs($planner)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+
+            return (int) ($items->firstWhere('label', 'Nhu cầu chờ kế hoạch sản xuất bù')['count'] ?? 0);
+        };
+        $this->assertSame(2, $readPlanningNotificationCount());
+
+        $plan = ProductionMakeupPlan::create([
+            'plan_code' => 'MPB-NOTIFY-TEST',
+            'status' => 'pending_approval',
+        ]);
+        $line = ProductionMakeupPlanLine::create([
+            'production_makeup_plan_id' => $plan->id,
+            'product_id' => $product->id,
+            'planned_quantity' => 4,
+            'unit' => 'kg',
+        ]);
+        $line->demands()->create([
+            'order_item_id' => $coveredOrder->items->first()->id,
+            'planned_quantity' => 4,
+        ]);
+
+        $this->assertSame(1, $readPlanningNotificationCount());
+
+        $plan->update(['status' => 'approved']);
+
+        $this->assertSame(1, $readPlanningNotificationCount());
+        $this->assertSame('pending_planning', $uncoveredOrder->fresh()->status);
+
+        $secondPlan = ProductionMakeupPlan::create([
+            'plan_code' => 'MPB-NOTIFY-SECOND',
+            'status' => 'approved',
+        ]);
+        $secondLine = ProductionMakeupPlanLine::create([
+            'production_makeup_plan_id' => $secondPlan->id,
+            'product_id' => $product->id,
+            'planned_quantity' => 2,
+            'unit' => 'kg',
+        ]);
+        $secondLine->demands()->create([
+            'order_item_id' => $uncoveredOrder->items->first()->id,
+            'planned_quantity' => 2,
+        ]);
+
+        $this->assertSame(0, $readPlanningNotificationCount());
     }
 
     public function test_demand_reconciliation_counts_passed_output_even_after_an_earlier_batch_shipped(): void

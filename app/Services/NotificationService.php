@@ -10,15 +10,18 @@ use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionMakeupPlan;
 use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
-use App\Models\OrderItem;
-use App\Models\SalesOrderLotAllocation;
 use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
 use App\Models\SupplierReturnOrder;
 use App\Models\User;
+use App\Services\ProductionLabelWorkflow;
 
 class NotificationService
 {
+    public function __construct(private SalesOrderPlanner $salesOrderPlanner)
+    {
+    }
+
     /**
      * Danh sách việc đang chờ người dùng xử lý, mỗi mục gồm nhãn, số lượng và đường dẫn.
      */
@@ -31,13 +34,35 @@ class NotificationService
                 $items[] = ['label' => $label, 'count' => $count, 'url' => route($route, $params)];
             }
         };
+        $needsProductionLabelNotifications = ! $isExecutiveBoardMember
+            && ($user->isProductionDepartment() || $user->canPrintLabels());
+        $activeProductionOrders = $needsProductionLabelNotifications
+            ? ProductionOrder::with([
+                'orderItem',
+                'makeupPlanLine.demands.orderItem',
+                'labelRequests.lines.prints.deliveries',
+                'labelRequests.lines.packagings',
+            ])->where('status', 'production_started')->get()
+            : collect();
+
+        if (! $isExecutiveBoardMember && $user->canPrintLabels()) {
+            $productionLabelRequests = $activeProductionOrders
+                ->flatMap(fn (ProductionOrder $order) => $order->labelRequests)
+                ->values();
+            $add(
+                'Yêu cầu nhãn sản xuất chờ in',
+                $productionLabelRequests->filter(fn ($labelRequest) => ProductionLabelWorkflow::requestNeedsPrinting($labelRequest))->count(),
+                'production-labels.index',
+            );
+            $add(
+                'Nhãn sản xuất chờ cấp phát',
+                $productionLabelRequests->filter(fn ($labelRequest) => ProductionLabelWorkflow::requestNeedsDelivery($labelRequest))->count(),
+                'production-labels.management',
+            );
+        }
 
         if ($user->canApproveSalesOrder()) {
             $add('Đơn hàng cần duyệt', Order::where('status', 'pending_sales_approval')->count(), 'sales-order-approvals.index');
-        }
-
-        if (! $isExecutiveBoardMember && $user->canPrintLabels()) {
-            $add('Đơn hàng cần in nhãn', $this->ordersWaitingForLabels(), 'labels.index');
         }
 
         if ($user->canApproveProductionPlan()) {
@@ -75,7 +100,7 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isPlanningDepartment()) {
-            $add('Nhu cầu chờ kế hoạch sản xuất bù', Order::where('status', 'pending_planning')->count(), 'production-planning.index');
+            $add('Nhu cầu chờ kế hoạch sản xuất bù', $this->salesOrderPlanner->unplannedMakeupOrderCount(), 'production-planning.index');
             $add('Đơn hàng chờ phân bổ xe giao hàng', Order::where('status', 'ready_to_ship')
                 ->whereNotNull('qa_confirmed_at')
                 ->whereNull('warehouse_confirmed_at')
@@ -153,12 +178,6 @@ class NotificationService
                 ->whereNotNull('qa_confirmed_at')
                 ->whereNull('warehouse_confirmed_at')
                 ->whereNull('warehouse_packed_at')
-                ->where(function ($query) {
-                    $query->whereNotNull('production_packaged_at')
-                        ->orWhereDoesntHave('items.lotAllocations', fn ($lots) => $lots
-                            ->where('status', 'reserved')
-                            ->whereNotNull('production_finished_batch_id'));
-                })
                 ->count(), 'warehouse.sales-orders');
             $add('Đơn hàng chờ Kho xác nhận gửi', Order::where('status', 'ready_to_ship')
                 ->whereNotNull('qa_confirmed_at')
@@ -171,59 +190,19 @@ class NotificationService
 
         if (! $isExecutiveBoardMember && $user->isProductionDepartment()) {
             $add('Lệnh sản xuất cần xác nhận bắt đầu', ProductionOrder::where('status', 'materials_issued')->count(), 'production-orders.index');
-            $add('Lệnh sản xuất cần báo sản lượng', ProductionOrder::where('status', 'production_started')->count(), 'production-orders.index');
-            $add('Đơn hàng cần đóng gói', Order::where('status', 'ready_to_ship')
-                ->whereNotNull('qa_confirmed_at')
-                ->whereNull('production_packaged_at')
-                ->whereNull('warehouse_packed_at')
-                ->whereNull('warehouse_confirmed_at')
-                ->whereHas('items.lotAllocations', fn ($query) => $query->where('status', 'reserved'))
-                ->count(), 'production.packaging.index');
+            $add(
+                'Lệnh chờ Sản xuất xác nhận đóng gói nhãn',
+                $activeProductionOrders->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::readyForPackaging($order))->count(),
+                'production.packaging.index',
+            );
+            $add(
+                'Lệnh sản xuất cần báo sản lượng',
+                $activeProductionOrders->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::readyForOutputReport($order))->count(),
+                'production.output-reports.index',
+            );
         }
 
         return $items;
     }
 
-    private function ordersWaitingForLabels(): int
-    {
-        return Order::query()
-            ->whereIn('status', ['pending_planning', 'waiting_production', 'processing', 'ready_to_ship', 'completed'])
-            ->whereNotNull('qa_confirmed_at')
-            ->whereDoesntHave('items.lotAllocations', fn ($query) => $query
-                ->where('status', 'reserved')
-                ->whereHas('finishedBatch.productionOrder', fn ($production) => $production->whereNull('production_started_at')))
-            ->with([
-                'items:id,order_id,quantity,finished_quantity,packaging_spec',
-                'items.lotAllocations' => fn ($query) => $query
-                    ->select(['id', 'order_item_id', 'supplier_batch_id', 'production_finished_batch_id', 'reserved_quantity', 'status'])
-                    ->whereIn('status', ['reserved', 'shipped'])
-                    ->withSum('labelPrints', 'copies_count')
-                    ->with([
-                        'supplierBatch:id,batch_number,status,exp_date,coa_file',
-                        'finishedBatch:id,batch_number,status,exp_date,qc_result,qc_test_report_file,qc_approved_at',
-                    ]),
-            ])
-            ->get()
-            ->filter(function (Order $order): bool {
-                return $order->items->contains(function (OrderItem $item): bool {
-                    $allocations = $item->lotAllocations
-                        ->filter(fn (SalesOrderLotAllocation $allocation) => $allocation->supplierBatch || $allocation->finishedBatch)
-                        ->values();
-                    if ($allocations->isEmpty()) {
-                        return false;
-                    }
-
-                    $targets = $item->distributeLabelTarget($allocations);
-
-                    return $allocations->contains(function (SalesOrderLotAllocation $allocation) use ($targets): bool {
-                        $batch = $allocation->supplierBatch ?? $allocation->finishedBatch;
-
-                        return $allocation->isLabelEligible()
-                            && (! $batch->exp_date || $batch->exp_date >= today())
-                            && (int) $allocation->label_prints_sum_copies_count < ($targets[$allocation->id] ?? 0);
-                    });
-                });
-            })
-            ->count();
-    }
 }

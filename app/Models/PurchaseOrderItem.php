@@ -111,7 +111,15 @@ class PurchaseOrderItem extends Model
                 ->whereIn('movement_type', ['RECEIVE_PURCHASE', 'REJECT_PURCHASE'])
                 ->sum('quantity')
                 + (float) MaterialLot::where('purchase_order_item_id', $this->id)
-                    ->whereIn('status', ['pending_qa', 'pending_reinspection', 'qc_passed_pending_receipt', 'rejected'])
+                    ->whereIn('status', [
+                        'temporary_stored',
+                        'pending_qa',
+                        'qa_release_pending',
+                        'pending_qc_inspection',
+                        'pending_reinspection',
+                        'qc_passed_pending_receipt',
+                        'rejected',
+                    ])
                     ->sum('quantity');
         }
 

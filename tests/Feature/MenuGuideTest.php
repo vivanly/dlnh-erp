@@ -47,9 +47,9 @@ class MenuGuideTest extends TestCase
         $this->assertStringContainsString('4.1. Lập đơn mua', $normal['html']);
     }
 
-    public function test_label_guide_opens_in_a_dialog_and_is_separate_from_manual_labels(): void
+    public function test_production_label_guide_opens_in_a_dialog_and_is_separate_from_manual_labels(): void
     {
-        $request = $this->requestFor('labels.orders.show');
+        $request = $this->requestFor('production-labels.index');
         $this->app->instance('request', $request);
 
         $html = view('components.menu-guide')->render();
@@ -57,10 +57,18 @@ class MenuGuideTest extends TestCase
         $this->assertStringContainsString('<dialog', $html);
         $this->assertStringContainsString('.showModal()', $html);
         $this->assertStringContainsString('.close()', $html);
-        $this->assertStringContainsString('In nhãn theo lô đơn hàng', $html);
-        $this->assertStringContainsString('Hệ thống ghi nhận lượt in khi bấm', $html);
+        $this->assertStringContainsString('Nhãn sản xuất và kho nhãn riêng', $html);
+        $this->assertStringContainsString('Nếu hộp thoại in bị hủy', $html);
         $this->assertStringNotContainsString('Tạo nhãn nhập tay', $html);
         $this->assertStringNotContainsString('href=', $html);
+    }
+
+    public function test_label_packaging_guide_is_available(): void
+    {
+        $service = app(MenuGuide::class);
+        $labelPackaging = $service->forRequest($this->requestFor('production.packaging.index'));
+
+        $this->assertSame('Xác nhận nhãn đã đóng gói', $labelPackaging['title']);
     }
 
     public function test_qc_material_menu_title_follows_the_selected_type(): void

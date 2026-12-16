@@ -119,7 +119,7 @@
                 @endif
 
                 @if($isIT || $isProduction || $isWarehouse)
-                    @foreach([['production-orders.index','Lệnh sản xuất','Theo dõi tiến độ sản xuất'],['production.packaging.index','Xác nhận đóng gói','Xác nhận hoàn tất đóng gói']] as [$route,$title,$description])
+                    @foreach([['production-orders.index','Lệnh sản xuất','Theo dõi tiến độ sản xuất'],['production.packaging.index','Đóng gói nhãn sản xuất','Xác nhận nhãn đã in và cấp đủ']] as [$route,$title,$description])
                         <a href="{{ route($route) }}" class="erp-panel group flex items-center gap-3 p-3 transition hover:border-blue-300 hover:shadow-sm"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-blue-100 bg-blue-50 text-blue-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7l8-4 8 4-8 4-8-4zm0 5l8 4 8-4m-16 5l8 4 8-4" /></svg></span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-800 group-hover:text-blue-800">{{ $title }}</span><span class="mt-0.5 block text-[10px] text-slate-500">{{ $description }}</span></span><span class="text-slate-400 group-hover:text-blue-700">›</span></a>
                     @endforeach
                 @endif
@@ -145,7 +145,7 @@
                 @endif
 
                 @if(auth()->user()->canPrintLabels())
-                    <a href="{{ route('labels.index') }}" class="erp-panel group flex items-center gap-3 p-3 transition hover:border-blue-300 hover:shadow-sm"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-blue-100 bg-blue-50 text-blue-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2m-12-4h12v7H6v-7z" /></svg></span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-800 group-hover:text-blue-800">In nhãn</span><span class="mt-0.5 block text-[10px] text-slate-500">In và theo dõi nhãn đơn hàng</span></span><span class="text-slate-400 group-hover:text-blue-700">›</span></a>
+                    <a href="{{ route('production-labels.index') }}" class="erp-panel group flex items-center gap-3 p-3 transition hover:border-blue-300 hover:shadow-sm"><span class="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-blue-100 bg-blue-50 text-blue-700"><svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2m-12-4h12v7H6v-7z" /></svg></span><span class="min-w-0 flex-1"><span class="block text-xs font-bold text-slate-800 group-hover:text-blue-800">In nhãn sản xuất</span><span class="mt-0.5 block text-[10px] text-slate-500">In nhãn theo yêu cầu sản xuất</span></span><span class="text-slate-400 group-hover:text-blue-700">›</span></a>
                 @endif
             </div>
         </section>

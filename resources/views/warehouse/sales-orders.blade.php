@@ -48,14 +48,10 @@
                                 <td class="p-2.5 border-r">{{ $order->province_city }} / {{ $order->contact_person ?: '---' }}</td>
                                 <td class="p-2.5 border-r text-center font-mono">{{ $order->items->count() }}</td>
                                 <td class="p-2.5 text-center">
-                                    @if($order->waiting_production_packaging)
-                                        <span class="text-[10px] font-semibold text-amber-700">Chờ Sản xuất xác nhận đóng gói</span>
+                                    @if($canManageWarehouse)
+                                        <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $order->warehouse_packed_at ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ $order->warehouse_packed_at ? 'Xác nhận đã gửi' : 'Đóng hàng' }}</a>
                                     @else
-                                        @if($canManageWarehouse)
-                                            <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $order->warehouse_packed_at ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ $order->warehouse_packed_at ? 'Xác nhận đã gửi' : 'Đóng hàng' }}</a>
-                                        @else
-                                            <span class="text-slate-400">Chỉ xem</span>
-                                        @endif
+                                        <span class="text-slate-400">Chỉ xem</span>
                                     @endif
                                 </td>
                             </tr>

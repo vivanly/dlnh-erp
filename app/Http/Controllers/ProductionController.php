@@ -12,10 +12,12 @@ use App\Models\ProductionOrder;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Services\InventoryLedger;
+use App\Services\ProductionLabelWorkflow;
 use App\Services\SalesOrderPlanner;
 use App\Services\SupplierBatchAvailability;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -115,6 +117,76 @@ class ProductionController extends Controller
             ->withQueryString();
 
         return view('production-orders.index', compact('productionOrders'));
+    }
+
+    public function outputReports(Request $request)
+    {
+        abort_unless($this->userCanWorkInProduction(), 403);
+
+        $query = ProductionOrder::with([
+            'order',
+            'orderItem',
+            'product',
+            'makeupPlanLine.demands.orderItem',
+            'labelRequests.lines.prints.deliveries',
+            'labelRequests.lines.packagings',
+        ])
+            ->where('status', 'production_started')
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = trim($request->input('search'));
+                $query->where(function ($subQuery) use ($search) {
+                    $subQuery->where('production_code', 'like', "%{$search}%")
+                        ->orWhereHas('order', fn ($orderQuery) => $orderQuery->where('order_code', 'like', "%{$search}%"))
+                        ->orWhereHas('product', fn ($productQuery) => $productQuery
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('sku', 'like', "%{$search}%"));
+                });
+            });
+
+        $readyOrders = $query->latest()->get()
+            ->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::readyForOutputReport($order))
+            ->values();
+        $perPage = $this->perPage($request);
+        $page = LengthAwarePaginator::resolveCurrentPage();
+        $productionOrders = new LengthAwarePaginator(
+            $readyOrders->forPage($page, $perPage)->values(),
+            $readyOrders->count(),
+            $perPage,
+            $page,
+            ['path' => $request->url(), 'query' => $request->query()],
+        );
+
+        return view('production.output-reports.index', compact('productionOrders'));
+    }
+
+    public function showOutputReport(ProductionOrder $productionOrder)
+    {
+        abort_unless($this->userCanWorkInProduction(), 403);
+        if ($productionOrder->status !== 'production_started') {
+            return redirect()->route('production.output-reports.index')
+                ->with('error', 'Chỉ lệnh đang sản xuất mới được xác nhận sản lượng.');
+        }
+
+        $productionOrder->load([
+            'order',
+            'orderItem',
+            'product',
+            'materials.product',
+            'materials.lots.supplierBatch',
+            'labelRequests.lines.prints.deliveries',
+            'labelRequests.lines.packagings',
+        ]);
+        if (! ProductionLabelWorkflow::readyForOutputReport($productionOrder)) {
+            return redirect()->route('production.work-orders.show', $productionOrder)
+                ->with('error', 'Chỉ xác nhận sản lượng sau khi nhãn được in, cấp phát và đóng gói đủ.');
+        }
+        $productionOrder->labelRequests->each(function ($labelRequest) {
+            $labelRequest->lines->each(function ($line) {
+                $line->setAttribute('label_stats', ProductionLabelWorkflow::lineStats($line));
+            });
+        });
+
+        return view('production.output-reports.show', compact('productionOrder'));
     }
 
     public function qaFinishedBatches(Request $request)
@@ -878,6 +950,9 @@ class ProductionController extends Controller
             'allocatedFinishedBatches',
             'monthlyPlanLine.plan',
             'makeupPlanLine.plan',
+            'makeupPlanLine.demands.orderItem',
+            'labelRequests.lines.prints.deliveries',
+            'labelRequests.lines.packagings',
         ]);
         $productionOrder->setRelation(
             'allFinishedBatches',
@@ -907,6 +982,16 @@ class ProductionController extends Controller
         }
         return view('production-orders.show', [
             'productionOrder' => $productionOrder,
+            'packagingSpecs' => ProductionLabelWorkflow::packagingSpecs($productionOrder),
+            'productionLabelRequests' => $productionOrder->labelRequests->map(function ($labelRequest) {
+                $labelRequest->lines->each(function ($line) {
+                    $line->setAttribute('label_stats', ProductionLabelWorkflow::lineStats($line));
+                });
+
+                return $labelRequest;
+            }),
+            'canConfirmLabelPackaging' => ProductionLabelWorkflow::readyForPackaging($productionOrder),
+            'canReportOutput' => ProductionLabelWorkflow::readyForOutputReport($productionOrder),
             'materialLots' => $materialLots,
             'canIssueMaterials' => $this->userCanWorkInWarehouse(),
             'canReceiveFinishedBatch' => $this->userCanWorkInWarehouse(),
@@ -1004,6 +1089,8 @@ class ProductionController extends Controller
         $validated = $request->validate([
             'actual_quantity' => ['required', 'numeric', 'min:0.0001'],
             'mfg_date' => ['nullable', 'date'],
+            'packaging_loss_quantity' => ['nullable', 'numeric', 'min:0'],
+            'packaging_loss_reason' => ['nullable', 'string', 'max:500'],
             'reported_returned_materials' => ['nullable', 'array'],
             'reported_returned_materials.*' => ['nullable', 'numeric', 'min:0'],
         ]);
@@ -1015,6 +1102,12 @@ class ProductionController extends Controller
                     throw new DomainException('Lệnh không còn ở trạng thái Sản xuất đang thực hiện.');
                 }
                 $lockedOrder->load('materials.lots');
+                ProductionLabelWorkflow::assertReadyForCompletion(
+                    $lockedOrder,
+                    (float) $validated['actual_quantity'],
+                    (float) ($validated['packaging_loss_quantity'] ?? 0),
+                    $validated['packaging_loss_reason'] ?? null,
+                );
 
                 $issuedLots = $lockedOrder->materials
                     ->flatMap(fn ($material) => $material->lots)
@@ -1065,6 +1158,8 @@ class ProductionController extends Controller
 
                 $lockedOrder->update([
                     'actual_quantity' => $actualOutputQuantity,
+                    'packaging_loss_quantity' => (float) ($validated['packaging_loss_quantity'] ?? 0),
+                    'packaging_loss_reason' => trim((string) ($validated['packaging_loss_reason'] ?? '')) ?: null,
                     'pending_finished_quantity' => 0,
                     'status' => 'production_reported',
                     'production_reported_at' => now(),
@@ -1075,7 +1170,7 @@ class ProductionController extends Controller
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return redirect()->route('production.work-orders.show', $productionOrder)
+        return redirect()->route('production.output-reports.index')
             ->with('success', 'Đã báo sản lượng. Lệnh đang chờ Kho kiểm tra nguyên liệu trả và xác nhận hoàn thành.');
     }
 
@@ -1100,81 +1195,6 @@ class ProductionController extends Controller
         }
 
         return back()->with('success', 'Đã xác nhận bắt đầu sản xuất. Lệnh này được phép in nhãn.');
-    }
-
-    public function packagingQueue(Request $request)
-    {
-        abort_unless(auth()->check(), 403);
-
-        $orders = Order::with([
-            'customer',
-            'items.product',
-            'items.labelPrints',
-            'items.lotAllocations.finishedBatch',
-            'items.lotAllocations.supplierBatch',
-            'items.lotAllocations.labelPrints',
-        ])
-            ->where('status', 'ready_to_ship')
-            ->whereNotNull('qa_confirmed_at')
-            ->whereNull('production_packaged_at')
-            ->whereNull('warehouse_packed_at')
-            ->whereNull('warehouse_confirmed_at')
-            ->whereHas('items.lotAllocations', fn ($query) => $query->where('status', 'reserved'))
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = trim($request->input('search'));
-                $query->where(function ($subQuery) use ($search) {
-                    $subQuery->where('order_code', 'like', "%{$search}%")
-                        ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', "%{$search}%"));
-                });
-            })
-            ->latest()
-            ->paginate($this->perPage($request))
-            ->withQueryString();
-
-        $canWorkInProduction = $this->userCanWorkInProduction();
-
-        return view('production.packaging-queue', compact('orders', 'canWorkInProduction'));
-    }
-
-    public function confirmOrderPackaged(Order $order)
-    {
-        abort_unless($this->userCanWorkInProduction(), 403);
-
-        try {
-            DB::transaction(function () use ($order) {
-                $lockedOrder = Order::with(['items.product', 'items.labelPrints', 'items.lotAllocations.labelPrints'])
-                    ->whereKey($order->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->production_packaged_at || $lockedOrder->warehouse_packed_at || $lockedOrder->warehouse_confirmed_at) {
-                    throw new DomainException('Đơn chưa sẵn sàng đóng gói hoặc đã được xác nhận đóng gói.');
-                }
-
-                $hasLots = false;
-                foreach ($lockedOrder->items as $item) {
-                    $allocations = $item->lotAllocations->where('status', 'reserved');
-                    if ($allocations->isEmpty() || $allocations->sum(fn ($allocation) => (float) $allocation->reserved_quantity) + 0.0001 < (float) $item->quantity) {
-                        throw new DomainException("QA chưa giữ đủ lô cho {$item->product->name}.");
-                    }
-                    if ($item->label_target_count > 0 && (int) $item->labelPrints->sum('copies_count') < $item->label_target_count) {
-                        throw new DomainException("Chưa in đủ {$item->label_target_count} nhãn cho {$item->product->name}.");
-                    }
-                    $hasLots = true;
-                }
-                if (! $hasLots) {
-                    throw new DomainException('Đơn chưa được QA gán lô để đóng gói.');
-                }
-
-                $lockedOrder->update([
-                    'production_packaged_at' => now(),
-                    'production_packaged_by' => auth()->id(),
-                ]);
-            });
-        } catch (DomainException $exception) {
-            return back()->with('error', $exception->getMessage());
-        }
-
-        return back()->with('success', 'Đã xác nhận đơn hàng được Sản xuất đóng gói.');
     }
 
     public function issueMaterials(Request $request, ProductionOrder $productionOrder, InventoryLedger $inventoryLedger, SupplierBatchAvailability $availability)

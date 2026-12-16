@@ -34,8 +34,6 @@ class Order extends Model
         'production_plan_approved_at',
         'production_plan_approved_by',
         'production_plan_rejection_reason',
-        'production_packaged_at',
-        'production_packaged_by',
         'delivery_confirmed_at',
         'delivery_confirmed_by',
         'delivery_issue_note',
@@ -51,7 +49,6 @@ class Order extends Model
         'qa_confirmed_at' => 'datetime',
         'sales_approved_at' => 'datetime',
         'production_plan_approved_at' => 'datetime',
-        'production_packaged_at' => 'datetime',
         'delivery_confirmed_at' => 'datetime',
         'delivery_issue_reported_at' => 'datetime',
         'locked_at' => 'datetime',
@@ -140,11 +137,6 @@ class Order extends Model
     public function productionPlanApprovedBy()
     {
         return $this->belongsTo(User::class, 'production_plan_approved_by');
-    }
-
-    public function productionPackagedBy()
-    {
-        return $this->belongsTo(User::class, 'production_packaged_by');
     }
 
     public function warehouseStockCheckedBy()

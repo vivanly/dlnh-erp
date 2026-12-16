@@ -537,6 +537,11 @@ body.erp-shell {
     padding: 0.65rem 1.5rem;
 }
 
+.production-labels-page .erp-page-toolbar {
+    padding-right: 0.75rem;
+    padding-left: 0.75rem;
+}
+
 .erp-page-toolbar > * {
     min-width: 0;
 }

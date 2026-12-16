@@ -12,6 +12,8 @@ use App\Models\ProductBomItem;
 use App\Models\ProductionBatchCodeHistory;
 use App\Models\ProductionBatchInput;
 use App\Models\ProductionFinishedBatch;
+use App\Models\ProductionLabelPrint;
+use App\Models\ProductionLabelRequest;
 use App\Models\ProductionOrder;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\ProductionOrderMaterial;
@@ -155,7 +157,7 @@ class ProductionWarehouseFlowTest extends TestCase
             'product_id' => $finishedProduct->id,
             'batch_number' => 'PROD-WH-FIN-LOT-1',
             'provisional_batch_number' => 'PROD-WH-FIN-LOT-1',
-            'planned_quantity' => 3,
+            'planned_quantity' => 8,
             'initial_quantity' => 0,
             'current_quantity' => 0,
             'pending_warehouse_quantity' => 0,
@@ -233,7 +235,36 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->actingAs($productionUser)
             ->get(route('production.work-orders.show', $productionOrder))
             ->assertOk()
+            ->assertSee(route('production.output-reports.show', $productionOrder), false)
+            ->assertSee('Xác nhận hoàn thành sản lượng');
+        $this->actingAs($productionUser)
+            ->get(route('production.output-reports.index'))
+            ->assertOk()
+            ->assertSee(route('production.output-reports.show', $productionOrder), false);
+        $this->actingAs($productionUser)
+            ->get(route('production.output-reports.show', $productionOrder))
+            ->assertOk()
             ->assertSee('reported_returned_materials['.$firstAllocation->id.']', false);
+
+        $this->actingAs($productionUser)
+            ->post(route('production-orders.label-requests.store', $productionOrder), [
+                'lines' => [['pack_spec' => '1 KG', 'copies' => 8]],
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+        $labelLine = ProductionLabelRequest::with('lines')->firstOrFail()->lines->first();
+        $this->actingAs($productionUser)
+            ->post(route('production-labels.print', $labelLine), ['copies_count' => 8])
+            ->assertOk();
+        $print = ProductionLabelPrint::firstOrFail();
+        $this->actingAs($productionUser)
+            ->post(route('production-labels.deliver', $print), ['kind' => 'out', 'quantity' => 8])
+            ->assertSessionHas('success');
+        $this->actingAs($productionUser)
+            ->post(route('production-orders.label-packaging.confirm', $productionOrder), [
+                'counts' => [$labelLine->id => 8],
+            ])
+            ->assertSessionHas('success');
 
         $this->actingAs($productionUser)
             ->post(route('production-orders.start-production', $productionOrder))
@@ -245,7 +276,7 @@ class ProductionWarehouseFlowTest extends TestCase
                 'reported_returned_materials' => [$firstAllocation->id => '0.6789', $secondAllocation->id => '0'],
                 'mfg_date' => today()->toDateString(),
             ])
-            ->assertRedirect(route('production.work-orders.show', $productionOrder));
+            ->assertRedirect(route('production.output-reports.index'));
 
         $this->assertSame('production_reported', $productionOrder->fresh()->status);
         $this->actingAs($productionUser)
@@ -305,18 +336,6 @@ class ProductionWarehouseFlowTest extends TestCase
 
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
-        $this->actingAs($productionUser)
-            ->post(route('labels.orders.print-direct', $order), ['additional' => $orderItem->lotAllocations()->pluck('id')->mapWithKeys(fn ($id) => [$id => 0])->all()])
-            ->assertOk();
-        $this->actingAs($productionUser)
-            ->get(route('production.packaging.index'))
-            ->assertOk()
-            ->assertSee($order->order_code);
-        $this->actingAs($productionUser)
-            ->post(route('production.packaging.confirm', $order))
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$orderItem->id => 8]])
             ->assertRedirect(route('warehouse.sales-orders'));
@@ -330,7 +349,6 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertSee('MO-PROD-WH-TEST');
 
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
-        $this->assertNotNull($order->fresh()->production_packaged_at);
         $this->assertSame(1, $orderItem->lotAllocations()->where('status', 'reserved')->count());
 
         $qcQueueBatch = ProductionFinishedBatch::where('batch_number', 'PROD-WH-FIN-LOT-1')->sole();

@@ -6,7 +6,6 @@ use App\Models\Order;
 use App\Models\Ppcb;
 use App\Models\Product;
 use App\Models\ProductionMakeupPlan;
-use App\Models\ProductionMakeupPlanDemand;
 use App\Models\ProductionMakeupPlanLine;
 use App\Models\ProductionOrder;
 use App\Services\SalesOrderPlanner;
@@ -51,18 +50,12 @@ class ProductionMakeupPlanController extends Controller
             ->orderBy('delivery_date')
             ->get();
 
-        $activePlanned = ProductionMakeupPlanDemand::query()
-            ->whereHas('line.plan', fn ($query) => $query->whereIn('status', ['pending_approval', 'approved']))
-            ->selectRaw('order_item_id, SUM(planned_quantity - allocated_quantity) as quantity')
-            ->groupBy('order_item_id')
-            ->pluck('quantity', 'order_item_id');
+        $activePlanned = $planner->activeMakeupPlanQuantities();
 
         $shortages = collect();
         foreach ($orders as $order) {
             foreach ($order->items as $item) {
-                $demand = max(0, (float) $item->quantity - (float) $item->actual_quantity);
-                $reservedCoverage = $planner->availableCoverage($item);
-                $unplanned = max(0, $demand - $reservedCoverage - (float) ($activePlanned[$item->id] ?? 0));
+                $unplanned = $planner->unplannedMakeupQuantity($item, (float) ($activePlanned[$item->id] ?? 0));
                 if ($unplanned <= 0.0001) {
                     continue;
                 }
@@ -153,22 +146,12 @@ class ProductionMakeupPlanController extends Controller
                     ->orderBy('delivery_date')
                     ->lockForUpdate()
                     ->get();
-                $activePlanned = ProductionMakeupPlanDemand::query()
-                    ->whereHas('line.plan', fn ($query) => $query->whereIn('status', ['pending_approval', 'approved']))
-                    ->selectRaw('order_item_id, SUM(planned_quantity - allocated_quantity) as quantity')
-                    ->groupBy('order_item_id')
-                    ->pluck('quantity', 'order_item_id');
+                $activePlanned = $planner->activeMakeupPlanQuantities();
 
                 $demandByProduct = [];
                 foreach ($openOrders as $order) {
                     foreach ($order->items as $item) {
-                        $unplanned = max(
-                            0,
-                            (float) $item->quantity
-                                - (float) $item->actual_quantity
-                                - $planner->availableCoverage($item)
-                                - (float) ($activePlanned[$item->id] ?? 0),
-                        );
+                        $unplanned = $planner->unplannedMakeupQuantity($item, (float) ($activePlanned[$item->id] ?? 0));
                         if ($unplanned > 0.0001) {
                             $demandByProduct[$item->product_id][] = [
                                 'item' => $item,

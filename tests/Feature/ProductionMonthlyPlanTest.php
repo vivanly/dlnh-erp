@@ -137,7 +137,7 @@ class ProductionMonthlyPlanTest extends TestCase
                 'actual_quantity' => 5,
                 'mfg_date' => today()->toDateString(),
             ])
-            ->assertRedirect(route('production.work-orders.show', $productionOrder))
+            ->assertRedirect(route('production.output-reports.index'))
             ->assertSessionHas('success');
         $this->actingAs($warehouse)
             ->post(route('production-orders.confirm-completion', $productionOrder), [])

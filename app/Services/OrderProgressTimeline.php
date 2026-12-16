@@ -15,7 +15,6 @@ class OrderProgressTimeline
         $productionOrders = $order->productionOrders;
         $allocations = $items->flatMap(fn ($item) => $item->lotAllocations->whereIn('status', ['reserved', 'shipped']));
         $productionBatches = $allocations->map(fn ($allocation) => $allocation->finishedBatch)->filter()->unique('id')->values();
-        $hasInternalLots = $allocations->contains(fn ($allocation) => (bool) $allocation->production_finished_batch_id);
         $isRawMaterialOrder = $order->order_type === 'DLT';
         $stages = [];
 
@@ -150,33 +149,6 @@ class OrderProgressTimeline
                 $qaReleasedCount > 0 && ! $allBatchesQaReleased
             );
 
-            $labelItems = $items->filter(fn ($item) => $item->label_target_count > 0);
-            $labelTarget = (int) $labelItems->sum(fn ($item) => $item->label_target_count);
-            $labelPrinted = (int) $labelItems->sum(fn ($item) => $item->labelPrints->sum('copies_count'));
-            $latestLabelPrint = $items->flatMap(fn ($item) => $item->labelPrints)->sortBy(fn ($print) => $print->created_at?->getTimestamp() ?? 0)->last();
-            $labelTimestamp = $latestLabelPrint?->created_at;
-            $add(
-                'labels',
-                'In đủ nhãn',
-                $labelTarget === 0 || $labelPrinted >= $labelTarget || $status === 'completed',
-                $labelTimestamp,
-                $labelTarget > 0 ? number_format(min($labelPrinted, $labelTarget)).' / '.number_format($labelTarget).' nhãn' : null,
-                $labelTarget > 0,
-                false,
-                $labelPrinted > 0 && $labelPrinted < $labelTarget,
-                $latestLabelPrint?->printedBy?->name
-            );
-
-            $add(
-                'production_packaging',
-                'Sản xuất xác nhận đóng gói',
-                (bool) $order->production_packaged_at || $status === 'completed',
-                $order->production_packaged_at,
-                null,
-                $hasInternalLots,
-                by: $order->productionPackagedBy?->name
-            );
-
             $add(
                 'warehouse_packaging',
                 'Kho đóng hàng',
@@ -229,7 +201,7 @@ class OrderProgressTimeline
             by: $order->lockedBy?->name
         );
 
-        $activeKey = $this->activeStage($order, $productionOrders, $hasInternalLots, $items);
+        $activeKey = $this->activeStage($order, $productionOrders);
 
         return collect($stages)->map(function (array $stage) use ($activeKey, $status): array {
             // A completed order is only marked completed after shipment. Older orders may
@@ -253,7 +225,7 @@ class OrderProgressTimeline
         })->all();
     }
 
-    private function activeStage(Order $order, Collection $productionOrders, bool $hasInternalLots, Collection $items): ?string
+    private function activeStage(Order $order, Collection $productionOrders): ?string
     {
         return match ($order->status) {
             'draft', 'pending_sales_approval', 'sales_rejected' => 'sales_approval',
@@ -264,23 +236,14 @@ class OrderProgressTimeline
             'waiting_production' => 'materials_issue',
             'processing' => $productionOrders->contains(fn ($productionOrder) => ! $productionOrder->materials_issued_at) ? 'materials_issue' : 'production_output',
             'waiting_finished_goods_receipt' => $productionOrders->contains(fn ($productionOrder) => $productionOrder->status === 'completed') || $order->items->flatMap(fn ($item) => $item->lotAllocations)->contains(fn ($allocation) => $allocation->finishedBatch && ! $allocation->finishedBatch->warehouse_received_at) ? 'finished_batch_receipt' : 'production_completion',
-            'ready_to_ship' => $this->readyToShipStage($order, $hasInternalLots, $items),
+            'ready_to_ship' => $this->readyToShipStage($order),
             'completed' => ! $order->delivery_confirmed_at ? 'delivery_confirmation' : (! $order->locked_at ? 'order_lock' : null),
             default => null,
         };
     }
 
-    private function readyToShipStage(Order $order, bool $hasInternalLots, Collection $items): string
+    private function readyToShipStage(Order $order): string
     {
-        $labelTarget = (int) $items->sum(fn ($item) => $item->label_target_count);
-        $labelPrinted = (int) $items->sum(fn ($item) => $item->labelPrints->sum('copies_count'));
-
-        if ($labelTarget > 0 && $labelPrinted < $labelTarget) {
-            return 'labels';
-        }
-        if ($hasInternalLots && ! $order->production_packaged_at) {
-            return 'production_packaging';
-        }
         if (! $order->warehouse_packed_at) {
             return 'warehouse_packaging';
         }

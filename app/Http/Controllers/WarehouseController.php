@@ -43,15 +43,6 @@ class WarehouseController extends Controller
     {
         abort_unless(auth()->check(), 403);
     }
-    private function orderHasAssignedLots(Order $order): bool
-    {
-        return $order->items()
-            ->whereHas('lotAllocations', fn ($query) => $query
-                ->where('status', 'reserved')
-                ->whereNotNull('production_finished_batch_id'))
-            ->exists();
-    }
-
     public function purchaseOrders(Request $request)
     {
         $this->ensureWarehouseViewAccess();
@@ -459,14 +450,6 @@ class WarehouseController extends Controller
             ->latest()
             ->paginate($this->perPage($request))
             ->withQueryString();
-
-        $orders->getCollection()->each(function (Order $order) {
-            $order->setAttribute(
-                'waiting_production_packaging',
-                ! $order->production_packaged_at && $order->items->contains(fn (OrderItem $item) => $item->lotAllocations
-                    ->where('status', 'reserved')->whereNotNull('production_finished_batch_id')->isNotEmpty()),
-            );
-        });
 
         $canManageWarehouse = $this->canManageWarehouse();
 
@@ -1143,10 +1126,6 @@ class WarehouseController extends Controller
         if ($order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng không còn chờ Kho xác nhận.');
         }
-        if ($this->orderHasAssignedLots($order) && ! $order->production_packaged_at) {
-            return redirect()->route('warehouse.sales-orders')->with('error', 'Sản xuất cần xác nhận đơn đã đóng gói trước khi Kho đóng đơn.');
-        }
-
         $order->load([
             'customer',
             'items.product',
@@ -1190,10 +1169,6 @@ class WarehouseController extends Controller
         if ($order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at || $order->warehouse_packed_at) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng không còn chờ Kho xác nhận.');
         }
-        if ($this->orderHasAssignedLots($order) && ! $order->production_packaged_at) {
-            return redirect()->route('warehouse.sales-orders')->with('error', 'Sản xuất cần xác nhận đơn đã đóng gói trước khi Kho đóng đơn.');
-        }
-
         $order->load('items');
         $rules = ['items' => 'required|array'];
         foreach ($order->items as $item) {
@@ -1216,12 +1191,12 @@ class WarehouseController extends Controller
 
         try {
             DB::transaction(function () use ($order, $validated) {
-                $lockedOrder = Order::with(['items.product', 'items.lotAllocations', 'items.labelPrints'])
+                $lockedOrder = Order::with(['items.product', 'items.lotAllocations'])
                     ->whereKey($order->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at || ($this->orderHasAssignedLots($lockedOrder) && ! $lockedOrder->production_packaged_at)) {
+                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at) {
                     throw new DomainException('Đơn hàng không còn chờ đóng hàng.');
                 }
 
@@ -1232,10 +1207,6 @@ class WarehouseController extends Controller
                     $availableReserved = $allocations->sum(function ($allocation) {
                         return max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity);
                     });
-
-                    if ($item->label_target_count > 0 && (int) $item->labelPrints->sum('copies_count') < $item->label_target_count) {
-                        throw new DomainException("Chưa in đủ {$item->label_target_count} nhãn thành phẩm cho {$item->product->name}.");
-                    }
 
                     if ($actualQuantity > $availableReserved) {
                         throw new DomainException("Số lượng đóng hàng {$item->product->name} vượt quá lượng đã giữ theo lô.");

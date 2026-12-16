@@ -36,6 +36,8 @@ class ProductionOrder extends Model
         'planned_quantity',
         'provisional_batch_number',
         'actual_quantity',
+        'packaging_loss_quantity',
+        'packaging_loss_reason',
         'pending_finished_quantity',
         'unit',
         'yield_rate',
@@ -54,6 +56,7 @@ class ProductionOrder extends Model
     protected $casts = [
         'planned_quantity' => 'decimal:4',
         'actual_quantity' => 'decimal:4',
+        'packaging_loss_quantity' => 'decimal:4',
         'pending_finished_quantity' => 'decimal:4',
         'yield_rate' => 'decimal:5',
         'materials_issued_at' => 'datetime',
@@ -120,4 +123,10 @@ class ProductionOrder extends Model
             ->withPivot('quantity')
             ->withTimestamps();
     }
+
+    public function labelRequests()
+    {
+        return $this->hasMany(ProductionLabelRequest::class);
+    }
+
 }

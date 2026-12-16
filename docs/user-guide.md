@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng DLNH ERP
 
-**Tài liệu thao tác theo vai trò · Phiên bản 1.6 · Rà soát luồng theo code ngày 15/12/2026**
+**Tài liệu thao tác theo vai trò · Phiên bản 1.7 · Rà soát luồng theo code ngày 16/12/2026**
 
 Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang có trong ứng dụng: chuẩn bị danh mục, mua hàng, nhận hàng, kiểm soát chất lượng, bán hàng, lập kế hoạch, sản xuất, nhập kho, giao hàng và truy xuất. Tên nút và trường được ghi theo giao diện hiện tại của hệ thống.
 
@@ -62,7 +62,8 @@ Menu có thể thay đổi theo quyền. Bảng dưới đây mô tả nơi thư
 | Kinh doanh | Quản lý khách hàng, nhà cung cấp, đơn bán và đơn mua; theo dõi trạng thái và phản hồi từ bước duyệt. |
 | QA | Quản lý danh mục sản phẩm; sau khi QC duyệt PKN thành phẩm, rà soát hồ sơ và ban hành lô; đối soát COA và thông tin lô do Kho ghi nhận, ban hành lô NCC; gán số lô thành phẩm cho lệnh sản xuất đã duyệt trước khi sản xuất. QA không thay Kho nhập dữ liệu lô NCC và không chọn lô giao cho đơn bán. |
 | Kế hoạch | Gom nhu cầu thiếu theo sản phẩm để lập kế hoạch sản xuất bù; lập kế hoạch sản xuất tháng; nhập sản lượng tháng thủ công; quản lý BOM. MRP là màn tính dựa trên BOM sản phẩm đã duyệt. |
-| Sản xuất | Xem lệnh sản xuất, chốt sản lượng và nguyên liệu trả; xác nhận đóng gói; xem/in nhãn. |
+| Sản xuất | Tiếp nhận lệnh, yêu cầu cấp nhãn theo QCĐG, xác nhận đóng gói theo nhãn đã nhận, chốt sản lượng và nguyên liệu trả. |
+| Người được cấp quyền in nhãn | In nhãn theo yêu cầu sản xuất; tại **Quản lý nhãn**, theo dõi tồn và ghi nhận nhãn cấp/trả; quyền do quản trị cấp. |
 | Kho | Nhận đơn mua, lập phiếu nhận, ghi số lô NCC/NSX/HSD và tải COA; chọn lô thành phẩm cho đơn bán theo gợi ý FEFO; xuất nguyên liệu sản xuất; nhập thành phẩm; đóng hàng và xác nhận gửi. |
 | QC | Kết luận đạt/không đạt cho lô dược liệu thô, nguyên liệu/phụ liệu và lô thành phẩm; với thành phẩm, lập PKN và duyệt phiếu. QA ban hành lô riêng sau đó; QC duyệt PKN không tự mở quyền phân bổ. |
 | IT / Quản trị kỹ thuật | Tạo/cấp và quản lý tài khoản, là nhóm duy nhất được xem danh sách nhân sự, quản lý phòng ban; có quyền hỗ trợ một số màn hình theo controller. **IT không phải một bước phê duyệt nghiệp vụ.** |
@@ -291,13 +292,14 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 4. Kiểm tra tổng lượng theo từng nguyên liệu và lô, sau đó chọn **Lập phiếu xuất và trừ kho**. Đây là giao dịch xuất kho thực tế.
 5. Nếu thiếu tồn ở bất kỳ nguồn nào, dừng thao tác và phối hợp QA/Kế hoạch; không chọn mặt hàng khác hoặc lô chưa được QC chấp nhận. Xuất theo lệnh ghi nhận ledger tương ứng với loại hàng.
 
-### 8.2. Sản xuất chốt sản lượng và trả nguyên liệu
+### 8.2. Sản xuất tiếp nhận lệnh, đóng gói và chốt sản lượng
 
 1. Mở **Sản xuất → Lệnh sản xuất**, chọn lệnh đã được Kho xuất nguyên liệu, rồi chọn **Bắt đầu sản xuất** khi mẻ thực sự bắt đầu.
-2. Khi hoàn tất mẻ, nhập **Sản lượng thực tế Sản xuất**, **Ngày sản xuất** và lượng nguyên liệu chưa dùng trả kho theo từng dòng/lô đã xuất.
-3. Số lượng trả không vượt lượng đã xuất từ lô đó. Lượng tiêu hao theo truy xuất được xác định bằng lượng xuất trừ lượng trả.
-4. Chọn **Gửi xác nhận sản lượng**. Kiểm tra trạng thái lệnh và lượng thành phẩm chờ nhập.
-5. Sau khi báo cáo sản lượng, số thực tế được gắn vào lô đã cấp trước cho lệnh. Kho mở lại **Kho → Xuất / nhận lại NL sản xuất**, chọn **Xác nhận nguyên liệu trả** để xác nhận hoàn thành, rồi nhập thành phẩm theo số thực tế.
+2. Khi trạng thái chuyển sang **Đang sản xuất**, lấy QCĐG tham khảo từ đơn bán liên kết hoặc thêm QCĐG khác, rồi nhập số nhãn theo từng quy cách. Mã sản phẩm được lấy cố định theo lệnh. Tổng khối lượng nhãn yêu cầu không được vượt khối lượng kế hoạch của lô.
+3. Gửi yêu cầu đến bộ phận nhãn. Người được cấp quyền in nhãn sẽ nhận thông báo và xử lý yêu cầu trong **In nhãn → In nhãn sản xuất**. Không dùng luồng **In Nhãn Tay** hoặc nhãn theo đơn hàng thay thế.
+4. Chỉ sau khi toàn bộ nhãn yêu cầu đã được in và cấp phát đủ, Sản xuất mới nhận thông báo. Mở **Sản xuất → Xác nhận nhãn đã đóng gói**, nhập số lượng đã đóng gói theo từng QCĐG; số xác nhận không được vượt số nhãn đã cấp còn lại.
+5. Khi đã xác nhận đóng gói đủ, Sản xuất mới nhận thông báo báo sản lượng. Vào **Sản xuất → Xác nhận sản lượng** (trang riêng), mở đúng lệnh rồi nhập **Sản lượng thực tế**, **Ngày sản xuất** và lượng nguyên liệu chưa dùng dự kiến trả theo từng lô. Sản lượng phải khớp tổng khối lượng đã đóng gói; phần chênh phải khai báo là hao hụt và ghi lý do.
+6. Số lượng nguyên liệu trả không vượt lượng đã xuất từ lô đó. Chọn **Gửi xác nhận sản lượng**. Kho xác nhận nguyên liệu trả và hoàn tất lệnh trước khi nhập thành phẩm theo sản lượng thực tế.
 
 ### 8.3. QA quản lý mã lô sản xuất và cập nhật PKN
 
@@ -317,33 +319,25 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 
 ## 9. Nhãn, đóng gói và giao hàng
 
-### 9.1. In nhãn theo lô đơn hàng
+### 9.1. Nhãn sản xuất và kho nhãn riêng
 
-1. Mở **Sản xuất → In nhãn theo lô đơn hàng**, chọn đơn cần xử lý.
-2. IT hoặc người được cấp quyền in đối chiếu sản phẩm, QCĐG, lô, số tem chuẩn, số đã in và số còn phải in. Với lô từ lệnh sản xuất, chỉ in sau khi Sản xuất đã chọn **Bắt đầu sản xuất**; hệ thống chặn cả đơn nếu có lô giữ cho đơn thuộc lệnh chưa bắt đầu. Lô thành phẩm đang chờ QA vẫn có thể được in nhãn; việc in không đồng nghĩa lô đã được QA ban hành hay đủ điều kiện xuất giao.
-3. Nhập số tem cần in theo từng lô (tối đa 1.000 tem/lô mỗi lần), **Tiêu chuẩn chất lượng** và **Bảo quản** nếu yêu cầu trên biểu mẫu.
-4. Khi số tem chuẩn của lô lớn hơn 0, phần in vượt số còn lại được tính là in bổ sung và phải ghi **Lý do in bổ sung**. Nếu số tem chuẩn bằng 0, hệ thống tính số nhập là lượt in theo thành phẩm và không tự bắt buộc lý do; cần kiểm tra số lượng trước khi in.
-5. Chọn **In trực tiếp** để mở bản xem trước. Chỉ bấm nút **In** trong bản xem trước để mở hộp thoại máy in và ghi nhận lượt in.
-6. Hệ thống ghi nhận lượt in khi bấm **In**, trước khi biết máy in đã in thành công hay người dùng hủy hộp thoại. Đối chiếu nhãn giấy thực tế và lịch sử trước khi in lại; nếu được tính là in bổ sung, phải ghi lý do.
+1. Sản xuất tạo yêu cầu nhãn trong chi tiết lệnh đang **Đang sản xuất**. QCĐG từ đơn bán/kế hoạch bù được gợi ý sẵn; có thể thêm QCĐG khác và nhập số nhãn cần cho từng loại. Mã sản phẩm trên nhãn luôn lấy theo lệnh sản xuất; tổng khối lượng yêu cầu không vượt khối lượng lô.
+2. Sau khi Sản xuất gửi yêu cầu, người được cấp quyền in nhãn nhận thông báo. Mở **In nhãn → In nhãn sản xuất**, đối chiếu mã lệnh, sản phẩm, QCĐG và số lượng còn phải in. Mở **Tùy chọn in** để chọn tiêu chuẩn chất lượng, bảo quản, tên vị thuốc cổ truyền và watermark nếu cần; sau đó chọn **In nhãn** để in bằng trình duyệt.
+3. Khi in xong, mở **In nhãn → Quản lý nhãn**. Theo dõi số đã in, đã cấp, đã đóng gói và tồn kho; ghi nhận đúng số nhãn thực giao cho Sản xuất hoặc số nhãn chưa sử dụng được trả về. Lịch sử được lưu theo từng lần in.
+4. Khi đã in và cấp đủ toàn bộ nhãn yêu cầu, Sản xuất nhận thông báo. Mở **Sản xuất → Xác nhận nhãn đã đóng gói**, xác nhận số lượng theo từng QCĐG; chỉ xác nhận đúng số nhãn đã nhận. Không dùng **In Nhãn Tay** cho yêu cầu này.
+5. Sau khi xác nhận đóng gói đủ, Sản xuất mới nhận thông báo và được mở trang xác nhận sản lượng. Trước đó, trang báo sản lượng không hiển thị lệnh và không cho mở trực tiếp. Nếu hộp thoại in bị hủy hoặc số nhãn giấy thực tế không khớp, kiểm tra lịch sử tại **Quản lý nhãn** trước khi in lại.
 
-### 9.2. Sản xuất xác nhận đóng gói
+### 9.2. Kho đóng hàng và xác nhận gửi
 
-1. Mở **Sản xuất → Xác nhận đóng gói**.
-2. Chỉ xác nhận khi Kho đã kiểm tra tồn và giữ đủ lô cho đơn, lô đủ điều kiện chất lượng, và nhãn đã được in. Đối chiếu đơn, sản phẩm, lô đã giữ và số nhãn.
-3. Chọn **In / xem nhãn** nếu cần kiểm tra, rồi chọn **Xác nhận đơn đã đóng gói**.
-4. Xác nhận đóng gói không tự gửi hàng và chưa trừ tồn kho.
-
-### 9.3. Kho đóng hàng và xác nhận gửi
-
-1. Mở **Kho → Đóng gói và xuất hàng**, mở đơn đã sẵn sàng giao. Nếu đơn có lô sản xuất gắn đơn, Sản xuất phải xác nhận đóng gói trước.
+1. Mở **Kho → Đóng gói và xuất hàng**, mở đơn đã sẵn sàng giao.
 2. Nếu chưa đóng, đối chiếu lô đã giữ, số lượng theo đơn và thành phẩm dự kiến. Nhập **SL đóng hàng đợt này** theo từng sản phẩm, không vượt lượng còn có thể xuất/được giữ.
 3. Chọn **Xác nhận đóng hàng**. Có thể giao nhiều đợt; phần chưa giao còn lại để tiếp tục xử lý.
 4. Khi đơn hiển thị hàng đã đóng, kiểm tra số lượng đóng và thông tin giao nhận, sau đó chọn **Xác nhận đã gửi hàng**. Cần có xe/chuyến chưa gửi được phân bổ trước khi xác nhận gửi; nếu chia nhiều chuyến, phân bổ một chuyến cho mỗi lần gửi.
 5. Xác nhận gửi hàng là thời điểm ghi nhận giao dịch **SALE_SHIPMENT** và trừ tồn kho. Nếu gửi một phần, phần còn lại tiếp tục chờ xử lý và cần chuyến xe mới; không bấm trước khi hàng thực sự rời kho.
 
-### 9.4. In Nhãn Tay
+### 9.3. In Nhãn Tay
 
-Đây là chức năng riêng, dùng khi được cấp quyền in nhãn không theo màn hình nhãn của đơn bán. Không nhầm **In Nhãn Tay** với **Sản xuất → In nhãn theo lô đơn hàng**.
+Đây là chức năng riêng, dùng khi được cấp quyền in nhãn nhập tay. Không nhầm **In Nhãn Tay** với yêu cầu nhãn sản xuất.
 
 #### Tạo nhãn nhập tay
 
@@ -374,7 +368,7 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 6. Chọn **Trả** để ghi số nhãn khách/đơn vị nhận trả. Không nhập vượt số lượng có thể trả. Xem **Nhật ký** để đối chiếu thời điểm, số lượng, người thực hiện và ghi chú.
 7. Có thể dùng **In lại** khi cần bản in thay thế; lượt in lại cũng được ghi nhận. Thao tác **Xóa** không thể hoàn tác và có thể xóa cả lịch sử xuất/trả liên quan, vì vậy chỉ dùng khi có phê duyệt và đã đối chiếu dữ liệu.
 
-### 9.5. Phân bổ xe và theo dõi giao hàng
+### 9.4. Phân bổ xe và theo dõi giao hàng
 
 #### Phân bổ xe
 
@@ -392,7 +386,7 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 4. Nếu khách báo hàng không đạt, nhập rõ **Lý do hàng không đạt** rồi chọn **NG**; không khóa đơn đạt. Kho dùng ghi nhận này để nhận hàng trả vào khu cách ly theo luồng bên dưới.
 5. Màn hình có thể lọc/tìm đơn theo mã hoặc khách hàng. Nếu không thấy, kiểm tra đúng nhóm trạng thái và quyền tài khoản trước khi thao tác lại.
 
-### 9.6. Tiếp nhận hàng khách trả và xử lý QC
+### 9.5. Tiếp nhận hàng khách trả và xử lý QC
 
 1. Mở **Kho → Hàng khách trả / khu cách ly**. Chỉ đơn chưa khóa và còn trong thời hạn **30 ngày kể từ lúc Kho xác nhận gửi hàng** mới xuất hiện để nhận trả.
 2. Đối chiếu đơn, khách hàng, sản phẩm, lô đã giao và lượng **Còn được trả**. Nhập số lượng thực nhận theo từng dòng/lô; không vượt lượng cho phép. Ghi chú hiện trạng khi tiếp nhận.

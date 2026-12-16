@@ -222,7 +222,7 @@ class NotificationBellTest extends TestCase
         $this->assertSame(1, $items->firstWhere('label', 'Đơn dược liệu thô cần xuất kho')['count']);
     }
 
-    public function test_orders_waiting_for_labels_notify_only_users_with_print_permission(): void
+    public function test_orders_waiting_for_labels_do_not_create_legacy_notifications(): void
     {
         $customer = Customer::create(['code' => 'LABEL-NOTIFY-CUST', 'name' => 'Label Notify Customer', 'type' => 'Retail']);
         $product = Product::create([
@@ -270,9 +270,7 @@ class NotificationBellTest extends TestCase
         $unauthorizedUser = User::factory()->create(['can_print_labels' => false]);
 
         $authorizedItems = collect($this->actingAs($authorizedUser)->getJson(route('notifications.summary'))->assertOk()->json('items'));
-        $labelNotice = $authorizedItems->firstWhere('label', 'Đơn hàng cần in nhãn');
-        $this->assertSame(1, $labelNotice['count']);
-        $this->assertSame(route('labels.index'), $labelNotice['url']);
+        $this->assertNotContains('Đơn hàng cần in nhãn', $authorizedItems->pluck('label')->all());
 
         $unauthorizedItems = collect($this->actingAs($unauthorizedUser)->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertNotContains('Đơn hàng cần in nhãn', $unauthorizedItems->pluck('label')->all());
@@ -309,7 +307,7 @@ class NotificationBellTest extends TestCase
         $finishedBatch->update(['exp_date' => today()->addYear(), 'status' => 'rejected']);
         $this->assertNotContains('Đơn hàng cần in nhãn', $this->labels($authorizedUser));
         $finishedBatch->update(['status' => 'pending_qa']);
-        $this->assertContains('Đơn hàng cần in nhãn', $this->labels($authorizedUser));
+        $this->assertNotContains('Đơn hàng cần in nhãn', $this->labels($authorizedUser));
 
         SalesOrderLabelPrint::create([
             'order_item_id' => $item->id,
@@ -415,7 +413,10 @@ class NotificationBellTest extends TestCase
         $this->assertNotContains('Lệnh sản xuất chờ Kho xuất nguyên liệu', $this->labels($warehouse));
         $this->assertContains('Lệnh sản xuất cần xác nhận bắt đầu', $this->labels($production));
         $order->update(['status' => 'production_started']);
-        $this->assertContains('Lệnh sản xuất cần báo sản lượng', $this->labels($production));
+        $productionItems = collect($this->actingAs($production)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $reportNotice = $productionItems->firstWhere('label', 'Lệnh sản xuất cần báo sản lượng');
+        $this->assertSame(route('production.output-reports.index'), $reportNotice['url']);
+        $this->get($reportNotice['url'])->assertOk()->assertSee('MO-NOTIFY-FLOW');
 
         $order->update(['status' => 'production_reported', 'actual_quantity' => 10]);
         $batch->update(['status' => 'pending_qa', 'initial_quantity' => 10, 'pending_warehouse_quantity' => 10]);
@@ -597,11 +598,10 @@ class NotificationBellTest extends TestCase
         $this->assertNotContains('Phiếu trả nhà cung cấp chờ giao', $this->labels($warehouse));
     }
 
-    public function test_warehouse_packing_and_label_notifications_respect_production_lots(): void
+    public function test_warehouse_packing_notifications_do_not_require_production_packaging(): void
     {
         $warehouse = $this->user('KHO');
         $productionUser = $this->user('SAN-XUAT');
-        $printer = User::factory()->create(['can_print_labels' => true]);
         $customer = Customer::create(['code' => 'NOTICE-PACK-CUSTOMER', 'name' => 'Packing customer', 'type' => 'Retail']);
         $product = Product::create(['name' => 'Packing product', 'slug' => 'notice-packing', 'sku' => 'NOTICE-PACK', 'unit' => 'kg', 'classification' => 'VT']);
         $order = Order::create([
@@ -627,12 +627,9 @@ class NotificationBellTest extends TestCase
         $this->get(route('warehouse.sales-orders'))->assertOk()
             ->assertSee(route('warehouse.sales-orders.confirm-form', $order))
             ->assertDontSee('Chờ Sản xuất xác nhận đóng gói');
-        $this->assertContains('Đơn hàng cần in nhãn', $this->labels($printer));
-        $this->assertContains('Đơn hàng cần đóng gói', $this->labels($productionUser));
-        $order->update(['warehouse_packed_at' => now()]);
         $this->assertNotContains('Đơn hàng cần đóng gói', $this->labels($productionUser));
-        $this->get(route('production.packaging.index'))->assertOk()->assertDontSee('NOTICE-PACK-ORDER');
-        $this->post(route('production.packaging.confirm', $order))->assertSessionHas('error');
+        $order->update(['warehouse_packed_at' => now()]);
+        $this->assertNotContains('Đơn hàng chờ Kho đóng hàng', $this->labels($warehouse));
         $order->update(['warehouse_packed_at' => null]);
 
         $production = ProductionOrder::create([
@@ -644,25 +641,14 @@ class NotificationBellTest extends TestCase
             'planned_quantity' => 1, 'initial_quantity' => 1, 'current_quantity' => 1,
             'unit' => 'kg', 'status' => 'pending_qa', 'exp_date' => today()->addYear(),
         ]);
-        $allocation = SalesOrderLotAllocation::create([
+        SalesOrderLotAllocation::create([
             'order_item_id' => $item->id, 'production_finished_batch_id' => $batch->id,
             'reserved_quantity' => 1, 'status' => 'reserved',
         ]);
-        $this->assertNotContains('Đơn hàng cần in nhãn', $this->labels($printer));
-        $this->actingAs($printer)->get(route('labels.orders.show', $order))->assertForbidden();
-        $this->assertNotContains('Đơn hàng chờ Kho đóng hàng', $this->labels($warehouse));
-        $this->get(route('warehouse.sales-orders'))->assertOk()->assertSee('Chờ Sản xuất xác nhận đóng gói')
-            ->assertDontSee(route('warehouse.sales-orders.confirm-form', $order));
-
-        $allocation->update(['status' => 'shipped']);
-        $this->assertContains('Đơn hàng cần in nhãn', $this->labels($printer));
-        $allocation->update(['status' => 'reserved']);
-        $production->update(['production_started_at' => now()]);
-        $this->assertContains('Đơn hàng cần in nhãn', $this->labels($printer));
-        $this->actingAs($printer)->get(route('labels.orders.show', $order))->assertOk();
-        $order->update(['production_packaged_at' => now()]);
         $this->assertContains('Đơn hàng chờ Kho đóng hàng', $this->labels($warehouse));
-        $this->get(route('warehouse.sales-orders'))->assertOk()->assertSee(route('warehouse.sales-orders.confirm-form', $order));
+        $this->get(route('warehouse.sales-orders'))->assertOk()
+            ->assertSee(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertDontSee('Chờ Sản xuất xác nhận đóng gói');
     }
 
     public function test_independent_lot_with_receipt_capacity_is_included_in_warehouse_notifications(): void

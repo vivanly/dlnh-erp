@@ -152,7 +152,6 @@ class AuthorizationEdgeCasesTest extends TestCase
             'qc.supplier-batches.index',
             'qa.coas.index',
             'product-regulatory-documents.index',
-            'labels.index',
             'traceability.index',
             'traceability.management.index',
         ] as $routeName) {

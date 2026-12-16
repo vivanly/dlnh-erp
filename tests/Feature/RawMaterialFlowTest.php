@@ -104,6 +104,13 @@ class RawMaterialFlowTest extends TestCase
             ->assertOk()
             ->assertSee($receipt->receipt_code);
 
+        $this->assertSame('completed', $po->fresh()->status);
+        $this->assertSame(10.0, $po->items()->firstOrFail()->processedQuantity());
+        $this->actingAs($user)->post(route('material-receipts.store', $po), $this->receiptPayload([
+            $itemId => ['received_quantity' => 8, 'returned_quantity' => 2],
+        ]))->assertSessionHas('error');
+        $this->assertSame(1, MaterialReceipt::count());
+
         $this->assertSame(0.0, MaterialStockMovement::balance('raw_material', $raw->id));
         $lot = MaterialLot::firstOrFail();
         $this->qaThenQcApprove($user, $lot, 'L1');

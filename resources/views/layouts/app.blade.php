@@ -54,7 +54,7 @@
         <!-- Điểm đón các file CSS từ trang con -->
         @stack('styles')
     </head>
-    <body class="erp-shell font-sans antialiased bg-slate-100 text-slate-800 text-sm m-0 p-0 {{ auth()->user()?->isExecutiveBoardMember() ? 'director-read-only' : '' }}">
+    <body class="erp-shell font-sans antialiased bg-slate-100 text-slate-800 text-sm m-0 p-0 {{ auth()->user()?->isExecutiveBoardMember() ? 'director-read-only' : '' }} {{ request()->routeIs('production-labels.*') ? 'production-labels-page' : '' }}">
         @php
             $workspaceLabel = match (true) {
                 request()->routeIs('dashboard') => __('Tổng quan'),

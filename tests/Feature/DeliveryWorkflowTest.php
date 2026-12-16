@@ -293,7 +293,6 @@ class DeliveryWorkflowTest extends TestCase
             'status' => 'ready_to_ship',
             'qa_confirmed_at' => now(),
             'warehouse_packed_at' => now(),
-            'production_packaged_at' => now(),
         ]);
         $item = $order->items()->create([
             'product_id' => $product->id,

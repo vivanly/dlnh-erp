@@ -429,7 +429,6 @@ class SalesOrderShipmentTest extends TestCase
             'delivery_date' => today()->addDays(2),
             'province_city' => 'Hà Nội',
             'status' => 'ready_to_ship',
-            'production_packaged_at' => now(),
         ]);
         $item = $order->items()->create(['product_id' => $product->id, 'quantity' => 4, 'packaging_spec' => 1]);
         $bom = ProductBom::create([
@@ -476,7 +475,6 @@ class SalesOrderShipmentTest extends TestCase
     public function test_stock_is_decremented_only_after_shipment_is_confirmed(): void
     {
         $warehouseUser = User::factory()->create(['role' => 'warehouse']);
-        $productionUser = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
         $customer = Customer::create(['code' => 'SHIP-CUSTOMER', 'name' => 'Shipment Test Customer', 'type' => 'Retail']);
         $product = Product::create([
             'name' => 'Shipment test product',
@@ -517,32 +515,12 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'reserved',
         ]);
 
-        $unauthorizedProductionUser = User::factory()->create(['role' => 'production', 'can_print_labels' => false]);
-        $this->actingAs($unauthorizedProductionUser)
-            ->post(route('labels.orders.print-direct', $order), [
-                'additional' => [$allocation->id => 0],
-            ])
-            ->assertForbidden();
-
-        $this->actingAs($productionUser)
-            ->post(route('labels.orders.print-direct', $order), [
-                'additional' => [$allocation->id => 0],
-            ])
-            ->assertOk();
-
-        $this->actingAs($productionUser)
-            ->post(route('production.packaging.confirm', $order))
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 4]])
             ->assertRedirect();
 
         $this->assertEquals(10, $batch->fresh()->current_quantity);
         $this->assertSame(0, InventoryMovement::count());
-
-        $this->assertSame(6, (int) SalesOrderLotAllocation::sole()->labelPrints()->sum('copies_count'));
 
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 4]])
@@ -715,7 +693,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame(0, InventoryMovement::where('reference_id', $order->id)->count());
     }
 
-    public function test_finished_lot_without_pkn_can_be_received_labeled_and_packed_but_not_shipped(): void
+    public function test_finished_lot_without_pkn_can_be_received_and_packed_but_not_shipped(): void
     {
         Storage::fake('local');
         $qcUser = User::factory()->create(['role' => 'qc']);
@@ -812,19 +790,6 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame('ready_to_ship', $order->fresh()->status);
 
         $allocation = SalesOrderLotAllocation::sole();
-        $this->actingAs($productionUser)
-            ->post(route('labels.orders.print-direct', $order), ['additional' => [$allocation->id => 0]])
-            ->assertOk();
-        $this->actingAs($productionUser)
-            ->get(route('production.packaging.index'))
-            ->assertOk()
-            ->assertSee($order->order_code)
-            ->assertSee('Xác nhận đơn đã đóng gói');
-        $this->actingAs($productionUser)
-            ->post(route('production.packaging.confirm', $order))
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
             ->assertRedirect(route('warehouse.sales-orders'));
@@ -937,7 +902,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame(1, InventoryMovement::where('movement_type', 'SALE_SHIPMENT')->count());
     }
 
-    public function test_existing_wip_lot_can_be_labeled_and_packed_without_pkn_but_not_shipped(): void
+    public function test_existing_wip_lot_can_be_packed_without_pkn_but_not_shipped(): void
     {
         Storage::fake('local');
         $qaUser = User::factory()->create(['role' => 'qa']);
@@ -1011,13 +976,6 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'reserved',
         ]);
 
-        $this->actingAs($productionUser)
-            ->post(route('labels.orders.print-direct', $order), ['additional' => [$allocation->id => 0]])
-            ->assertOk();
-        $this->actingAs($productionUser)
-            ->post(route('production.packaging.confirm', $order))
-            ->assertRedirect()
-            ->assertSessionHas('success');
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
             ->assertRedirect(route('warehouse.sales-orders'))
