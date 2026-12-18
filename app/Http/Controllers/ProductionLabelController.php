@@ -32,7 +32,7 @@ class ProductionLabelController extends Controller
         abort_unless(auth()->user()?->canPrintLabels(), 403);
     }
 
-    private function labelRequests(bool $pendingPrintsOnly)
+    private function labelRequests(bool $pendingPrintsOnly, ?string $search = null)
     {
         $query = ProductionLabelRequest::with([
             'productionOrder.product.qualityStandards',
@@ -46,6 +46,20 @@ class ProductionLabelController extends Controller
                 ->whereHas('lines', fn ($line) => $line->whereRaw(
                     'production_label_request_lines.labels_requested > (select coalesce(sum(production_label_prints.copies_count), 0) from production_label_prints where production_label_prints.production_label_request_line_id = production_label_request_lines.id)'
                 ));
+        }
+        if ($search !== null && $search !== '') {
+            $query->where(function ($requestQuery) use ($search) {
+                $requestQuery
+                    ->whereHas('productionOrder', function ($orderQuery) use ($search) {
+                        $term = "%{$search}%";
+                        $orderQuery->where('production_code', 'like', $term)
+                            ->orWhereHas('product', fn ($productQuery) => $productQuery
+                                ->where('name', 'like', $term)
+                                ->orWhere('sku', 'like', $term))
+                            ->orWhereHas('order', fn ($salesOrderQuery) => $salesOrderQuery->where('order_code', 'like', $term));
+                    })
+                    ->orWhereHas('requestedBy', fn ($userQuery) => $userQuery->where('name', 'like', "%{$search}%"));
+            });
         }
 
         $requests = $query->latest()->paginate($this->perPage(request()))->withQueryString();
@@ -66,18 +80,18 @@ class ProductionLabelController extends Controller
         return $requests;
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $this->ensureLabelUser();
-        $requests = $this->labelRequests(true);
+        $requests = $this->labelRequests(true, trim((string) $request->query('search', '')));
 
         return view('production-labels.index', compact('requests'));
     }
 
-    public function management()
+    public function management(Request $request)
     {
         $this->ensureLabelUser();
-        $requests = $this->labelRequests(false);
+        $requests = $this->labelRequests(false, trim((string) $request->query('search', '')));
 
         return view('production-labels.management', compact('requests'));
     }
@@ -105,22 +119,24 @@ class ProductionLabelController extends Controller
                 });
             });
 
-        $readyOrders = $query->latest()->get()
-            ->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::readyForPackaging($order))
+        $pendingOrders = $query->latest()->get()
+            ->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::hasPendingPackaging($order))
             ->values();
-        $readyOrders->each(function (ProductionOrder $productionOrder): void {
+        $pendingOrders->each(function (ProductionOrder $productionOrder): void {
             $productionOrder->labelRequests->each(function (ProductionLabelRequest $labelRequest): void {
                 $labelRequest->lines->each(function (ProductionLabelRequestLine $line): void {
                     $line->setAttribute('label_stats', ProductionLabelWorkflow::lineStats($line));
                 });
             });
+            $productionOrder->setAttribute('can_confirm_packaging', ProductionLabelWorkflow::readyForPackaging($productionOrder));
+            $productionOrder->setAttribute('packaging_progress', ProductionLabelWorkflow::packagingProgress($productionOrder));
         });
 
         $perPage = $this->perPage($request);
         $page = LengthAwarePaginator::resolveCurrentPage();
         $productionOrders = new LengthAwarePaginator(
-            $readyOrders->forPage($page, $perPage)->values(),
-            $readyOrders->count(),
+            $pendingOrders->forPage($page, $perPage)->values(),
+            $pendingOrders->count(),
             $perPage,
             $page,
             ['path' => $request->url(), 'query' => $request->query()],
@@ -273,6 +289,9 @@ class ProductionLabelController extends Controller
             'received_by' => ['nullable', 'string', 'max:255'],
             'note' => ['nullable', 'string', 'max:255'],
         ]);
+        $labelRequestId = ProductionLabelRequestLine::whereKey($print->production_label_request_line_id)
+            ->value('production_label_request_id');
+        $labelLineId = $print->production_label_request_line_id;
 
         try {
             DB::transaction(function () use ($print, $data) {
@@ -296,10 +315,18 @@ class ProductionLabelController extends Controller
                 ]);
             });
         } catch (DomainException $exception) {
-            return back()->withInput()->with('error', $exception->getMessage());
+            return back()->withInput()
+                ->with('error', $exception->getMessage())
+                ->with('open_label_request_id', $labelRequestId)
+                ->with('open_label_line_id', $labelLineId)
+                ->with('open_print_id', $print->id);
         }
 
-        return back()->with('success', $data['kind'] === 'out' ? 'Đã cấp nhãn từ kho nhãn riêng.' : 'Đã nhận nhãn trả về kho nhãn.');
+        return back()
+            ->with('success', $data['kind'] === 'out' ? 'Đã cấp nhãn từ kho nhãn riêng.' : 'Đã nhận nhãn trả về kho nhãn.')
+            ->with('open_label_request_id', $labelRequestId)
+            ->with('open_label_line_id', $labelLineId)
+            ->with('open_print_id', $print->id);
     }
 
     public function confirmPackaging(Request $request, ProductionOrder $productionOrder)
@@ -321,7 +348,7 @@ class ProductionLabelController extends Controller
                     'labelRequests.lines.packagings',
                 ]);
                 if (! ProductionLabelWorkflow::readyForPackaging($lockedOrder)) {
-                    throw new DomainException('Chỉ xác nhận đóng gói sau khi nhãn được in và cấp phát đủ theo yêu cầu.');
+                    throw new DomainException('Chưa có nhãn đã cấp còn lại để xác nhận đóng gói.');
                 }
 
                 $ownedIds = ProductionLabelRequestLine::whereHas('request', fn ($query) => $query->where('production_order_id', $lockedOrder->id))

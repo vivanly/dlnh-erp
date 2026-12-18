@@ -45,7 +45,7 @@
                                         @php
                                             $eligibleProductionOrders = $productionOrders->filter(fn ($order) => (int) $order->product_id === (int) $batch->product_id && (float) $order->warehouse_remaining_quantity > 0);
                                         @endphp
-                                        <form method="POST" action="{{ route('warehouse.production-batches.receive', $batch) }}" class="flex min-w-56 flex-col items-start gap-2" onsubmit="return confirm('Xác nhận nhập số lượng thực tế đã khai báo?');">
+                                        <form method="POST" action="{{ route('warehouse.production-batches.receive', $batch) }}" class="flex min-w-56 flex-col items-start gap-2" data-confirm="{{ 'Xác nhận nhập số lượng thực tế đã khai báo?' }}">
                                             @csrf
                                                     <label class="w-full text-[10px] font-semibold text-slate-600">Lệnh sản xuất (ngày / tháng)
                                                         <select name="production_order_id" required class="mt-1 w-full border-slate-300 py-1 text-[10px]">

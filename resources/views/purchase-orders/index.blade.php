@@ -14,7 +14,7 @@
             @php $canSubmitOrders = auth()->user()?->canSubmitOrders() ?? false; $isPurchaseApprovalQueue = request()->routeIs('purchase-orders.index') && request('status') === 'pending'; @endphp
 
             @if($canSubmitOrders && !$isPurchaseApprovalQueue)
-                <a href="{{ route('purchase-orders.create') }}" class="erp-action-create-link inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-xs uppercase tracking-wider transition shadow-none">
+                <a href="{{ route('purchase-orders.create') }}" data-open-order-create class="erp-action-create-link inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-xs uppercase tracking-wider transition shadow-none">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
                     Lập Đơn Mới
                 </a>
@@ -99,7 +99,7 @@
                             </div>
                             <div class="flex flex-wrap items-center gap-2 border-t border-slate-200 bg-slate-50 px-4 py-3">
                                 <form method="POST" action="{{ route('purchase-orders.reject', $po->id) }}" class="director-approval-action flex min-w-0 flex-1 gap-2">@csrf<input name="rejection_reason" required maxlength="500" placeholder="Lý do từ chối bắt buộc" class="min-w-0 flex-1 rounded-md border-slate-300 text-sm"><button class="rounded-md bg-rose-700 px-4 py-2 text-xs font-bold text-white">TỪ CHỐI</button></form>
-                                <form method="POST" action="{{ route('purchase-orders.approve', $po->id) }}" class="director-approval-action" onsubmit="return confirm('Duyệt đơn mua {{ $po->po_number }}?');">@csrf<button class="rounded-md bg-emerald-700 px-5 py-2 text-xs font-bold text-white">DUYỆT ĐƠN</button></form>
+                                <form method="POST" action="{{ route('purchase-orders.approve', $po->id) }}" class="director-approval-action" data-confirm="{{ 'Duyệt đơn mua ' . $po->po_number . '?' }}">@csrf<button class="rounded-md bg-emerald-700 px-5 py-2 text-xs font-bold text-white">DUYỆT ĐƠN</button></form>
                             </div>
                         </article>
                     @empty
@@ -152,6 +152,7 @@
                                             'pending' => 'bg-amber-50 text-amber-700 border-amber-200',
                                             'approved' => 'bg-blue-50 text-blue-700 border-blue-200',
                                             'delivered' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
+                                            'processing' => 'bg-indigo-50 text-indigo-700 border-indigo-200',
                                             'completed' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
                                             'rejected' => 'bg-rose-50 text-rose-700 border-rose-200',
                                         ];
@@ -159,7 +160,8 @@
                                             'draft' => 'Nháp',
                                             'pending' => 'Chờ duyệt',
                                             'approved' => 'Đã duyệt',
-                                            'delivered' => 'Đã giao',
+                                            'delivered' => 'Hàng đã đến',
+                                            'processing' => 'Đang xử lý',
                                             'completed' => 'Hoàn thành',
                                             'rejected' => 'Từ chối',
                                         ];
@@ -167,11 +169,22 @@
                                     <span class="px-2 py-0.5 border rounded-none text-[10px] font-bold uppercase tracking-wider {{ $statusClasses[$po->status] ?? 'bg-slate-100 text-slate-700 border-slate-200' }}">
                                         {{ $statusLabels[$po->status] ?? ucfirst($po->status) }}
                                     </span>
+                                    @if(in_array($po->status, ['approved', 'delivered', 'processing'], true) && $po->workflow_state['supplemental_delivery'])
+                                        <div class="mt-1 inline-block border border-orange-300 bg-orange-100 px-2 py-1 text-[10px] font-bold text-orange-900">{{ $po->status === 'delivered' ? 'Đợt bổ sung đã đến' : 'Chờ giao bổ sung' }}</div>
+                                    @endif
+                                    @if(in_array($po->status, ['approved', 'delivered', 'processing'], true))
+                                        @if($po->status === 'delivered')<div class="mt-1 text-[10px] text-slate-600">Chờ nhập kho tạm</div>@endif
+                                        @foreach($po->workflow_state['stages'] as $stageLabel)
+                                            @if($stageLabel !== 'Chờ giao bổ sung')<div class="mt-1 text-[10px] text-slate-600">{{ $stageLabel }}</div>@endif
+                                        @endforeach
+                                    @elseif($po->status === 'completed' && $po->workflow_state['has_returns'])
+                                        <div class="mt-1 text-[10px] text-rose-700">Có hàng lỗi trả NCC</div>
+                                    @endif
                                 </td>
                                 <td class="py-2.5 px-3 text-center align-middle">
                                     <div class="flex items-center justify-center gap-1.5">
                                         @if($canSubmitOrders && in_array($po->status, ['draft', 'rejected'], true))
-                                            <form action="{{ route('purchase-orders.submit', $po->id) }}" method="POST" class="inline" onsubmit="return confirm('Bạn có chắc chắn muốn gửi đơn mua dược liệu này đi duyệt?');">
+                                            <form action="{{ route('purchase-orders.submit', $po->id) }}" method="POST" class="inline" data-confirm="{{ 'Bạn có chắc chắn muốn gửi đơn mua dược liệu này đi duyệt?' }}">
                                                 @csrf
                                                 <button type="submit" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] uppercase tracking-wider rounded-none transition" title="Gửi duyệt">
                                                     Gửi duyệt
@@ -183,7 +196,7 @@
                                             </a>
 
                                             @if(in_array($po->status, ['draft', 'rejected'], true))
-                                                <form action="{{ route('purchase-orders.destroy', $po->id) }}" method="POST" class="inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa đơn mua hàng này không?');">
+                                                <form action="{{ route('purchase-orders.destroy', $po->id) }}" method="POST" class="inline" data-confirm="{{ 'Bạn có chắc chắn muốn xóa đơn mua hàng này không?' }}">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Xóa đơn hàng">
@@ -197,7 +210,7 @@
                                                 Chi tiết
                                             </a>
                                             @if($canManageLockedPurchaseOrders && $po->status !== 'completed')
-                                                <form action="{{ route('purchase-orders.destroy', $po->id) }}" method="POST" class="inline" onsubmit="return confirm('IT xóa đơn mua hàng này?');">
+                                                <form action="{{ route('purchase-orders.destroy', $po->id) }}" method="POST" class="inline" data-confirm="{{ 'IT xóa đơn mua hàng này?' }}">
                                                     @csrf
                                                     @method('DELETE')
                                                     <button type="submit" class="p-1 text-slate-400 hover:text-rose-600 transition" title="IT xóa đơn hàng">
@@ -232,4 +245,7 @@
 
         </div>
     </div>
+    @if($canSubmitOrders && !$isPurchaseApprovalQueue)
+        @include('shared.order-create-dialog', ['title' => 'Lập đơn mua hàng mới', 'createUrl' => route('purchase-orders.create', ['modal' => 1]), 'storageKey' => 'purchase-order-create-result'])
+    @endif
 </x-app-layout>

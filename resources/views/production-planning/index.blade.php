@@ -23,7 +23,7 @@
             </form>
 
             @if($canManagePlans)
-                <form method="POST" action="{{ route('production-makeup-plans.store') }}" class="space-y-3" onsubmit="return confirm('Tạo kế hoạch sản xuất bù cho các dòng đã chọn và gửi Ban Giám Đốc duyệt?');">
+                <form method="POST" action="{{ route('production-makeup-plans.store') }}" class="space-y-3" data-confirm="{{ 'Tạo kế hoạch sản xuất bù cho các dòng đã chọn và gửi Ban Giám Đốc duyệt?' }}">
                     @csrf
                     @if(request('search'))<input type="hidden" name="search" value="{{ request('search') }}">@endif
                     <section class="overflow-x-auto border border-slate-300 bg-white">

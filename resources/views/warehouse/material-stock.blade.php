@@ -1,6 +1,6 @@
 <x-app-layout>
     <x-slot name="header">
-        <div><h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Tồn kho dược liệu thô, nguyên liệu, phụ liệu, tá dược &amp; bao bì</h2>@if($selectedItemId && $rows->isNotEmpty())<p class="mt-1 text-xs text-slate-500">Đang xem mã <strong class="font-mono text-blue-700">{{ $rows->first()->item->sku }}</strong> · <a href="{{ route('warehouse.material-stock', array_filter(['search' => $search, 'type' => $type])) }}" class="text-blue-700 hover:underline">Quay lại danh sách tồn kho</a></p>@endif</div>
+        <div><h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Tồn kho dược liệu thô, nguyên liệu, phụ liệu, tá dược &amp; bao bì</h2></div>
     </x-slot>
 
     <div class="py-2">
@@ -28,9 +28,10 @@
                             <th class="p-2.5 border-r">Mã</th>
                             <th class="p-2.5 border-r">Tên</th>
                             <th class="p-2.5 border-r">Nguồn gốc</th>
-                            <th class="p-2.5 border-r">Lô NCC / tồn tổng</th>
                             <th class="p-2.5 border-r text-right">Đã nhập</th>
+                            <th class="p-2.5 border-r text-right">Nhập lại từ SX thừa</th>
                             <th class="p-2.5 border-r text-right">Đã xuất</th>
+                            <th class="p-2.5 border-r text-right">Hao hụt</th>
                             <th class="p-2.5 text-right">Tồn</th>
                         </tr>
                     </thead>
@@ -38,56 +39,146 @@
                         @forelse($rows as $row)
                             <tr>
                                 <td class="p-2.5 border-r">{{ \App\Models\CatalogItem::labelForType($row->type) }}</td>
-                                <td class="p-2.5 border-r font-mono"><a class="font-semibold text-blue-700 hover:underline" href="{{ route('warehouse.material-stock', ['type' => $row->type, 'item_id' => $row->item->id, 'search' => $search]) }}">{{ $row->item->sku }}</a></td>
+                                <td class="p-2.5 border-r font-mono"><button type="button" class="font-semibold text-blue-700 hover:underline" data-material-stock-detail="material-stock-detail-{{ $row->type }}-{{ $row->item->id }}" aria-haspopup="dialog" aria-controls="material-stock-detail-dialog" aria-label="Xem chi tiết tồn theo lô {{ $row->item->sku }}">{{ $row->item->sku }}</button></td>
                                 <td class="p-2.5 border-r font-medium">{{ $row->item->name }}</td>
                                 <td class="p-2.5 border-r">{{ $row->item->origin ?: 'Chưa khai báo' }}</td>
-                                <td class="p-2.5 border-r">
-                                    @php $visibleLots = $selectedItemId === (int) $row->item->id ? $row->lots : $row->lots->filter(fn ($lot) => $lot->balance > 0.0001); @endphp
-                                    @forelse($visibleLots as $lot)
-                                        <span class="block font-mono {{ $lot->balance > 0.0001 ? '' : 'font-semibold text-rose-600 line-through' }}">
-                                            {{ $row->type === 'raw_material' ? ($lot->batch ?: '(không số lô NCC)') : ($lot->material_lot_id ? 'Lần nhập #'.$lot->material_lot_id : 'Tồn cũ') }}: <b>{{ number_format($lot->balance, 2) }}</b>
-                                            <span class="text-slate-500 no-underline">
-                                                (nhập {{ number_format($lot->received, 2) }}, xuất {{ number_format($lot->issued, 2) }}@if($lot->returned > 0), trả {{ number_format($lot->returned, 2) }}@endif)
-                                                @if($lot->balance <= 0.0001) · Hết tồn @endif
-                                            </span>
-                                            @if($lot->exp_date)
-                                                <span class="text-slate-500 no-underline">HSD {{ \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') }}</span>
-                                            @endif
-                                        </span>
-                                    @empty
-                                        <span class="text-slate-400">{{ $row->type === 'raw_material' ? '---' : 'Theo FIFO từng lần nhập' }}</span>
-                                    @endforelse
-                                </td>
                                 <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->in, 2) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->returnedProduction, 2) }} {{ $row->item->unit }}</td>
                                 <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->out, 2) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono text-rose-600">{{ number_format($row->adjusted, 4) }} {{ $row->item->unit }}</td>
                                 <td class="p-2.5 text-right font-mono font-bold {{ $row->balance > 0 ? 'text-emerald-700' : 'text-slate-500' }}">{{ number_format($row->balance, 2) }} {{ $row->item->unit }}</td>
                             </tr>
                         @empty
-                            <tr><td colspan="8" class="p-4 text-center text-slate-500">Chưa có dữ liệu.</td></tr>
+                            <tr><td colspan="9" class="p-4 text-center text-slate-500">Chưa có dữ liệu.</td></tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
 
-            <div class="bg-white border border-slate-300 overflow-x-auto">
-                <div class="p-3 bg-slate-100 border-b border-slate-300 font-bold text-xs uppercase text-slate-700">{{ $selectedItemId ? 'Biến động gần nhất của mã ' . ($rows->first()?->item?->sku ?? '') : '20 biến động gần nhất' }}</div>
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead><tr class="bg-slate-200/80 font-bold uppercase text-[11px] text-slate-700 border-b border-slate-300">
-                        <th class="p-2 border-r">Thời gian</th><th class="p-2 border-r">Hàng hóa</th><th class="p-2 border-r">Nghiệp vụ</th><th class="p-2 border-r text-right">Số lượng</th><th class="p-2">Lô NCC / đợt nhập / ghi chú</th>
-                    </tr></thead>
-                    <tbody class="divide-y divide-slate-200">
-                        @foreach($movements as $movement)
-                            <tr>
-                                <td class="p-2 border-r font-mono">{{ $movement->created_at?->format('d/m/Y H:i') }}</td>
-                                <td class="p-2 border-r">{{ $movement->catalog_item->name ?? '---' }}</td>
-                                <td class="p-2 border-r">{{ ['RECEIVE_PURCHASE' => 'Nhập mua', 'REJECT_PURCHASE' => 'Trả NCC khi nhận', 'RETURN_SUPPLIER' => 'Đơn trả NCC', 'ISSUE_SALE' => 'Xuất bán', 'ISSUE_PRODUCTION' => 'Xuất sản xuất', 'RETURN_PRODUCTION' => 'Trả từ sản xuất'][$movement->movement_type] ?? $movement->movement_type }}</td>
-                                <td class="p-2 border-r text-right font-mono {{ $movement->direction === 'out' ? 'text-rose-600' : ($movement->direction === 'in' ? 'text-emerald-700' : '') }}">{{ $movement->direction === 'out' ? '-' : ($movement->direction === 'in' ? '+' : '') }}{{ number_format((float) $movement->quantity, 2) }} {{ $movement->unit }}</td>
-                                <td class="p-2">{{ $movement->batch_number ?: $movement->note }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </table>
-            </div>
+            @foreach($rows as $row)
+                <template id="material-stock-detail-{{ $row->type }}-{{ $row->item->id }}">
+                    <div class="space-y-3">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-800">{{ $row->item->name }}</h3>
+                            <p class="mt-1 text-xs text-slate-500">Mã <span class="font-mono font-semibold">{{ $row->item->sku }}</span> · Tổng tồn <span class="font-mono font-bold text-emerald-700">{{ number_format($row->balance, 2) }} {{ $row->item->unit }}</span></p>
+                        </div>
+                        <div class="overflow-x-auto border border-slate-300">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="bg-slate-200/80 font-bold uppercase text-[11px] text-slate-700 border-b border-slate-300">
+                                        <th class="p-2 border-r">Lô / lần nhập</th>
+                                        <th class="p-2 border-r text-right">Đã nhập</th>
+                                        <th class="p-2 border-r text-right">Đã xuất</th>
+                                        <th class="p-2 border-r text-right">Trả từ SX</th>
+                                        <th class="p-2 border-r text-right">Hao hụt</th>
+                                        <th class="p-2 border-r text-right">Tồn</th>
+                                        <th class="p-2 border-r">Hạn sử dụng</th>
+                                        <th class="p-2">Trạng thái</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-200">
+                                    @forelse($row->lots as $lot)
+                                        @php($lotHistoryId = 'lot-history-' . $row->type . '-' . $row->item->id . '-' . $loop->index)
+                                        <tr>
+                                            <td class="p-2 border-r font-mono">
+                                                <button type="button" class="text-left font-semibold text-blue-700 hover:underline" data-material-stock-lot-movements data-movements-url="{{ route('warehouse.material-stock.lot-movements') }}" data-material-type="{{ $row->type }}" data-material-id="{{ $row->item->id }}" data-batch-number="{{ $row->type === 'raw_material' ? $lot->batch : '' }}" data-material-lot-id="{{ $lot->material_lot_id ?? '' }}" data-legacy="{{ $lot->material_lot_id ? '0' : '1' }}" aria-expanded="false" aria-controls="{{ $lotHistoryId }}">
+                                                    {{ $row->type === 'raw_material' ? ($lot->batch ?: '(không số lô NCC)') : ($lot->material_lot_id ? 'Lần nhập #'.$lot->material_lot_id : 'Tồn cũ') }}
+                                                </button>
+                                            </td>
+                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->received, 2) }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->issued, 2) }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->returned, 2) }}</td>
+                                            <td class="p-2 border-r text-right font-mono text-rose-600">{{ number_format($lot->adjusted, 4) }}</td>
+                                            <td class="p-2 border-r text-right font-mono font-bold {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'text-slate-500' }}">{{ number_format($lot->balance, 2) }} {{ $row->item->unit }}</td>
+                                            <td class="p-2 border-r">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : '---' }}</td>
+                                            <td class="p-2 {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'font-semibold text-rose-600' }}">{{ $lot->balance > 0.0001 ? 'Còn tồn' : 'Hết tồn' }}</td>
+                                        </tr>
+                                        <tr id="{{ $lotHistoryId }}" class="hidden bg-slate-50">
+                                            <td colspan="8" class="p-3">
+                                                <div data-lot-movement-content class="text-xs text-slate-500">Chưa tải lịch sử thay đổi.</div>
+                                            </td>
+                                        </tr>
+                                    @empty
+                                        <tr><td colspan="8" class="p-4 text-center text-slate-500">Chưa có chi tiết lô.</td></tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </template>
+            @endforeach
+
+            <dialog id="material-stock-detail-dialog" class="erp-form-modal w-[min(64rem,calc(100%-2rem))] max-h-[90vh] p-0" aria-labelledby="material-stock-detail-title">
+                <div class="flex items-center justify-between gap-4 border-b border-slate-300 bg-slate-100 px-4 py-3">
+                    <h2 id="material-stock-detail-title" class="font-bold text-sm uppercase text-slate-800">Chi tiết tồn theo lô · mới đến cũ</h2>
+                    <button type="button" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300" onclick="this.closest('dialog').close()">Đóng</button>
+                </div>
+                <div id="material-stock-detail-content" class="p-4"></div>
+            </dialog>
+
         </div>
     </div>
+
+@push('scripts')
+    <script>
+        document.addEventListener('click', function (event) {
+            if (!(event.target instanceof Element)) return;
+            const button = event.target.closest('[data-material-stock-detail]');
+            if (!button) return;
+
+            const template = document.getElementById(button.dataset.materialStockDetail);
+            const dialog = document.getElementById('material-stock-detail-dialog');
+            const content = document.getElementById('material-stock-detail-content');
+            content.replaceChildren(template.content.cloneNode(true));
+            dialog.showModal();
+        });
+
+        document.getElementById('material-stock-detail-dialog').addEventListener('click', function (event) {
+            if (event.target === this) this.close();
+        });
+
+        document.addEventListener('click', async function (event) {
+            if (!(event.target instanceof Element)) return;
+            const button = event.target.closest('[data-material-stock-lot-movements]');
+            if (!button) return;
+
+            const detailRow = button.closest('tr').nextElementSibling;
+            const detail = detailRow.querySelector('[data-lot-movement-content]');
+            if (button.getAttribute('aria-expanded') === 'true') {
+                detailRow.classList.add('hidden');
+                button.setAttribute('aria-expanded', 'false');
+                return;
+            }
+
+            detailRow.classList.remove('hidden');
+            button.setAttribute('aria-expanded', 'true');
+            if (button.dataset.loaded === 'true') return;
+
+            detail.textContent = 'Đang tải lịch sử thay đổi...';
+            const params = new URLSearchParams({
+                type: button.dataset.materialType,
+                item_id: button.dataset.materialId,
+                batch_number: button.dataset.batchNumber,
+                material_lot_id: button.dataset.materialLotId,
+                legacy: button.dataset.legacy,
+            });
+
+            try {
+                const response = await fetch(button.dataset.movementsUrl + '?' + params.toString(), {
+                    headers: { Accept: 'text/html' },
+                    cache: 'no-store',
+                });
+                if (!response.ok || response.redirected) {
+                    throw new Error('Không thể tải lịch sử thay đổi của lô.');
+                }
+
+                detail.innerHTML = await response.text();
+                button.dataset.loaded = 'true';
+            } catch (error) {
+                detail.textContent = 'Tải lịch sử thay đổi thất bại. Vui lòng bấm lại lô để thử lại.';
+                console.error(error);
+            }
+        });
+    </script>
+@endpush
 </x-app-layout>

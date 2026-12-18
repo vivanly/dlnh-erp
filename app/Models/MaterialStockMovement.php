@@ -6,7 +6,24 @@ use Illuminate\Database\Eloquent\Model;
 
 class MaterialStockMovement extends Model
 {
+    public const REJECT_PURCHASE_REPLACE = 'REJECT_PURCHASE_REPLACE';
+
     protected $guarded = [];
+
+    public static function labelForType(string $type): string
+    {
+        return [
+            'RECEIVE_PURCHASE' => 'Nhập mua',
+            'REJECT_PURCHASE' => 'Trả NCC khi nhận',
+            self::REJECT_PURCHASE_REPLACE => 'Không tiếp nhận · chờ giao bổ sung',
+            'RETURN_SUPPLIER' => 'Đơn trả NCC',
+            'ISSUE_SALE' => 'Xuất bán',
+            'ISSUE_PRODUCTION' => 'Xuất sản xuất',
+            'RETURN_PRODUCTION' => 'Trả từ sản xuất',
+            'STOCK_ADJUSTMENT' => 'Điều chỉnh hao hụt',
+            'STOCK_ADJUSTMENT_REVERSAL' => 'Hoàn tồn khi hủy phiếu',
+        ][$type] ?? $type;
+    }
 
     protected $casts = [
         'quantity' => 'decimal:4',
@@ -17,15 +34,18 @@ class MaterialStockMovement extends Model
         return CatalogItem::findByType($this->material_type, (int) $this->material_id);
     }
 
-    public static function lotBalances(string $type, int $id, bool $onlyPositive = true)
+    public static function lotBalances(string $type, int $id, bool $onlyPositive = true, bool $lock = false)
     {
         $lots = static::where('material_type', $type)->where('material_id', $id)
-            ->whereIn('direction', ['in', 'out'])->orderBy('id')->get()
+            ->whereIn('direction', ['in', 'out'])->orderBy('id')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->get()
             ->groupBy(fn ($movement) => $type === 'raw_material'
                 ? 'supplier:' . (string) $movement->batch_number
                 : ($movement->material_lot_id ? 'material_lot:' . $movement->material_lot_id : 'legacy'))
             ->map(function ($group) use ($type) {
                 $first = $group->firstWhere('direction', 'in');
+                $firstReceipt = $group->first(fn ($movement) => $movement->direction === 'in'
+                    && $movement->movement_type === 'RECEIVE_PURCHASE');
 
                 return (object) [
                     'batch' => $type === 'raw_material' ? (string) $first?->batch_number : '',
@@ -33,8 +53,12 @@ class MaterialStockMovement extends Model
                     'received' => (float) $group->where('movement_type', 'RECEIVE_PURCHASE')->sum('quantity'),
                     'returned' => (float) $group->where('movement_type', 'RETURN_SUPPLIER')->sum('quantity'),
                     'issued' => (float) $group->whereIn('movement_type', ['ISSUE_SALE', 'ISSUE_PRODUCTION'])->sum('quantity') - (float) $group->where('movement_type', 'RETURN_PRODUCTION')->sum('quantity'),
-                    'balance' => (float) $group->where('direction', 'in')->sum('quantity') - (float) $group->where('direction', 'out')->sum('quantity'),
+                    'adjusted' => (float) $group->where('movement_type', 'STOCK_ADJUSTMENT')->sum('quantity')
+                        - (float) $group->where('movement_type', 'STOCK_ADJUSTMENT_REVERSAL')->sum('quantity'),
+                    'balance' => round((float) $group->where('direction', 'in')->sum('quantity') - (float) $group->where('direction', 'out')->sum('quantity'), 4),
+                    'mfg_date' => $firstReceipt?->mfg_date,
                     'exp_date' => $first?->exp_date,
+                    'first_received_at' => $firstReceipt?->created_at,
                     'first_id' => $first?->id ?? PHP_INT_MAX,
                 ];
             })
@@ -45,44 +69,52 @@ class MaterialStockMovement extends Model
 
         if ($type !== 'raw_material') {
             $legacy = $lots->firstWhere('material_lot_id', null);
-            if ($legacy && $legacy->balance < -0.0001) {
+            if ($legacy && $legacy->balance < 0) {
                 $remainingLegacyIssue = abs($legacy->balance);
                 $layerLots = $lots->reject(fn ($lot) => $lot->material_lot_id === null)->values();
 
                 foreach ($layerLots as $lot) {
-                    if ($remainingLegacyIssue <= 0.0001) {
+                    if ($remainingLegacyIssue <= 0) {
                         break;
                     }
 
                     $allocatedIssue = min(max(0, $lot->balance), $remainingLegacyIssue);
-                    $lot->balance -= $allocatedIssue;
+                    $lot->balance = round($lot->balance - $allocatedIssue, 4);
                     $lot->issued += $allocatedIssue;
-                    $remainingLegacyIssue -= $allocatedIssue;
+                    $remainingLegacyIssue = round($remainingLegacyIssue - $allocatedIssue, 4);
                 }
 
-                $lots = $remainingLegacyIssue > 0.0001
+                $lots = $remainingLegacyIssue > 0
                     ? $layerLots->push($legacy)
                     : $layerLots;
             }
         }
 
-        return $onlyPositive ? $lots->filter(fn ($l) => $l->balance > 0.0001)->values() : $lots;
+        return $onlyPositive ? $lots->filter(fn ($l) => $l->balance > 0)->values() : $lots;
     }
 
-    public static function lotBalance(string $type, int $id, ?string $batch): float
+    public static function saleableRawMaterialLots(int $id, bool $lock = false)
+    {
+        return static::lotBalances('raw_material', $id, true, $lock)
+            ->filter(fn ($lot) => ! $lot->exp_date || substr((string) $lot->exp_date, 0, 10) >= today()->toDateString())
+            ->values();
+    }
+
+    public static function lotBalance(string $type, int $id, ?string $batch, bool $lock = false): float
     {
         if ($type !== 'raw_material' && (string) $batch === '') {
-            return (float) static::lotBalances($type, $id, false)
+            return (float) static::lotBalances($type, $id, false, $lock)
                 ->where('batch', '')
                 ->sum('balance');
         }
 
-        return (float) static::lotBalances($type, $id, false)->firstWhere('batch', (string) $batch)?->balance;
+        return (float) static::lotBalances($type, $id, false, $lock)
+            ->first(fn ($lot) => $lot->batch === (string) $batch)?->balance;
     }
 
-    public static function layerBalance(string $type, int $id, int $materialLotId): float
+    public static function layerBalance(string $type, int $id, int $materialLotId, bool $lock = false): float
     {
-        return (float) static::lotBalances($type, $id, false)
+        return (float) static::lotBalances($type, $id, false, $lock)
             ->firstWhere('material_lot_id', $materialLotId)?->balance;
     }
 

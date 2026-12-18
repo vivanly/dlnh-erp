@@ -80,7 +80,7 @@
                                         </form>
                                     @endif
                                     @if($batch->can_delete)
-                                        <form method="POST" action="{{ route('qa.internal-lots.destroy', $batch) }}" class="inline" onsubmit="return confirm('Xóa lô chưa nhập kho và chưa phát sinh giao dịch?');">@csrf @method('DELETE')<button class="erp-action-text ml-1 text-[10px] font-semibold text-rose-700 hover:text-rose-900">Xóa</button></form>
+                                        <form method="POST" action="{{ route('qa.internal-lots.destroy', $batch) }}" class="inline" data-confirm="{{ 'Xóa lô chưa nhập kho và chưa phát sinh giao dịch?' }}">@csrf @method('DELETE')<button class="erp-action-text ml-1 text-[10px] font-semibold text-rose-700 hover:text-rose-900">Xóa</button></form>
                                     @endif
                                     @else
                                         <span class="text-slate-400">Chỉ xem</span>
@@ -109,7 +109,7 @@
                                     <td class="p-2.5 font-mono font-semibold">{{ $batch->batch_number }}</td>
                                     <td class="p-2.5">{{ $batch->product->name ?? '---' }}</td>
                                     <td class="p-2.5">{{ $batch->qc_test_report }} · {{ optional($batch->qc_date)->format('d/m/Y') }}</td>
-                                    <td class="p-2.5">@if($canManageLots)<form method="POST" action="{{ route('qa.internal-lots.close', $batch) }}" onsubmit="return confirm('Chốt lô đã hết tồn và không còn đơn chưa giao?');">@csrf @method('PATCH')<button class="bg-slate-800 px-2 py-1 text-[10px] font-bold uppercase text-white">Chốt lô</button></form>@else<span class="text-slate-400">Chỉ xem</span>@endif</td>
+                                    <td class="p-2.5">@if($canManageLots)<form method="POST" action="{{ route('qa.internal-lots.close', $batch) }}" data-confirm="{{ 'Chốt lô đã hết tồn và không còn đơn chưa giao?' }}">@csrf @method('PATCH')<button class="bg-slate-800 px-2 py-1 text-[10px] font-bold uppercase text-white">Chốt lô</button></form>@else<span class="text-slate-400">Chỉ xem</span>@endif</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="4" class="p-5 text-center text-slate-500">Chưa có lô nào đủ điều kiện chốt.</td></tr>

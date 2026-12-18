@@ -8,6 +8,7 @@ class DeliveryAssignment extends Model
 {
     protected $fillable = [
         'order_id',
+        'fleet_trip_id',
         'vehicle_plate',
         'driver_id',
         'driver_name',
@@ -41,6 +42,12 @@ class DeliveryAssignment extends Model
     public function scopeOpen($query)
     {
         return $query->whereNull('shipped_at');
+    }
+
+    public function belongsToCurrentPacking(Order $order): bool
+    {
+        return ! $this->shipped_at && $order->warehouse_packed_at
+            && $this->created_at && $this->created_at->gte($order->warehouse_packed_at);
     }
 
     public function getDriverLabelAttribute(): string

@@ -21,10 +21,23 @@
                 <button class="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs uppercase tracking-wider">Tìm</button>
             </form>
 
+            @if($canMoveFromTemporary && $lots->isNotEmpty())
+                <form id="move-selected-temp-lots" method="POST" action="{{ route('material-lots.move-selected-from-temporary') }}" data-confirm="Chuyển các lô đã chọn từ kho tạm sang QC?">
+                    @csrf
+                    <div class="flex flex-wrap items-center justify-between gap-2 border border-emerald-300 bg-emerald-50 p-3">
+                        <span class="text-xs text-emerald-900">Chỉ các dòng được tích chọn mới được chuyển; các dòng khác vẫn ở kho tạm.</span>
+                        <button type="submit" class="px-3 py-1.5 bg-green-700 hover:bg-green-800 text-white font-bold text-[11px] uppercase rounded">Đẩy các lô đã chọn sang QC</button>
+                    </div>
+                </form>
+            @endif
+
             <div class="bg-white border border-slate-300 overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                     <thead>
                         <tr class="bg-slate-200/80 font-bold uppercase text-[11px] text-slate-700 border-b border-slate-300">
+                            @if($canMoveFromTemporary)
+                                <th class="p-2.5 border-r text-center">Chọn</th>
+                            @endif
                             <th class="p-2.5 border-r">Vật Tư</th>
                             <th class="p-2.5 border-r">NCC / Đơn Mua</th>
                             <th class="p-2.5 border-r text-center">SL Nhập</th>
@@ -38,6 +51,11 @@
                         @forelse($lots as $lot)
                             @php($catalogItem = $lot->catalog_item)
                             <tr class="align-top hover:bg-slate-50">
+                                @if($canMoveFromTemporary)
+                                    <td class="p-2.5 border-r text-center">
+                                        <input type="checkbox" form="move-selected-temp-lots" name="lot_ids[]" value="{{ $lot->id }}" aria-label="Chọn lô {{ $catalogItem->name ?? $lot->id }}" class="rounded border-slate-300 text-emerald-700">
+                                    </td>
+                                @endif
                                 <td class="p-2.5 border-r font-medium">
                                     <span class="inline-block mb-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full {{ $lot->material_type === 'raw_material' ? 'bg-emerald-100 text-emerald-800' : 'bg-violet-100 text-violet-800' }}">
                                         {{ \App\Models\CatalogItem::labelForType($lot->material_type) }}
@@ -62,17 +80,13 @@
                                     <div class="text-[10px] text-slate-500">{{ $lot->temporaryStoredBy->name ?? '---' }}</div>
                                 </td>
                                 <td class="p-2.5 border-r">
-                                    @if($lot->material_type === 'raw_material')
-                                        <span class="inline-block px-2 py-1 bg-amber-100 text-amber-800 text-[10px] font-bold rounded">Chờ Kho nhập hồ sơ → QC → QA</span>
-                                    @else
-                                        <span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 text-[10px] font-bold rounded">Chờ QC</span>
-                                    @endif
+                                    <span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 text-[10px] font-bold rounded">Chờ QC kiểm tra cảm quan</span>
                                 </td>
                                 <td class="p-2.5">
                                     @if($canMoveFromTemporary)
-                                    <form method="POST" action="{{ route('material-lots.move-from-temporary', $lot) }}" onsubmit="return confirm('Chuyển lô này từ kho tạm sang kiểm tra?');" class="inline">
+                                    <form method="POST" action="{{ route('material-lots.move-from-temporary', $lot) }}" data-confirm="{{ 'Chuyển lô này từ kho tạm sang kiểm tra?' }}" class="inline">
                                         @csrf
-                                        <button class="inline-block px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-[11px] uppercase rounded">Chuyển sang kiểm tra</button>
+                                        <button class="inline-block px-3 py-1.5 bg-green-600 hover:bg-green-700 text-white font-bold text-[11px] uppercase rounded">Đẩy sang QC</button>
                                     </form>
                                     @else
                                         <span class="text-[11px] font-medium text-slate-500">Chế độ chỉ xem</span>
@@ -81,7 +95,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="p-4 text-center text-slate-500">Không có lô hàng nào trong kho tạm</td>
+                                <td colspan="{{ $canMoveFromTemporary ? 8 : 7 }}" class="p-4 text-center text-slate-500">Không có lô hàng nào trong kho tạm</td>
                             </tr>
                         @endforelse
                     </tbody>

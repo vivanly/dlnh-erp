@@ -21,6 +21,9 @@
             @endif
 
             <form method="GET" action="{{ route('boms.index') }}" class="bg-white border border-slate-300 p-3 flex items-center gap-2">
+                @if(request('menu') === 'planning')
+                    <input type="hidden" name="menu" value="planning">
+                @endif
                 <input type="search" name="search" value="{{ request('search') }}" placeholder="Tìm sản phẩm hoặc SKU..." class="w-full sm:max-w-md text-xs border-slate-300 rounded-none py-1.5">
                 <button type="submit" class="px-3 py-1.5 bg-slate-800 text-white text-xs font-bold uppercase">Tìm</button>
             </form>
@@ -62,7 +65,7 @@
                                 <td class="p-2.5 text-center">
                                     @if($bom->status === 'pending_approval' && $canApproveBoms)
                                         <div class="flex min-w-48 flex-col gap-1">
-                                            <form method="POST" action="{{ route('boms.approve', $bom) }}" onsubmit="return confirm('Duyệt BOM và đưa vào áp dụng?');">@csrf<button class="w-full bg-emerald-700 px-2 py-1 text-[10px] font-bold uppercase text-white">Duyệt BOM</button></form>
+                                            <form method="POST" action="{{ route('boms.approve', $bom) }}" data-confirm="{{ 'Duyệt BOM và đưa vào áp dụng?' }}">@csrf<button class="w-full bg-emerald-700 px-2 py-1 text-[10px] font-bold uppercase text-white">Duyệt BOM</button></form>
                                             <form method="POST" action="{{ route('boms.reject', $bom) }}" class="flex gap-1">@csrf<input name="reason" required maxlength="2000" placeholder="Lý do từ chối" class="min-w-0 flex-1 border-slate-300 px-1 py-1 text-[10px]"><button class="bg-rose-700 px-2 py-1 text-[10px] font-bold uppercase text-white">Từ chối</button></form>
                                         </div>
                                     @else

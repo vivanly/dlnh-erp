@@ -71,7 +71,7 @@
                                 <input name="reason" required maxlength="1000" placeholder="Lý do từ chối bắt buộc" class="w-full rounded-md border-slate-300 text-xs focus:border-blue-600 focus:ring-blue-600">
                                 <button class="shrink-0 rounded-md bg-rose-700 px-4 py-2 text-xs font-bold uppercase text-white transition hover:bg-rose-800">Từ chối</button>
                             </form>
-                            <form method="POST" action="{{ route('orders.approve-sales', $order) }}" class="director-approval-action" onsubmit="return confirm('Duyệt đơn và chuyển Kho kiểm tồn?');">
+                            <form method="POST" action="{{ route('orders.approve-sales', $order) }}" class="director-approval-action" data-confirm="{{ 'Duyệt đơn và chuyển Kho kiểm tồn?' }}">
                                 @csrf
                                 <button class="w-full rounded-md bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white transition hover:bg-emerald-800 sm:w-auto">Duyệt đơn</button>
                             </form>

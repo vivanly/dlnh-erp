@@ -64,6 +64,11 @@ class PurchaseOrderItem extends Model
         return $this->hasMany(MaterialLot::class, 'purchase_order_item_id');
     }
 
+    public function supplierReturns()
+    {
+        return $this->hasMany(SupplierReturnOrder::class, 'purchase_order_item_id');
+    }
+
     public static function catalogExists(string $type, int $id): bool
     {
         if ($type === 'product') {
@@ -111,15 +116,11 @@ class PurchaseOrderItem extends Model
                 ->whereIn('movement_type', ['RECEIVE_PURCHASE', 'REJECT_PURCHASE'])
                 ->sum('quantity')
                 + (float) MaterialLot::where('purchase_order_item_id', $this->id)
-                    ->whereIn('status', [
-                        'temporary_stored',
-                        'pending_qa',
-                        'qa_release_pending',
-                        'pending_qc_inspection',
-                        'pending_reinspection',
-                        'qc_passed_pending_receipt',
-                        'rejected',
-                    ])
+                    ->where('status', '<>', 'active')
+                    ->sum('quantity')
+                - (float) SupplierReturnOrder::where('purchase_order_item_id', $this->id)
+                    ->where('status', 'dispatched')
+                    ->where('resolution', 'replace')
                     ->sum('quantity');
         }
 
@@ -131,7 +132,7 @@ class PurchaseOrderItem extends Model
     public function materialMovements()
     {
         return $this->hasMany(MaterialStockMovement::class, 'purchase_order_item_id')
-            ->whereIn('movement_type', ['RECEIVE_PURCHASE', 'REJECT_PURCHASE']);
+            ->whereIn('movement_type', ['RECEIVE_PURCHASE', 'REJECT_PURCHASE', MaterialStockMovement::REJECT_PURCHASE_REPLACE]);
     }
 
     public function goodsReceiptItems()

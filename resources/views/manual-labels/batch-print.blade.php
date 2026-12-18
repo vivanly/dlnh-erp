@@ -64,7 +64,7 @@
                 @else
                     <div class="flex flex-wrap gap-2">
                         <button name="include_partial" value="0" class="bg-slate-700 px-4 py-2 text-xs font-bold text-white">Chỉ in tờ đủ 4 nhãn</button>
-                        <button name="include_partial" value="1" class="bg-blue-700 px-4 py-2 text-xs font-bold text-white" x-show="total % 4 !== 0" @click="if (!confirm('In cả tờ cuối chưa đủ 4 nhãn?')) $event.preventDefault()">In cả tờ cuối chưa đủ</button>
+                        <button name="include_partial" value="1" class="bg-blue-700 px-4 py-2 text-xs font-bold text-white" x-show="total % 4 !== 0" data-confirm="{{ 'In cả tờ cuối chưa đủ 4 nhãn?' }}">In cả tờ cuối chưa đủ</button>
                     </div>
                 @endif
             </form>

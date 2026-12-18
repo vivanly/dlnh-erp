@@ -5,7 +5,9 @@
 - `migrate:fresh` chỉ dành cho môi trường phát triển hoặc staging có dữ liệu bỏ được. Lệnh này xóa toàn bộ bảng; không chạy trên production, kể cả kèm `--seed`.
 - Production chỉ chạy migration cộng dồn bằng `docker compose exec laravel.test php artisan migrate --force`.
 - Người được phép phát hành là quản trị hệ thống được công ty chỉ định, có quyền vào máy chủ và cơ sở dữ liệu. Người này cần xác nhận đúng máy/môi trường, bản sao lưu gần nhất và kế hoạch khôi phục trước khi áp dụng migration.
-- `database/schema/mysql-schema.sql` là baseline cho database MySQL trống; các migration lịch sử vẫn được giữ để nâng cấp database đang tồn tại.
+- `database/schema/mysql-schema.sql` là baseline cho database MySQL trống; `database/schema/sqlite-schema.sql` phục vụ SQLite. Hai baseline không chứa dữ liệu nghiệp vụ hoặc lịch sử migration. Migration trong `database/migrations` tiếp tục khởi tạo bộ đếm mã nhãn và chứa các thay đổi mới sau baseline.
+- Các migration trước baseline được lưu trong `database/legacy-migrations`, không tự chạy. Chỉ khi nâng cấp database cũ có lịch sử migration phù hợp, sau khi sao lưu và kiểm thử, chạy `php artisan migrate --path=database/legacy-migrations --force` rồi chạy `php artisan migrate --force`. Không chạy lại các migration lưu trữ trên database mới tạo từ baseline.
+- Khi cập nhật baseline bằng `schema:dump`, không đưa lịch sử migration hoặc dữ liệu nghiệp vụ vào file dump; giữ migration `2026_11_18_120000_seed_manual_label_sequence` để khởi tạo bộ đếm mã nhãn trên database mới.
 - `DatabaseSeeder` tạo phòng ban và tài khoản nhân viên ban đầu bằng `UserSeeder`, trong đó có mật khẩu dùng chung khai báo trong mã nguồn. Chỉ chạy seeder này sau khi được duyệt trên môi trường phát triển; không chạy trên production và phải đổi mật khẩu trước khi mở truy cập.
 - Tài khoản nhân viên được IT cấp qua phần Quản trị người dùng; mật khẩu ban đầu phải từ 12 ký tự, có chữ hoa, chữ thường, số và ký hiệu. Không lưu mật khẩu dùng chung trong Git, Docker image hay file seed.
 

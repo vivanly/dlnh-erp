@@ -228,21 +228,12 @@ class GoodsReceiptController extends Controller
                 }
             }
 
-            $allItemsResolved = true;
-            foreach (PurchaseOrderItem::where('purchase_order_id', $lockedPurchaseOrder->id)->get() as $poItem) {
-                $processedQuantity = $poItem->processedQuantity();
-                if ($processedQuantity + 0.0001 < (float) $poItem->quantity) {
-                    $allItemsResolved = false;
-                    break;
-                }
-            }
-
-            $lockedPurchaseOrder->update(['status' => $allItemsResolved ? 'completed' : 'approved']);
+            app(\App\Services\PurchaseOrderWorkflow::class)->sync($lockedPurchaseOrder, true);
 
             DB::commit();
 
             return redirect()->route('warehouse.purchase-orders')
-                ->with('success', $allItemsResolved
+                ->with('success', $lockedPurchaseOrder->status === 'completed'
                     ? 'Đã xử lý đủ lượng đạt/trả của đơn mua, PO đã hoàn tất.'
                     : 'Đã ghi nhận đợt nhận hàng; PO còn lượng chưa xử lý và tiếp tục chờ đợt giao sau.');
 

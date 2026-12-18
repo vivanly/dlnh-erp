@@ -41,7 +41,7 @@ Tester có thể là một người phụ trách nhiều luồng, nhưng mỗi l
 | CAT | Danh mục | Tạo/sửa/tìm kiếm/import-export nếu dùng; mã trùng và dữ liệu sai bị chặn; danh mục ngừng dùng không xuất hiện khi lập giao dịch mới. |
 | AUTH | Tài khoản & quyền | Đăng nhập sai/đúng, tài khoản bị khóa, đổi mật khẩu; vai trò được phép và bị cấm; thử mở URL và gửi POST trực tiếp khi không có quyền. |
 | PO | Mua hàng | Lập PO từng loại hàng, gửi duyệt, duyệt/từ chối có lý do, sửa và gửi lại; không nhận vượt số lượng còn lại. |
-| GRN | Nhận hàng & QC | Nhận nhiều đợt, nhập/trả; lô chờ QC không vào tồn khả dụng; QC đạt mới dùng được; QC không đạt không được xuất sản xuất. |
+| GRN | Nhận hàng & QC | Tách một dòng DLT thành nhiều lô có metadata bắt buộc và tổng lượng khớp; lô tự vào QC cảm quan; cảm quan tách kiểm nghiệm; lỗi một phần chuyển Kinh doanh; chỉ phần QC đạt được nhập tồn. |
 | INV | Tồn kho | Nhập/xuất/trả/cấp phát; tồn sau giao dịch đúng; chặn xuất vượt tồn; kiểm tra không ghi nhận trùng khi tải lại/gửi lại thao tác. |
 | SO | Đơn bán | Lập đơn nhiều dòng, duyệt/từ chối, kiểm kho, lập kế hoạch; kiểm tra số lượng, khách hàng và trạng thái qua từng bước. |
 | BOM | BOM/MRP | Tạo và duyệt BOM, đơn vị/quy đổi, tính nhu cầu; BOM nháp/chưa duyệt không được dùng theo quy tắc ứng dụng. |
@@ -61,9 +61,9 @@ Tester có thể là một người phụ trách nhiều luồng, nhưng mỗi l
 
 1. Kinh doanh tạo PO với số lượng kiểm thử, gửi duyệt.
 2. Người duyệt duyệt PO; kiểm tra trạng thái và lịch sử người duyệt.
-3. Kho xác nhận hàng đến và nhận một phần; Kho ghi số lô/COA dược liệu thô.
-4. Xác minh QC chưa thể kiểm nghiệm khi Kho chưa nhập lô/COA; sau khi QC đạt, QA mới đối soát COA.
-5. Xác minh QA có thể yêu cầu Kho điều chỉnh, lô phải QC lại và chưa được cộng tồn chính thức cho đến khi QA ban hành lô.
+3. Kho xác nhận hàng đến và nhận một phần; chia DLT thành hai lô với số lượng, số lô NSX, NSX và HSD; xác minh tổng lô khớp lượng tiếp nhận và mỗi lô tự xuất hiện trong hàng chờ cảm quan.
+4. QC ghi cảm quan đạt rồi xác minh lô chuyển riêng sang hàng chờ kiểm nghiệm; chọn kết quả PKN hoặc **Không yêu cầu kiểm nghiệm**. Lô chỉ được vào hàng chờ Kho sau khi QC hoàn tất.
+5. Thử cảm quan không đạt một phần và kiểm nghiệm không đạt một phần; xác minh lượng lỗi cùng lý do được ghi, Kinh doanh có thể trả toàn bộ hoặc giữ phần đạt. Phần đạt cảm quan đi kiểm nghiệm; phần đạt kiểm nghiệm chuyển Kho nhập tồn, không qua COA/QA.
 6. Tạo đơn/kế hoạch sản xuất, phát hành lệnh; Kho cấp nguyên liệu theo lô.
 7. Ghi sản lượng, vật tư sử dụng và trả; đối chiếu sổ giao dịch với tồn cuối.
 

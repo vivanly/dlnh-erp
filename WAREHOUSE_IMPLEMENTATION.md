@@ -1,5 +1,7 @@
 # Implementation Summary - Warehouse Intake & QC Workflow (DLNH ERP)
 
+> Historical implementation notes. The MaterialLot QA/COA and combined-QC routes documented here have been removed; see `docs/user-guide.md` for the current process.
+
 **Status:** QA/QC workflow implemented; production database verification is blocked
 **Last Updated:** 2026-11-18
 

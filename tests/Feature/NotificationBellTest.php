@@ -129,18 +129,18 @@ class NotificationBellTest extends TestCase
 
         $items = collect($this->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertSame(1, $items->firstWhere('label', 'Đơn mua chờ nhận hàng')['count']);
-        $this->assertNull($items->firstWhere('label', 'Đơn mua chờ nhập kho'));
+        $this->assertNull($items->firstWhere('label', 'Đơn mua chờ tiếp nhận kho tạm'));
 
         $this->post(route('warehouse.purchase-orders.mark-delivered', $purchaseOrder))->assertSessionHas('success');
         $items = collect($this->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertNull($items->firstWhere('label', 'Đơn mua chờ nhận hàng'));
-        $notice = $items->firstWhere('label', 'Đơn mua chờ nhập kho');
+        $notice = $items->firstWhere('label', 'Đơn mua chờ tiếp nhận kho tạm');
         $this->assertSame(1, $notice['count']);
         $this->assertSame(route('warehouse.purchase-orders'), $notice['url']);
         $this->get($notice['url'])->assertOk()->assertSee('PO-NOTIFY');
 
         $purchaseOrder->update(['status' => 'completed']);
-        $this->assertNotContains('Đơn mua chờ nhập kho', $this->labels($warehouse));
+        $this->assertNotContains('Đơn mua chờ tiếp nhận kho tạm', $this->labels($warehouse));
     }
 
     public function test_supplier_coa_notification_links_to_the_update_workflow(): void
@@ -215,11 +215,11 @@ class NotificationBellTest extends TestCase
     {
         $this->order('pending_material_issue');
         $warehouse = $this->user('KHO');
-        $this->assertNotContains('Đơn dược liệu thô cần xuất kho', $this->labels($warehouse));
+        $this->assertNotContains('Đơn dược liệu thô cần đóng hàng', $this->labels($warehouse));
 
         Order::where('status', 'pending_material_issue')->update(['order_type' => 'DLT']);
         $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
-        $this->assertSame(1, $items->firstWhere('label', 'Đơn dược liệu thô cần xuất kho')['count']);
+        $this->assertSame(1, $items->firstWhere('label', 'Đơn dược liệu thô cần đóng hàng')['count']);
     }
 
     public function test_orders_waiting_for_labels_do_not_create_legacy_notifications(): void
@@ -291,7 +291,7 @@ class NotificationBellTest extends TestCase
             'initial_quantity' => 1,
             'current_quantity' => 1,
             'unit' => 'kg',
-            'status' => 'pending_qc_inspection',
+            'status' => 'pending_sensory_inspection',
             'exp_date' => today()->addYear(),
         ]);
         $secondAllocation = SalesOrderLotAllocation::create([
@@ -489,16 +489,16 @@ class NotificationBellTest extends TestCase
                 'quantity' => 1,
                 'unit' => $item->unit,
                 'coa_file' => 'material-coas/' . $type . '.pdf',
-                'status' => 'pending_qc_inspection',
+                'status' => 'pending_sensory_inspection',
             ]);
         }
 
         $items = collect($this->actingAs($qc)->getJson(route('notifications.summary'))->assertOk()->json('items'));
         foreach ([
-            'ingredient' => 'Nguyên liệu chờ QC xác định chất lượng',
-            'accessory' => 'Phụ liệu chờ QC xác định chất lượng',
-            'excipient' => 'Tá dược chờ QC xác định chất lượng',
-            'packaging' => 'Bao bì chờ QC xác định chất lượng',
+            'ingredient' => 'Nguyên liệu chờ QC cảm quan',
+            'accessory' => 'Phụ liệu chờ QC cảm quan',
+            'excipient' => 'Tá dược chờ QC cảm quan',
+            'packaging' => 'Bao bì chờ QC cảm quan',
         ] as $type => $label) {
             $notice = $items->firstWhere('label', $label);
             $this->assertSame(1, $notice['count']);
@@ -527,12 +527,41 @@ class NotificationBellTest extends TestCase
         $order->update(['warehouse_packed_at' => now()]);
         $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertNull($items->firstWhere('label', 'Đơn hàng chờ Kho đóng hàng'));
+        $this->assertNull($items->firstWhere('label', 'Đơn hàng chờ Kho xác nhận gửi'));
+        $order->deliveryAssignments()->create([
+            'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế',
+            'scheduled_date' => today(), 'assigned_by' => $warehouse->id,
+        ]);
+        $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $notice = $items->firstWhere('label', 'Đơn hàng chờ Kho xác nhận gửi');
         $this->assertSame(1, $notice['count']);
         $this->assertSame(route('warehouse.sales-orders'), $notice['url']);
         $this->get($notice['url'])->assertOk()->assertSee('SHIP-NOTIFY-ORDER');
         $order->update(['status' => 'completed', 'warehouse_confirmed_at' => now()]);
         $this->assertNotContains('Đơn hàng chờ Kho xác nhận gửi', $this->labels($warehouse));
+    }
+
+    public function test_planning_and_warehouse_are_notified_only_when_their_step_is_ready(): void
+    {
+        $planning = $this->user('KE-HOACH');
+        $warehouse = $this->user('KHO');
+        $customer = Customer::create(['code' => 'VEHICLE-NOTICE', 'name' => 'Notice', 'type' => 'Retail']);
+        $order = Order::create([
+            'order_code' => 'VEHICLE-NOTICE', 'customer_id' => $customer->id, 'order_type' => 'VT',
+            'order_date' => today(), 'delivery_date' => today(), 'province_city' => 'HN',
+            'status' => 'ready_to_ship', 'qa_confirmed_at' => now(),
+        ]);
+        $label = 'Đơn hàng chờ phân bổ xe giao hàng';
+        $this->assertNotContains($label, $this->labels($planning));
+        $order->update(['warehouse_packed_at' => now()]);
+        $this->assertContains($label, $this->labels($planning));
+        $this->assertNotContains('Đơn hàng chờ Kho xác nhận gửi', $this->labels($warehouse));
+        $order->deliveryAssignments()->create([
+            'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế',
+            'scheduled_date' => today(), 'assigned_by' => $planning->id,
+        ]);
+        $this->assertNotContains($label, $this->labels($planning));
+        $this->assertContains('Đơn hàng chờ Kho xác nhận gửi', $this->labels($warehouse));
     }
 
     public function test_temporary_storage_and_supplier_return_notifications_follow_warehouse_workflow(): void
@@ -562,7 +591,7 @@ class NotificationBellTest extends TestCase
             'purchase_order_id' => $purchaseOrder->id, 'material_type' => 'raw_material',
             'material_id' => $raw->id, 'purchase_order_item_id' => $lots['raw_material']->purchase_order_item_id,
             'material_lot_id' => $lots['raw_material']->id, 'quantity' => 1, 'unit' => 'kg',
-            'reason' => 'Không đạt', 'status' => 'pending_dispatch', 'created_by' => $warehouse->id,
+            'reason' => 'Không đạt', 'status' => 'pending_dispatch', 'resolution' => 'close', 'created_by' => $warehouse->id,
         ]);
 
         $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
@@ -587,11 +616,11 @@ class NotificationBellTest extends TestCase
         $this->assertNotContains('Phiếu trả nhà cung cấp chờ giao', $this->labels($other));
 
         $this->actingAs($warehouse)->post(route('material-lots.move-from-temporary', $lots['raw_material']))->assertSessionHas('success');
-        $this->assertSame('pending_qa', $lots['raw_material']->fresh()->status);
+        $this->assertSame('pending_sensory_inspection', $lots['raw_material']->fresh()->status);
         $items = collect($this->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertSame(1, $items->firstWhere('label', 'Lô vật tư trong kho tạm chờ chuyển kiểm tra')['count']);
         $this->post(route('material-lots.move-from-temporary', $lots['ingredient']))->assertSessionHas('success');
-        $this->assertSame('pending_qc_inspection', $lots['ingredient']->fresh()->status);
+        $this->assertSame('pending_sensory_inspection', $lots['ingredient']->fresh()->status);
         $this->post(route('supplier-returns.dispatch', $return))->assertSessionHas('success');
         $this->assertSame('dispatched', $return->fresh()->status);
         $this->assertNotContains('Lô vật tư trong kho tạm chờ chuyển kiểm tra', $this->labels($warehouse));

@@ -131,7 +131,7 @@
                                             <button type="button" class="product-edit-button erp-action-text text-blue-600 hover:text-blue-900 font-bold"
                                                 data-update-url="{{ route('products.update', $product) }}"
                                                 data-product="{{ json_encode($product->only(['id', 'classification', 'sku', 'name', 'unit', 'origin', 'raw_material_id', 'part_used', 'ppcb_id', 'scientific_name', 'gtin', 'scientific_name_reference', 'note']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) }}">Sửa</button>
-                                            <form action="{{ route('products.destroy', $product->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Bạn có chắc chắn muốn xóa sản phẩm này không?');">
+                                            <form action="{{ route('products.destroy', $product->id) }}" method="POST" class="inline-block" data-confirm="{{ 'Bạn có chắc chắn muốn xóa sản phẩm này không?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="erp-action-text text-rose-600 hover:text-rose-900 font-bold cursor-pointer">Xóa</button>
@@ -159,13 +159,13 @@
 
                 @if($canManageProducts)
                     <dialog id="product-create-modal" class="erp-form-modal w-[min(64rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><div><p class="text-[11px] uppercase tracking-wider text-blue-700">Danh mục hàng hóa</p><h3 class="text-base font-bold">Thêm sản phẩm</h3></div><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border bg-white px-3 py-1 text-lg">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><div><p class="text-[11px] uppercase tracking-wider text-blue-700">Danh mục hàng hóa</p><h3 class="text-base font-bold">Thêm sản phẩm</h3></div><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form action="{{ route('products.store') }}" method="POST" class="space-y-4 p-5">@csrf<input type="hidden" name="_product_modal" value="create">@include('products.partials.fields', ['product' => null, 'modal' => 'create'])
                             <div class="flex justify-end gap-2 border-t pt-3"><button type="button" onclick="this.closest('dialog').close()" class="border px-4 py-2 text-xs">Hủy</button><button class="border border-blue-700 bg-blue-600 px-4 py-2 text-xs font-bold text-white">Lưu sản phẩm</button></div>
                         </form>
                     </dialog>
                     <dialog id="product-edit-modal" class="erp-form-modal w-[min(64rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><div><p class="text-[11px] uppercase tracking-wider text-blue-700">Danh mục hàng hóa</p><h3 class="product-edit-title text-base font-bold">Sửa sản phẩm</h3></div><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border bg-white px-3 py-1 text-lg">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><div><p class="text-[11px] uppercase tracking-wider text-blue-700">Danh mục hàng hóa</p><h3 class="product-edit-title text-base font-bold">Sửa sản phẩm</h3></div><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form method="POST" class="space-y-4 p-5">@csrf @method('PUT')
                             <input type="hidden" name="_product_modal" value="edit">
                             <input type="hidden" name="_product_id" value="{{ old('_product_id') }}">

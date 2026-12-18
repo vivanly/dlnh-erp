@@ -158,7 +158,7 @@
                                     @if($isIT)
                                         <td class="py-2 px-3 text-center space-x-2">
                                             <a href="{{ route('users.edit', $user->id) }}" class="text-blue-600 hover:text-blue-900 font-bold">Sửa</a>
-                                            <form action="{{ route('users.destroy', $user->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Bạn có chắc chắn muốn xóa nhân viên này?');">
+                                            <form action="{{ route('users.destroy', $user->id) }}" method="POST" class="inline-block" data-confirm="{{ 'Bạn có chắc chắn muốn xóa nhân viên này?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="text-rose-600 hover:text-rose-900 font-bold cursor-pointer">Xóa</button>

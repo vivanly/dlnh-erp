@@ -7,6 +7,7 @@
     </x-slot>
 
     <div class="mx-auto max-w-5xl space-y-3 p-4">
+        <h1 class="receipt-print-heading">Phiếu tiếp nhận tạm {{ $materialReceipt->receipt_code }}</h1>
         @if(session('success'))<div class="border border-emerald-300 bg-emerald-50 p-2 text-xs font-semibold text-emerald-700">{{ session('success') }}</div>@endif
         <section class="grid grid-cols-2 gap-3 border border-slate-300 bg-white p-4 text-sm">
             <div class="text-slate-500">Đơn mua / nhà cung cấp</div>
@@ -31,7 +32,17 @@
                     @foreach($rows as $row)
                         <tr>
                             <td class="p-2">{{ $row->item->item_type_label }} · {{ $row->item->catalog_item->name ?? '---' }} <span class="font-mono text-slate-500">({{ $row->item->catalog_item->sku ?? '' }})</span></td>
-                            <td class="p-2 text-right font-mono">{{ number_format($row->received_quantity, 4) }} {{ $row->item->unit }}</td>
+                            <td class="p-2 text-right font-mono">
+                                {{ number_format($row->received_quantity, 4) }} {{ $row->item->unit }}
+                                @foreach($row->lots as $lot)
+                                    @if($lot->material_type === 'raw_material')
+                                        <span class="mt-1 block text-left text-[10px] text-slate-600">
+                                            {{ $lot->batch_number }} · {{ number_format((float) $lot->quantity, 4) }} {{ $lot->unit }}
+                                            · NSX {{ $lot->mfg_date?->format('d/m/Y') }} · HSD {{ $lot->exp_date?->format('d/m/Y') }}
+                                        </span>
+                                    @endif
+                                @endforeach
+                            </td>
                             <td class="p-2 text-right font-mono text-rose-700">{{ number_format($row->returned_quantity, 4) }} {{ $row->item->unit }}</td>
                             <td class="p-2">{{ $row->item->notes ?? '' }}</td>
                         </tr>
@@ -39,13 +50,16 @@
                 </tbody>
             </table>
         </section>
-        <p class="text-xs text-amber-800">Đây là phiếu tiếp nhận tạm; hàng chưa được tính vào tồn sử dụng cho đến khi QC đạt và Kho lập phiếu nhập kho chính thức.</p>
+        <p class="text-xs text-amber-800">Đây là phiếu nhập tạm; từng lô đang chờ QC kiểm tra cảm quan, sau đó kiểm nghiệm khi được yêu cầu. Chỉ lô QC đạt mới được Kho nhập tồn chính thức.</p>
     </div>
 
     <style>
+        .receipt-print-heading { display: none; }
         @media print {
             nav, aside, header button { display: none !important; }
+            body.erp-shell, .erp-app-frame, .erp-main-column, .erp-main-content { height: auto; min-height: 0; overflow: visible; }
             body { background: white !important; }
+            .receipt-print-heading { display: block; text-align: center; font-size: 1.125rem; font-weight: bold; text-transform: uppercase; }
         }
     </style>
 </x-app-layout>

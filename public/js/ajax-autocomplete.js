@@ -84,6 +84,9 @@
             input.setAttribute('role', 'combobox');
             input.setAttribute('aria-autocomplete', 'list');
             input.setAttribute('aria-expanded', 'false');
+            if (select.getAttribute('aria-label')) {
+                input.setAttribute('aria-label', select.getAttribute('aria-label'));
+            }
 
             const clearButton = document.createElement('button');
             clearButton.type = 'button';
@@ -152,6 +155,10 @@
                 closeDropdown();
                 select.dispatchEvent(new Event('change', { bubbles: true }));
                 settings.onSelect(item, select);
+                if (settings.clearAfterSelect) {
+                    clearSelection();
+                    input.focus();
+                }
             }
 
             function renderResults(items) {
@@ -201,6 +208,11 @@
             }
 
             function search(query) {
+                if (settings.searchItems) {
+                    renderResults(settings.searchItems(query).map(settings.mapItem));
+                    return;
+                }
+
                 if (controller) {
                     controller.abort();
                 }

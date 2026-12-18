@@ -47,12 +47,25 @@ class ProductionLabelWorkflowTest extends TestCase
         $this->assertNull($notices->firstWhere('label', 'Lệnh sản xuất cần báo sản lượng'));
         $this->get(route('production.packaging.index'))
             ->assertOk()
-            ->assertSee('Chưa có lệnh nào đủ nhãn đã in và cấp phát');
+            ->assertSee($productionOrder->production_code)
+            ->assertSee('Tiến độ đóng gói theo khối lượng')
+            ->assertSee('Còn phải cấp')
+            ->assertSee('Chưa có nhãn đã cấp còn lại để đóng gói');
 
         $requestLine = ProductionLabelRequest::with('lines')->firstOrFail()->lines->first();
         $this->assertSame(5, $requestLine->labels_requested);
+        $this->get(route('production-labels.management', ['search' => $productionOrder->production_code]))
+            ->assertOk()
+            ->assertSee($productionOrder->production_code)
+            ->assertSee('Tìm lệnh sản xuất, sản phẩm hoặc đơn bán');
+        $this->get(route('production-labels.management', ['search' => 'NO-SUCH-WORK-ORDER']))
+            ->assertOk()
+            ->assertSee('Không tìm thấy yêu cầu phù hợp')
+            ->assertDontSee($productionOrder->production_code);
         $this->get(route('production-labels.index'))
             ->assertOk()
+            ->assertSee('Tìm lệnh sản xuất, sản phẩm hoặc đơn bán')
+            ->assertSee('1 lệnh đang chờ in')
             ->assertSee('Tùy chọn in')
             ->assertSee('Tiêu chuẩn chất lượng')
             ->assertDontSee('In thông tin kiểm soát đóng gói')
@@ -62,6 +75,10 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertSee('Herbal label product')
             ->assertDontSee('Lịch sử giao nhận')
             ->assertDontSee('Cấp nhãn cho sản xuất');
+        $this->get(route('production-labels.index', ['search' => 'NO-SUCH-WORK-ORDER']))
+            ->assertOk()
+            ->assertSee('Không tìm thấy lệnh chờ in phù hợp')
+            ->assertDontSee($productionOrder->production_code);
         $this->get(route('production-labels.management'))
             ->assertOk()
             ->assertSee('Quản lý nhãn sản xuất')
@@ -102,7 +119,9 @@ class ProductionLabelWorkflowTest extends TestCase
 
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 2],
-        ])->assertRedirect()->assertSessionHas('error');
+        ])->assertRedirect()->assertSessionHas('success');
+        $this->assertSame(2, $requestLine->fresh()->packagings()->sum('quantity'));
+
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 5],
         ])->assertRedirect()->assertSessionHas('error');
@@ -110,6 +129,7 @@ class ProductionLabelWorkflowTest extends TestCase
             'kind' => 'out',
             'quantity' => 1,
         ])->assertRedirect()->assertSessionHas('success');
+
         $notices = collect($this->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertNull($notices->firstWhere('label', 'Yêu cầu nhãn sản xuất chờ in'));
         $this->assertNull($notices->firstWhere('label', 'Nhãn sản xuất chờ cấp phát'));
@@ -119,9 +139,16 @@ class ProductionLabelWorkflowTest extends TestCase
         $this->assertNull($notices->firstWhere('label', 'Lệnh sản xuất cần báo sản lượng'));
         $this->get(route('production.packaging.index'))
             ->assertOk()
+            ->assertSee('<details', false)
+            ->assertSee('<summary', false)
             ->assertSee($productionOrder->production_code)
             ->assertSee('QCĐG 2 KG')
-            ->assertSee('Ghi nhận đóng gói nhãn')
+            ->assertSee('Đóng gói đợt này')
+            ->assertSee('Có thể đóng gói')
+            ->assertDontSee('Xác nhận thêm')
+            ->assertSee('Ghi nhận đóng gói')
+            ->assertSee('Còn phải cấp')
+            ->assertSee('4.000 / 10.000 kg · 40%')
             ->assertSee(route('production.packaging.confirm', $productionOrder), false);
         $this->get(route('production-labels.index'))
             ->assertOk()
@@ -133,6 +160,9 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertSee('Lịch sử giao nhận');
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 5],
+        ])->assertRedirect()->assertSessionHas('error');
+        $this->post(route('production.packaging.confirm', $productionOrder), [
+            'counts' => [$requestLine->id => 3],
         ])->assertRedirect()->assertSessionHas('success');
         $this->get(route('production.packaging.index'))
             ->assertOk()

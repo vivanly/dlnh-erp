@@ -84,7 +84,7 @@
                                         @if($print->returnable_count > 0)<button type="button" @click="form = form === 'return' ? null : 'return'; log = false" class="{{ $btn }} text-amber-600 hover:underline">Trả</button>@endif
                                         @if($print->deliveries->isNotEmpty())<button type="button" @click="log = !log; form = null" class="{{ $btn }} text-slate-500 hover:underline">Nhật ký ({{ $print->deliveries->count() }})</button>@endif
                                         <form method="POST" action="{{ route('manual-labels.reprint', $print) }}" target="_blank">@csrf<button class="{{ $btn }} text-blue-600 hover:underline">In lại</button></form>
-                                        <form method="POST" action="{{ route('manual-labels.destroy', $print) }}" onsubmit="return confirm('Xóa lần in này{{ $print->delivered_count > 0 ? ' cùng nhật ký xuất/trả nhãn' : '' }}? Không thể hoàn tác.')">@csrf @method('DELETE')<button class="{{ $btn }} text-rose-600 hover:underline">Xóa</button></form>
+                                        <form method="POST" action="{{ route('manual-labels.destroy', $print) }}" data-confirm="{{ 'Xóa lần in này' . ($print->delivered_count > 0 ? ' cùng nhật ký xuất/trả nhãn' : '') . '? Không thể hoàn tác.' }}">@csrf @method('DELETE')<button class="{{ $btn }} text-rose-600 hover:underline">Xóa</button></form>
                                     </div>
                                 </td>
                             </tr>

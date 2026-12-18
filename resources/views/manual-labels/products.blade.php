@@ -37,7 +37,7 @@
                                 <td class="px-2 py-1 font-mono text-slate-600">{{ $p->registration }}</td>
                                 <td class="whitespace-nowrap px-2 py-1 text-right">
                                     <a href="{{ route('manual-labels.products.edit', $p) }}" class="px-1.5 text-[11px] font-bold text-slate-600 hover:underline">Sửa</a>
-                                    <form method="POST" action="{{ route('manual-labels.products.destroy', $p) }}" class="inline" onsubmit="return confirm('Xóa mã hàng {{ $p->name }}?')">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form>
+                                    <form method="POST" action="{{ route('manual-labels.products.destroy', $p) }}" class="inline" data-confirm="{{ 'Xóa mã hàng ' . $p->name . '?' }}">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form>
                                 </td>
                             </tr>
                         @empty

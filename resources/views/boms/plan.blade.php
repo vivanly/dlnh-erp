@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-3">
             <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Tính nhu cầu nguyên liệu (MRP)</h2>
-            <a href="{{ route('boms.index') }}" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300">Danh sách BOM</a>
+            <a href="{{ route('boms.index', ['menu' => 'planning']) }}" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300">Danh sách BOM</a>
         </div>
     </x-slot>
 

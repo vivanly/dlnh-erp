@@ -141,6 +141,8 @@ Get-ChildItem .\app,.\resources -Recurse -File | Select-String -Pattern "từ-kh
 | `app/Services/` | Luồng nghiệp vụ dùng chung |
 | `resources/views/` | Giao diện Blade |
 | `resources/js/`, `resources/css/` | JavaScript và CSS |
-| `database/migrations/` | Lịch sử thay đổi schema |
+| `database/migrations/` | Migration sau baseline và khởi tạo bộ đếm nhãn |
+| `database/legacy-migrations/` | Migration lịch sử, chỉ chạy khi nâng cấp database cũ |
+| `database/schema/` | Schema nền cho database mới |
 | `tests/Feature/`, `tests/Unit/` | Kiểm thử tích hợp và unit |
 | `storage/logs/` | Log ứng dụng Laravel |

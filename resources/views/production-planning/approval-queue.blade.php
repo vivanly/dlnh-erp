@@ -47,9 +47,9 @@
                                             <option value="cancel">Hủy đơn</option>
                                         </select>
                                     </label>
-                                    <button class="px-3 py-2 bg-rose-700 text-[10px] font-bold uppercase text-white" onclick="return this.form.decision.value !== 'cancel' || confirm('Hủy đơn hàng và giải phóng tồn đã giữ?');">Từ chối</button>
+                                    <button class="px-3 py-2 bg-rose-700 text-[10px] font-bold uppercase text-white" data-confirm="{{ 'Hủy đơn hàng và giải phóng tồn đã giữ?' }}" data-confirm-if="decision=cancel">Từ chối</button>
                                 </form>
-                                <form method="POST" action="{{ route('production-planning.approve', $order) }}" class="director-approval-action" onsubmit="return confirm('Duyệt kế hoạch và mở quyền lập phiếu xuất nguyên liệu cho Kho?');">
+                                <form method="POST" action="{{ route('production-planning.approve', $order) }}" class="director-approval-action" data-confirm="{{ 'Duyệt kế hoạch và mở quyền lập phiếu xuất nguyên liệu cho Kho?' }}">
                                     @csrf
                                     <button class="px-4 py-2 bg-emerald-700 text-[10px] font-bold uppercase text-white">Duyệt kế hoạch</button>
                                 </form>

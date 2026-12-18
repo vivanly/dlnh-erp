@@ -1705,3 +1705,302 @@ body.erp-guest-shell {
     .dashboard-welcome-profile { border-color: #2355a0; background: #2355a0; color: #fff; }
     .dashboard-welcome-profile:hover { border-color: #1b477f; background: #1b477f; color: #fff; }
 }
+
+.erp-breadcrumb-home,
+.erp-breadcrumb > svg {
+    flex-shrink: 0;
+}
+
+.erp-breadcrumb > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.erp-breadcrumb > span:not([aria-current="page"]):has(~ span[aria-current="page"]) {
+    flex: 0 0 auto;
+}
+
+.erp-breadcrumb > span[aria-current="page"] {
+    flex: 1 1 0;
+}
+
+.material-lots-content {
+    padding-inline: 0;
+}
+
+.erp-main-content .material-lots-table {
+    min-width: 70rem;
+}
+
+.material-lots-list {
+    container: material-lots / inline-size;
+}
+
+.erp-main-content .material-lots-table th {
+    white-space: nowrap;
+}
+
+.erp-main-content .material-lots-table tbody td {
+    vertical-align: top;
+}
+
+.erp-main-content .material-lots-actions {
+    min-width: 17rem;
+}
+
+.erp-main-content .material-lots-receipt-link {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    border: 1px solid #b7ddc7;
+    background: #f0f8f3;
+    padding: 0.65rem 0.75rem;
+    color: #17613a;
+    text-decoration: none;
+    transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.erp-main-content .material-lots-receipt-link:hover {
+    border-color: #84c39d;
+    background: #e6f4eb;
+    color: #124d2e;
+}
+
+.erp-main-content .material-lots-filter-button {
+    min-height: 2.375rem;
+}
+
+.erp-main-content .material-lots-qc-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.35rem 0.5rem;
+}
+
+.erp-main-content .material-lots-qc-form > :not([hidden]) ~ :not([hidden]) {
+    margin-top: 0;
+}
+
+.erp-main-content .material-lots-qc-note,
+.erp-main-content .material-lots-qc-submit {
+    grid-column: 1 / -1;
+}
+
+.erp-main-content .material-lots-qc-details > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    padding: 0.5rem 0.7rem;
+    color: #1d4ed8;
+    font-size: 0.75rem;
+    font-weight: 650;
+    list-style: none;
+}
+
+.erp-main-content .material-lots-qc-lab > summary {
+    border-color: #5eead4;
+    background: #ccfbf1;
+    color: #115e59;
+}
+
+.erp-main-content .material-lots-qc-details > summary::-webkit-details-marker,
+.erp-main-content .material-lots-inspection-details > summary::-webkit-details-marker {
+    display: none;
+}
+
+.erp-main-content .material-lots-qc-details > summary::after {
+    content: "+";
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.erp-main-content .material-lots-qc-details[open] > summary {
+    margin-bottom: 0.5rem;
+}
+
+.erp-main-content .material-lots-qc-details[open] > summary::after {
+    content: "−";
+}
+
+.erp-main-content .material-lots-inspection-details > summary {
+    margin-top: 0.4rem;
+    cursor: pointer;
+    color: #2459ad;
+    font-size: 0.68rem;
+    font-weight: 650;
+    list-style: none;
+}
+
+.erp-main-content .material-lots-qc-form textarea {
+    height: 3.25rem;
+    min-height: 3.25rem;
+}
+
+.erp-main-content .material-lots-qc-form select,
+.erp-main-content .material-lots-qc-form input:not([type="file"]) {
+    min-height: 2rem;
+}
+
+.erp-main-content .material-lots-file-field input[type="file"]::file-selector-button {
+    margin-right: 0.6rem;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    padding: 0.35rem 0.65rem;
+    color: #334155;
+    font: inherit;
+}
+
+.erp-main-content .material-lots-qc-open {
+    width: 100%;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    padding: 0.6rem 0.75rem;
+    color: #1d4ed8;
+    font-size: 0.75rem;
+    font-weight: 650;
+    text-align: left;
+}
+
+.erp-main-content .material-lots-qc-open.material-lots-qc-lab {
+    border-color: #5eead4;
+    background: #ccfbf1;
+    color: #115e59;
+}
+
+.material-lots-qc-panel [hidden] {
+    display: none !important;
+}
+
+.material-lots-qc-dialog {
+    width: min(48rem, calc(100vw - 2rem));
+    max-width: none;
+    max-height: 90vh;
+    padding: 0;
+}
+
+.material-lots-qc-panel {
+    background: #fff;
+    padding: 1rem;
+}
+
+.material-lots-qc-panel-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.material-lots-qc-panel-header h3 {
+    color: #1e3a8a;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.material-lots-qc-panel-header p {
+    margin-top: 0.25rem;
+    color: #475569;
+    font-size: 0.75rem;
+}
+
+.material-lots-qc-panel-header button {
+    flex-shrink: 0;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #334155;
+}
+
+.material-lots-qc-entry {
+    max-width: 48rem;
+}
+
+@media (max-width: 767px) {
+    .material-lots-content {
+        padding-inline: 0;
+    }
+
+    .erp-main-content .material-lots-table {
+        min-width: 64rem;
+    }
+}
+
+@container material-lots (max-width: 1050px) {
+    .erp-main-content .material-lots-table {
+        display: block;
+        min-width: 0;
+        width: 100%;
+    }
+
+    .erp-main-content .material-lots-table thead {
+        display: none;
+    }
+
+    .erp-main-content .material-lots-table tbody {
+        display: block;
+    }
+
+    .erp-main-content .material-lots-table tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        border-bottom: 1px solid #e2e8f0;
+        padding: 0.65rem;
+    }
+
+    .erp-main-content .material-lots-table tbody td {
+        display: block;
+        min-width: 0;
+        padding: 0.65rem;
+    }
+
+    .erp-main-content .material-lots-table tbody td::before {
+        display: block;
+        margin-bottom: 0.35rem;
+        color: #64748b;
+        content: attr(data-label);
+        font-size: 0.65rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    .erp-main-content .material-lots-table tbody td:nth-child(4) {
+        grid-column: span 2;
+    }
+
+    .erp-main-content .material-lots-table tbody td:nth-child(6) {
+        grid-column: 1 / -1;
+        border-top: 1px solid #e2e8f0;
+    }
+
+    .erp-main-content .material-lots-table tbody td[colspan] {
+        grid-column: 1 / -1;
+    }
+
+    .erp-main-content .material-lots-table tbody td[colspan]::before {
+        display: none;
+    }
+
+    .erp-main-content .material-lots-actions {
+        min-width: 0;
+    }
+
+}
+
+@media (max-width: 1150px) {
+    .erp-topbar-main {
+        gap: 0.65rem;
+        padding-inline: 1rem;
+    }
+
+    .erp-topbar-date,
+    .erp-topbar-main > a[title="Hướng dẫn chung"] span {
+        display: none;
+    }
+}

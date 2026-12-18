@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionMaterialLot;
 use App\Models\ProductionOrder;
+use App\Models\RawMaterial;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Services\InventoryLedger;
@@ -953,14 +954,21 @@ class ProductionController extends Controller
             'makeupPlanLine.demands.orderItem',
             'labelRequests.lines.prints.deliveries',
             'labelRequests.lines.packagings',
+            'finishedBatches.ppcb',
+            'allocatedFinishedBatches.ppcb',
         ]);
         $productionOrder->setRelation(
             'allFinishedBatches',
             $productionOrder->finishedBatches->merge($productionOrder->allocatedFinishedBatches)->unique('id')->values(),
         );
+        $ppcbs = $workArea === 'qa' && $this->userCanManageBom()
+            ? Ppcb::query()->orderBy('ten_ppcb')->get(['id', 'ma', 'ten_ppcb'])
+            : collect();
 
         $materialLots = collect();
-        if ($workArea === 'warehouse' && $this->userCanWorkInWarehouse() && in_array($productionOrder->status, ['released', 'materials_issued'], true)) {
+        $rawMaterials = collect();
+        if ($workArea === 'warehouse' && $this->userCanWorkInWarehouse() && in_array($productionOrder->status, ['released', 'materials_issued', 'production_started'], true)) {
+            $rawMaterials = RawMaterial::query()->orderBy('name')->get(['id', 'name', 'sku']);
             $pairs = \App\Models\MaterialStockMovement::select('material_type', 'material_id')->distinct()->get();
             foreach ($pairs as $pair) {
                 $catalogItem = \App\Models\CatalogItem::findByType($pair->material_type, (int) $pair->material_id);
@@ -974,7 +982,9 @@ class ProductionController extends Controller
                         'item' => $catalogItem,
                         'batch' => $lot->batch,
                         'material_lot_id' => $pair->material_type === 'raw_material' ? null : $lot->material_lot_id,
+                        'mfg_date' => $lot->mfg_date,
                         'exp_date' => $lot->exp_date,
+                        'first_received_at' => $lot->first_received_at,
                         'balance' => $lot->balance,
                     ]);
                 }
@@ -982,6 +992,7 @@ class ProductionController extends Controller
         }
         return view('production-orders.show', [
             'productionOrder' => $productionOrder,
+            'ppcbs' => $ppcbs,
             'packagingSpecs' => ProductionLabelWorkflow::packagingSpecs($productionOrder),
             'productionLabelRequests' => $productionOrder->labelRequests->map(function ($labelRequest) {
                 $labelRequest->lines->each(function ($line) {
@@ -993,6 +1004,7 @@ class ProductionController extends Controller
             'canConfirmLabelPackaging' => ProductionLabelWorkflow::readyForPackaging($productionOrder),
             'canReportOutput' => ProductionLabelWorkflow::readyForOutputReport($productionOrder),
             'materialLots' => $materialLots,
+            'rawMaterials' => $rawMaterials,
             'canIssueMaterials' => $this->userCanWorkInWarehouse(),
             'canReceiveFinishedBatch' => $this->userCanWorkInWarehouse(),
             'canManageLots' => $this->userCanManageBom(),
@@ -1008,6 +1020,9 @@ class ProductionController extends Controller
 
         $validated = $request->validate([
             'batch_number' => ['required', 'string', 'max:255', 'unique:production_finished_batches,batch_number'],
+            'mfg_date' => ['nullable', 'date'],
+            'exp_date' => ['nullable', 'date', 'after_or_equal:mfg_date'],
+            'ppcb_id' => ['nullable', 'exists:ppcb,id'],
         ]);
 
         try {
@@ -1030,13 +1045,14 @@ class ProductionController extends Controller
                     ?? $order->monthlyPlanLine?->ppcb_id
                     ?? $order->makeupPlanLine?->ppcb_id
                     ?? $order->product?->ppcb_id;
+                $selectedPpcbId = array_key_exists('ppcb_id', $validated) ? $validated['ppcb_id'] : $ppcbId;
                 $finishedBatch = ProductionFinishedBatch::create([
                     'production_order_id' => $order->id,
                     'product_id' => $order->product_id,
                     'batch_number_assigned_at' => now(),
                     'batch_number_assigned_by' => auth()->id(),
                     'origin' => $order->product?->origin,
-                    'ppcb_id' => $ppcbId,
+                    'ppcb_id' => $selectedPpcbId,
                     'batch_number' => $batchNumber,
                     'provisional_batch_number' => $batchNumber,
                     'planned_quantity' => $order->planned_quantity,
@@ -1044,6 +1060,8 @@ class ProductionController extends Controller
                     'current_quantity' => 0,
                     'pending_warehouse_quantity' => 0,
                     'unit' => $order->unit,
+                    'mfg_date' => $validated['mfg_date'] ?? null,
+                    'exp_date' => $validated['exp_date'] ?? null,
                     'status' => 'planned',
                 ]);
                 $order->update(['provisional_batch_number' => $batchNumber]);
@@ -1088,11 +1106,13 @@ class ProductionController extends Controller
 
         $validated = $request->validate([
             'actual_quantity' => ['required', 'numeric', 'min:0.0001'],
-            'mfg_date' => ['nullable', 'date'],
             'packaging_loss_quantity' => ['nullable', 'numeric', 'min:0'],
             'packaging_loss_reason' => ['nullable', 'string', 'max:500'],
             'reported_returned_materials' => ['nullable', 'array'],
             'reported_returned_materials.*' => ['nullable', 'numeric', 'min:0'],
+            'issued_lot_snapshot_present' => ['nullable', 'in:1'],
+            'issued_lot_ids' => ['nullable', 'array'],
+            'issued_lot_ids.*' => ['required', 'integer', 'distinct'],
         ]);
 
         try {
@@ -1112,6 +1132,15 @@ class ProductionController extends Controller
                 $issuedLots = $lockedOrder->materials
                     ->flatMap(fn ($material) => $material->lots)
                     ->filter(fn ($allocation) => (float) $allocation->issued_quantity > 0);
+                if (isset($validated['issued_lot_snapshot_present'])) {
+                    $snapshotIds = array_map('intval', $validated['issued_lot_ids'] ?? []);
+                    $currentIds = $issuedLots->pluck('id')->map(fn ($id) => (int) $id)->all();
+                    sort($snapshotIds);
+                    sort($currentIds);
+                    if ($snapshotIds !== $currentIds) {
+                        throw new DomainException('Nguyên liệu đã thay đổi do Kho xuất bổ sung. Vui lòng kiểm tra lại các lô và lượng dự kiến trả trước khi báo sản lượng.');
+                    }
+                }
                 $submittedReturnIds = array_map('intval', array_keys($validated['reported_returned_materials'] ?? []));
                 if (array_diff($submittedReturnIds, $issuedLots->pluck('id')->map(fn ($id) => (int) $id)->all())) {
                     throw new DomainException('A returned material does not belong to this production order.');
@@ -1137,7 +1166,6 @@ class ProductionController extends Controller
                     'planned_quantity' => max((float) $outputBatch->planned_quantity, $actualOutputQuantity),
                     'initial_quantity' => $actualOutputQuantity,
                     'pending_warehouse_quantity' => $actualOutputQuantity,
-                    'mfg_date' => $validated['mfg_date'] ?? today(),
                     'status' => 'pending_qa',
                     'received_by' => auth()->id(),
                 ]);
@@ -1201,8 +1229,8 @@ class ProductionController extends Controller
     {
         abort_unless($this->userCanWorkInWarehouse(), 403);
 
-        if (! in_array($productionOrder->status, ['released', 'materials_issued'], true)) {
-            return back()->with('error', 'Giám đốc cần duyệt kế hoạch trước khi Kho xuất nguyên liệu.');
+        if (! in_array($productionOrder->status, ['released', 'materials_issued', 'production_started'], true)) {
+            return back()->with('error', 'Chỉ được xuất nguyên liệu sau khi lệnh được duyệt và trước khi Sản xuất báo sản lượng.');
         }
         if (! $productionOrder->finishedBatches()->where('status', 'planned')->where('batch_number', $productionOrder->provisional_batch_number)->exists()) {
             return back()->with('error', 'QA phải gán số lô thành phẩm cho lệnh trước khi Kho xuất nguyên liệu.');
@@ -1243,11 +1271,12 @@ class ProductionController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($productionOrder, $selected, $materialSelected, $inventoryLedger, $availability) {
+            $isSupplementary = DB::transaction(function () use ($productionOrder, $selected, $materialSelected, $inventoryLedger, $availability) {
                 $lockedOrder = ProductionOrder::whereKey($productionOrder->id)->lockForUpdate()->firstOrFail();
-                if (! in_array($lockedOrder->status, ['released', 'materials_issued'], true)) {
+                if (! in_array($lockedOrder->status, ['released', 'materials_issued', 'production_started'], true)) {
                     throw new DomainException('Lệnh sản xuất không còn chờ xuất nguyên liệu.');
                 }
+                $isSupplementary = $lockedOrder->status !== 'released';
                 if (! $lockedOrder->finishedBatches()->where('status', 'planned')->where('batch_number', $lockedOrder->provisional_batch_number)->exists()) {
                     throw new DomainException('QA phải gán số lô thành phẩm cho lệnh trước khi Kho xuất nguyên liệu.');
                 }
@@ -1260,12 +1289,12 @@ class ProductionController extends Controller
                 if ($batches->count() !== $selected->count()) {
                     throw new DomainException('Có lô nguyên liệu được chọn không tồn tại.');
                 }
-                $availability->addTo($batches);
+                $availability->addTo($batches, [], true);
 
                 $materials = [];
                 foreach ($batches as $batch) {
                     $quantity = $selected->get($batch->id);
-                    if ($quantity > (float) $batch->available_quantity + 0.0001) {
+                    if (round((float) $batch->available_quantity - $quantity, 4) < 0) {
                         throw new DomainException("Lô {$batch->batch_number} không còn đủ tồn khả dụng để xuất.");
                     }
 
@@ -1289,6 +1318,7 @@ class ProductionController extends Controller
                         ProductionOrder::class,
                         $lockedOrder->id,
                         auth()->id(),
+                        $isSupplementary ? 'Xuất bổ sung nguyên liệu sản xuất' : null,
                     );
                     $material->issued_quantity = (float) $material->issued_quantity + $quantity;
                 }
@@ -1300,9 +1330,9 @@ class ProductionController extends Controller
                         throw new DomainException('Có nguyên liệu/phụ liệu được chọn không tồn tại.');
                     }
                     $lotBalance = $row['type'] !== 'raw_material' && $row['material_lot_id']
-                        ? \App\Models\MaterialStockMovement::layerBalance($row['type'], $row['id'], $row['material_lot_id'])
-                        : \App\Models\MaterialStockMovement::lotBalance($row['type'], $row['id'], $row['batch']);
-                    if ($row['quantity'] > $lotBalance + 0.0001) {
+                        ? \App\Models\MaterialStockMovement::layerBalance($row['type'], $row['id'], $row['material_lot_id'], true)
+                        : \App\Models\MaterialStockMovement::lotBalance($row['type'], $row['id'], $row['batch'], true);
+                    if (round($lotBalance - $row['quantity'], 4) < 0) {
                         $layerLabel = $row['type'] === 'raw_material'
                             ? 'Lô ' . $row['batch']
                             : ($row['material_lot_id'] ? 'Lần nhập #' . $row['material_lot_id'] : 'Tồn cũ');
@@ -1332,7 +1362,7 @@ class ProductionController extends Controller
                         'batch_number' => $row['type'] === 'raw_material' && $row['batch'] !== '' ? $row['batch'] : null,
                         'material_lot_id' => $row['type'] === 'raw_material' ? null : $row['material_lot_id'],
                         'user_id' => auth()->id(),
-                        'note' => 'Xuất sản xuất theo lệnh ' . $lockedOrder->id,
+                        'note' => ($isSupplementary ? 'Xuất bổ sung sản xuất theo lệnh ' : 'Xuất sản xuất theo lệnh ') . $lockedOrder->id,
                     ]);
                     $material->issued_quantity = (float) $material->issued_quantity + $row['quantity'];
                 }
@@ -1345,18 +1375,22 @@ class ProductionController extends Controller
                 }
 
                 $lockedOrder->update([
-                    'status' => 'materials_issued',
-                    'materials_issued_at' => now(),
+                    'status' => $lockedOrder->status === 'released' ? 'materials_issued' : $lockedOrder->status,
+                    'materials_issued_at' => $lockedOrder->materials_issued_at ?? now(),
                 ]);
                 if ($lockedOrder->order_id) {
                     $lockedOrder->order()->update(['status' => 'processing']);
                 }
+
+                return $isSupplementary;
             });
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã xuất nguyên liệu theo lô và ghi nhận giao dịch EXPORT_PRODUCTION.');
+        return back()->with('success', $isSupplementary
+            ? 'Đã xuất bổ sung nguyên liệu theo lô và trừ kho.'
+            : 'Đã xuất nguyên liệu theo lô và ghi nhận giao dịch EXPORT_PRODUCTION.');
     }
     public function confirmProductionCompletion(Request $request, ProductionOrder $productionOrder, InventoryLedger $inventoryLedger)
     {

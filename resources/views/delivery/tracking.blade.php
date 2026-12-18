@@ -67,13 +67,13 @@
                                     @if(! $canManage)
                                         <span class="text-slate-400">Chỉ xem</span>
                                     @elseif(! $order->delivery_confirmed_at)
-                                        <form method="POST" action="{{ route('delivery-tracking.confirm', $order) }}" onsubmit="return confirm('Xác nhận khách đã nhận hàng, giao thành công?');">
+                                        <form method="POST" action="{{ route('delivery-tracking.confirm', $order) }}" data-confirm="{{ 'Xác nhận khách đã nhận hàng, giao thành công?' }}">
                                             @csrf
                                             <button class="px-3 py-1.5 bg-emerald-600 text-white text-[10px] font-bold uppercase hover:bg-emerald-700">Giao thành công</button>
                                         </form>
                                     @elseif(! $order->locked_at)
                                         <div class="flex flex-col items-stretch gap-2 min-w-[260px]">
-                                            <form method="POST" action="{{ route('delivery-tracking.lock', $order) }}" onsubmit="return confirm('Đơn đạt, khóa đơn? Sau khi khóa Kho không nhận hàng trả cho đơn này.');">
+                                            <form method="POST" action="{{ route('delivery-tracking.lock', $order) }}" data-confirm="{{ 'Đơn đạt, khóa đơn? Sau khi khóa Kho không nhận hàng trả cho đơn này.' }}">
                                                 @csrf
                                                 <button class="w-full px-3 py-1.5 bg-slate-800 text-white text-[10px] font-bold uppercase hover:bg-slate-700">Đạt · Khóa đơn</button>
                                             </form>

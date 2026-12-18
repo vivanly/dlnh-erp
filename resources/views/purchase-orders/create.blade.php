@@ -9,7 +9,7 @@
                     Purchase Order
                 </span>
             </div>
-            <a href="{{ route('purchase-orders.index') }}" class="erp-action-secondary inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-xs uppercase tracking-wider transition shadow-none">
+            <a href="{{ route('purchase-orders.index') }}" data-order-create-cancel class="erp-action-secondary inline-flex items-center gap-1.5 px-3 py-1.5 font-bold text-xs uppercase tracking-wider transition shadow-none">
                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
                 Quay lại danh sách
             </a>
@@ -150,22 +150,27 @@
                         </div>
 
                         <div class="flex justify-between items-center text-slate-700">
-                            <span>Tiền thuế (VAT / Khác):</span>
+                            <label for="tax-rate-input">Thuế VAT (%):</label>
                             <div class="w-32">
-                                <input type="number" name="tax_amount" id="tax-amount-input" class="w-full text-xs border-slate-300 rounded-none focus:border-blue-600 focus:ring-0 shadow-none py-1 text-right font-mono" value="0" min="0" step="1000">
+                                <input type="number" name="tax_rate" id="tax-rate-input" class="w-full text-xs border-slate-300 rounded-none focus:border-blue-600 focus:ring-0 shadow-none py-1 text-right font-mono" value="{{ old('tax_rate') }}" min="0" max="100" step="0.01" required>
                             </div>
+                        </div>
+
+                        <div class="flex justify-between items-center text-slate-700">
+                            <span>Tiền thuế VAT:</span>
+                            <span id="tax-amount-text" class="font-mono font-bold">—</span>
                         </div>
 
                         <div class="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
                             <span class="font-bold text-slate-800 uppercase">Tổng thanh toán:</span>
-                            <span id="grand-total-text" class="font-mono font-bold text-rose-600 text-base">0 đ</span>
+                            <span id="grand-total-text" class="font-mono font-bold text-rose-600 text-base">—</span>
                         </div>
                     </div>
                 </div>
 
                 <!-- NÚT LƯU -->
                 <div class="flex justify-end gap-2">
-                    <a href="{{ route('purchase-orders.index') }}" class="erp-action-secondary px-4 py-2 text-xs uppercase font-bold transition">
+                    <a href="{{ route('purchase-orders.index') }}" data-order-create-cancel class="erp-action-secondary px-4 py-2 text-xs uppercase font-bold transition">
                         Hủy bỏ
                     </a>
                     <button type="submit" class="erp-action-create px-5 py-2 text-xs uppercase font-bold rounded-md transition shadow-none flex items-center gap-1.5">
@@ -315,7 +320,7 @@
             calculateRowTotal(row);
         });
 
-        $(document).on('input', '#tax-amount-input', function() {
+        $(document).on('input', '#tax-rate-input', function() {
             calculateGrandTotal();
         });
 
@@ -337,16 +342,27 @@
                 subtotal += (qty * price);
             });
 
-            let tax = parseFloat($('#tax-amount-input').val()) || 0;
-            let grandTotal = subtotal + tax;
-
+            subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
             $('#subtotal-text').text(formatNumber(subtotal) + ' đ');
+            let rateInput = $('#tax-rate-input')[0];
+            if (!rateInput.value || !rateInput.validity.valid) {
+                $('#tax-amount-text, #grand-total-text').text('—');
+                return;
+            }
+            let tax = Math.round((subtotal * Number(rateInput.value) / 100 + Number.EPSILON) * 100) / 100;
+            let grandTotal = subtotal + tax;
+            $('#tax-amount-text').text(formatNumber(tax) + ' đ');
             $('#grand-total-text').text(formatNumber(grandTotal) + ' đ');
         }
 
         function formatNumber(num) {
             return num.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
         }
+
+        calculateGrandTotal();
     });
     </script>
+    @if(request()->boolean('modal'))
+        @include('shared.order-create-embedded', ['storeUrl' => route('purchase-orders.store')])
+    @endif
 </x-app-layout>

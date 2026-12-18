@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\MaterialStockMovement;
 use App\Models\Order;
 use Illuminate\Support\Collection;
 
@@ -12,9 +11,16 @@ class OrderProgressTimeline
     {
         $status = (string) $order->status;
         $items = $order->items;
-        $productionOrders = $order->productionOrders;
-        $allocations = $items->flatMap(fn ($item) => $item->lotAllocations->whereIn('status', ['reserved', 'shipped']));
-        $productionBatches = $allocations->map(fn ($allocation) => $allocation->finishedBatch)->filter()->unique('id')->values();
+        $demands = $items->flatMap(fn ($item) => $item->makeupPlanDemands);
+        $plans = $demands->map(fn ($demand) => $demand->line?->plan)->filter()->unique('id')->values();
+        $approvedPlans = $plans->whereIn('status', ['approved', 'completed']);
+        $pendingPlans = $plans->where('status', 'pending_approval');
+        $productionOrders = $order->productionOrders->concat(
+            $demands->filter(fn ($demand) => in_array($demand->line?->plan?->status, ['approved', 'completed'], true))
+                ->map(fn ($demand) => $demand->line?->productionOrder)
+                ->filter()
+        )->unique('id')->values();
+        $productionBatches = $productionOrders->flatMap(fn ($productionOrder) => $productionOrder->finishedBatches)->unique('id')->values();
         $isRawMaterialOrder = $order->order_type === 'DLT';
         $stages = [];
 
@@ -22,7 +28,7 @@ class OrderProgressTimeline
             $stages[] = compact('key', 'title', 'done', 'at', 'detail', 'applicable', 'rejected', 'started', 'by');
         };
 
-        $salesApproved = (bool) $order->sales_approved_at || ! in_array($status, ['draft', 'pending_sales_approval', 'sales_rejected'], true);
+        $salesApproved = (bool) $order->sales_approved_at;
         $add(
             'sales_approval',
             'Duyệt đơn hàng',
@@ -36,40 +42,49 @@ class OrderProgressTimeline
         );
 
         if ($isRawMaterialOrder) {
-            $movements = MaterialStockMovement::query()
-                ->whereIn('order_item_id', $items->modelKeys())
-                ->where('movement_type', 'ISSUE_SALE');
-            $issuedItemIds = (clone $movements)->distinct()->pluck('order_item_id');
-            $movement = MaterialStockMovement::query()
-                ->whereIn('order_item_id', $items->modelKeys())
-                ->where('movement_type', 'ISSUE_SALE')
-                ->latest('created_at')
-                ->first();
-            $issuedLines = $issuedItemIds->count();
-            $add(
-                'raw_material_issue',
-                'Kho xuất nguyên liệu',
-                $status === 'completed',
-                $movement?->created_at,
-                $movement ? "Đã xuất cho {$issuedLines}/{$items->count()} dòng hàng" : null
-            );
+            $movements = $items->flatMap(fn ($item) => $item->saleMovements);
+            $movement = $movements->sortByDesc('created_at')->first();
+            $issuedLines = $items->filter(fn ($item) => $item->saleMovements->isNotEmpty())->count();
         } else {
-            $afterStockCheck = in_array($status, ['pending_planning', 'pending_production_approval', 'waiting_finished_goods_receipt', 'waiting_production', 'processing', 'ready_to_ship', 'completed'], true);
-            $add('warehouse_stock', 'Kho kiểm tra tồn', (bool) $order->warehouse_stock_checked_at || $afterStockCheck, $order->warehouse_stock_checked_at, by: $order->warehouseStockCheckedBy?->name);
+            $stockCheckAgain = $status === 'pending_warehouse_check' && (bool) $order->warehouse_stock_checked_at;
+            $add(
+                'warehouse_stock',
+                'Kho xác nhận tồn và giữ lô',
+                (bool) $order->warehouse_stock_checked_at && ! $stockCheckAgain,
+                $order->warehouse_stock_checked_at,
+                $stockCheckAgain ? 'Đã kiểm tra trước đó; chờ Kho xác nhận bổ sung.' : null,
+                by: $order->warehouseStockCheckedBy?->name
+            );
 
-            $noProductionRequired = $productionOrders->isEmpty() && in_array($status, ['waiting_finished_goods_receipt', 'waiting_production', 'processing', 'ready_to_ship', 'completed'], true);
-            $planDone = (bool) $order->production_plan_approved_at || $noProductionRequired || ($productionOrders->isEmpty() && $status === 'waiting_finished_goods_receipt');
+            $noProductionRequired = $productionOrders->isEmpty() && $approvedPlans->isEmpty() && $pendingPlans->isEmpty()
+                && in_array($status, ['ready_to_ship', 'completed'], true);
+            $productionApplicable = ! $noProductionRequired;
+            $planDone = ((bool) $order->production_plan_approved_at || $approvedPlans->isNotEmpty()) && $pendingPlans->isEmpty();
+            $planDetail = $plans->isNotEmpty()
+                ? 'Kế hoạch liên quan: '.$plans->pluck('plan_code')->join(', ').' · '.$pendingPlans->count().' chờ duyệt, '.$approvedPlans->count().' đã duyệt / hoàn tất, '.$plans->where('status', 'rejected')->count().' bị từ chối.'
+                : ($noProductionRequired ? 'Không ghi nhận kế hoạch sản xuất bù cho đơn.' : null);
             $add(
                 'production_plan',
-                'Kế hoạch sản xuất / kiểm tra lượng thiếu',
+                'Kế hoạch sản xuất bù',
                 $planDone,
-                $order->production_plan_approved_at,
-                $noProductionRequired ? 'Không phát sinh lệnh sản xuất' : null,
-                ! $isRawMaterialOrder,
-                by: $order->productionPlanApprovedBy?->name
+                $order->production_plan_approved_at ?? $this->latestTimestamp($approvedPlans, 'approved_at'),
+                $planDetail,
+                $productionApplicable,
+                by: $order->productionPlanApprovedBy?->name ?? ($approvedPlans->count() === 1 ? $approvedPlans->first()->approver?->name : null)
             );
 
             $hasProduction = $productionOrders->isNotEmpty();
+            $assignedCount = $productionOrders->filter(fn ($productionOrder) => $productionOrder->provisional_batch_number
+                && $productionOrder->finishedBatches->contains('batch_number', $productionOrder->provisional_batch_number))->count();
+            $add(
+                'production_batch_assignment',
+                'QA gán số lô sản xuất',
+                $hasProduction && $assignedCount === $productionOrders->count(),
+                null,
+                $hasProduction ? "{$assignedCount}/{$productionOrders->count()} lệnh đã gán số lô" : null,
+                $productionApplicable,
+                started: $assignedCount > 0 && $assignedCount < $productionOrders->count()
+            );
             $allMaterialsIssued = $hasProduction && $productionOrders->every(fn ($productionOrder) => (bool) $productionOrder->materials_issued_at);
             $materialsIssuedCount = $productionOrders->filter(fn ($productionOrder) => (bool) $productionOrder->materials_issued_at)->count();
             $add(
@@ -78,7 +93,7 @@ class OrderProgressTimeline
                 $allMaterialsIssued,
                 $this->latestTimestamp($productionOrders, 'materials_issued_at'),
                 $hasProduction ? "{$materialsIssuedCount}/{$productionOrders->count()} lệnh đã xuất nguyên liệu" : null,
-                $hasProduction,
+                $productionApplicable,
                 false,
                 $materialsIssuedCount > 0 && ! $allMaterialsIssued
             );
@@ -91,7 +106,7 @@ class OrderProgressTimeline
                 $allReported,
                 $this->latestTimestamp($productionOrders, 'production_reported_at'),
                 $hasProduction ? "{$reportedCount}/{$productionOrders->count()} lệnh đã báo cáo" : null,
-                $hasProduction,
+                $productionApplicable,
                 false,
                 $reportedCount > 0 && ! $allReported
             );
@@ -104,7 +119,7 @@ class OrderProgressTimeline
                 $allProductionComplete,
                 $this->latestTimestamp($productionOrders, 'completed_at'),
                 $hasProduction ? "{$completedProductionCount}/{$productionOrders->count()} lệnh hoàn tất" : null,
-                $hasProduction,
+                $productionApplicable,
                 false,
                 $completedProductionCount > 0 && ! $allProductionComplete
             );
@@ -115,24 +130,25 @@ class OrderProgressTimeline
             $add(
                 'finished_batch_receipt',
                 'Kho nhập lô thành phẩm',
-                $allBatchesReceived || ($hasProducedBatches && in_array($status, ['ready_to_ship', 'completed'], true)),
+                $allBatchesReceived,
                 $this->latestTimestamp($productionBatches, 'warehouse_received_at'),
                 $hasProducedBatches ? "{$receivedCount}/{$productionBatches->count()} lô đã nhập kho" : null,
-                $hasProducedBatches,
+                $productionApplicable,
                 false,
                 $receivedCount > 0 && ! $allBatchesReceived
             );
 
             $allBatchesQcApproved = $hasProducedBatches && $productionBatches->every(fn ($batch) => (bool) $batch->qc_approved_at);
             $qcApprovedCount = $productionBatches->filter(fn ($batch) => (bool) $batch->qc_approved_at)->count();
+            $failedCount = $productionBatches->where('qc_result', 'failed')->count();
             $add(
                 'finished_batch_qc',
                 'QC duyệt phiếu kiểm nghiệm',
                 $allBatchesQcApproved,
                 $this->latestTimestamp($productionBatches, 'qc_approved_at'),
-                $hasProducedBatches ? "{$qcApprovedCount}/{$productionBatches->count()} lô đã duyệt" : null,
-                $hasProducedBatches,
-                false,
+                $hasProducedBatches ? "{$qcApprovedCount}/{$productionBatches->count()} lô đã duyệt · {$failedCount} lô không đạt" : null,
+                $productionApplicable,
+                $failedCount > 0,
                 $qcApprovedCount > 0 && ! $allBatchesQcApproved
             );
 
@@ -144,43 +160,35 @@ class OrderProgressTimeline
                 $allBatchesQaReleased,
                 $this->latestTimestamp($productionBatches, 'qa_approved_at'),
                 $hasProducedBatches ? "{$qaReleasedCount}/{$productionBatches->count()} lô đã ban hành" : null,
-                $hasProducedBatches,
+                $productionApplicable,
                 false,
                 $qaReleasedCount > 0 && ! $allBatchesQaReleased
             );
 
-            $add(
-                'warehouse_packaging',
-                'Kho đóng hàng',
-                (bool) $order->warehouse_packed_at || $status === 'completed',
-                $order->warehouse_packed_at,
-                null,
-                true
-            );
-
-            $deliveryAssignments = $order->deliveryAssignments;
-            $currentAssignment = $deliveryAssignments->whereNull('shipped_at')->sortBy('scheduled_date')->first()
-                ?? $deliveryAssignments->sortByDesc('id')->first();
-            $add(
-                'delivery_plan',
-                'Kế hoạch phân bổ xe giao hàng',
-                $deliveryAssignments->isNotEmpty() || $status === 'completed',
-                $currentAssignment?->created_at,
-                $currentAssignment ? $currentAssignment->vehicle_plate.' · '.$currentAssignment->driver_label : null,
-                true,
-                by: $currentAssignment?->assignedBy?->name
-            );
-
-            $orderedQuantity = (float) $items->sum(fn ($item) => (float) $item->quantity);
-            $shippedQuantity = (float) $items->sum(fn ($item) => (float) $item->actual_quantity);
-            $add(
-                'shipment',
-                'Kho xác nhận gửi hàng',
-                (bool) $order->warehouse_confirmed_at || $status === 'completed',
-                $order->warehouse_confirmed_at,
-                number_format($shippedQuantity, 2).' / '.number_format($orderedQuantity, 2).' đơn vị đã gửi'
-            );
         }
+
+        $add('warehouse_packaging', 'Kho đóng hàng', (bool) $order->warehouse_packed_at || $status === 'completed', $order->warehouse_packed_at);
+        $deliveryAssignments = $order->deliveryAssignments;
+        $currentAssignment = $deliveryAssignments->filter(fn ($assignment) => $assignment->belongsToCurrentPacking($order))->sortBy('scheduled_date')->first();
+        if ($status === 'completed') {
+            $currentAssignment = $deliveryAssignments->whereNotNull('shipped_at')->sortByDesc('id')->first();
+        }
+        $add(
+            'delivery_plan',
+            'Kế hoạch phân bổ xe giao hàng',
+            (bool) $currentAssignment,
+            $currentAssignment?->created_at,
+            $currentAssignment ? $currentAssignment->vehicle_plate.' · '.$currentAssignment->driver_label : null,
+            by: $currentAssignment?->assignedBy?->name
+        );
+        $shippedLines = $items->filter(fn ($item) => (float) $item->actual_quantity >= (float) $item->quantity)->count();
+        $add(
+            'shipment',
+            'Kho xác nhận gửi hàng',
+            (bool) $order->warehouse_confirmed_at || $status === 'completed',
+            $order->warehouse_confirmed_at ?? ($isRawMaterialOrder ? $movement?->created_at : null),
+            $isRawMaterialOrder && $movement ? "Đã xuất cho {$issuedLines}/{$items->count()} dòng hàng" : "{$shippedLines}/{$items->count()} dòng đã gửi đủ"
+        );
 
         $add(
             'delivery_confirmation',
@@ -201,20 +209,13 @@ class OrderProgressTimeline
             by: $order->lockedBy?->name
         );
 
-        $activeKey = $this->activeStage($order, $productionOrders);
+        $activeKey = $this->activeStage($order, $productionOrders, $pendingPlans, $productionBatches);
 
         return collect($stages)->map(function (array $stage) use ($activeKey, $status): array {
-            // A completed order is only marked completed after shipment. Older orders may
-            // lack individual stage timestamps, so use the final order status as the
-            // source of truth instead of leaving those stages as "pending".
-            if ($status === 'completed' && $stage['applicable'] && ! $stage['done'] && ! in_array($stage['key'], ['delivery_confirmation', 'order_lock'], true)) {
-                $stage['done'] = true;
-                $stage['detail'] = 'Hoàn tất theo trạng thái đơn hàng';
-            }
-
             $stage['state'] = match (true) {
                 ! $stage['applicable'] => 'skipped',
                 $stage['rejected'] => 'rejected',
+                $status === 'pending_planning' && $stage['key'] === 'production_plan' && $stage['key'] === $activeKey => 'active',
                 $stage['done'] => 'completed',
                 $stage['key'] === $activeKey => 'active',
                 $stage['started'] => 'active',
@@ -225,21 +226,52 @@ class OrderProgressTimeline
         })->all();
     }
 
-    private function activeStage(Order $order, Collection $productionOrders): ?string
+    private function activeStage(Order $order, Collection $productionOrders, Collection $pendingPlans, Collection $productionBatches): ?string
     {
         return match ($order->status) {
             'draft', 'pending_sales_approval', 'sales_rejected' => 'sales_approval',
-            'pending_material_issue' => 'raw_material_issue',
+            'pending_material_issue' => 'warehouse_packaging',
             'pending_warehouse_check' => 'warehouse_stock',
-            'pending_planning' => 'production_plan',
+            'pending_planning' => $this->makeupStage($productionOrders, $pendingPlans, $productionBatches),
             'pending_production_approval' => 'production_plan',
-            'waiting_production' => 'materials_issue',
+            'waiting_production' => $this->makeupStage($productionOrders, $pendingPlans, $productionBatches),
             'processing' => $productionOrders->contains(fn ($productionOrder) => ! $productionOrder->materials_issued_at) ? 'materials_issue' : 'production_output',
-            'waiting_finished_goods_receipt' => $productionOrders->contains(fn ($productionOrder) => $productionOrder->status === 'completed') || $order->items->flatMap(fn ($item) => $item->lotAllocations)->contains(fn ($allocation) => $allocation->finishedBatch && ! $allocation->finishedBatch->warehouse_received_at) ? 'finished_batch_receipt' : 'production_completion',
+            'waiting_finished_goods_receipt' => $this->makeupStage($productionOrders, $pendingPlans, $productionBatches),
             'ready_to_ship' => $this->readyToShipStage($order),
             'completed' => ! $order->delivery_confirmed_at ? 'delivery_confirmation' : (! $order->locked_at ? 'order_lock' : null),
             default => null,
         };
+    }
+
+    private function makeupStage(Collection $productionOrders, Collection $pendingPlans, Collection $productionBatches): string
+    {
+        if ($pendingPlans->isNotEmpty() || $productionOrders->isEmpty()) {
+            return 'production_plan';
+        }
+        if ($productionOrders->contains(fn ($productionOrder) => ! $productionOrder->provisional_batch_number
+            || ! $productionOrder->finishedBatches->contains('batch_number', $productionOrder->provisional_batch_number))) {
+            return 'production_batch_assignment';
+        }
+        if ($productionOrders->contains(fn ($productionOrder) => ! $productionOrder->materials_issued_at)) {
+            return 'materials_issue';
+        }
+        if ($productionOrders->contains(fn ($productionOrder) => ! $productionOrder->production_reported_at)) {
+            return 'production_output';
+        }
+        if ($productionOrders->contains(fn ($productionOrder) => ! $productionOrder->completed_at)) {
+            return 'production_completion';
+        }
+        if ($productionBatches->isEmpty() || $productionBatches->contains(fn ($batch) => ! $batch->warehouse_received_at)) {
+            return 'finished_batch_receipt';
+        }
+        if ($productionBatches->contains(fn ($batch) => ! $batch->qc_approved_at)) {
+            return 'finished_batch_qc';
+        }
+        if ($productionBatches->contains(fn ($batch) => ! $batch->qa_approved_at)) {
+            return 'finished_batch_qa_release';
+        }
+
+        return 'production_plan';
     }
 
     private function readyToShipStage(Order $order): string
@@ -247,7 +279,7 @@ class OrderProgressTimeline
         if (! $order->warehouse_packed_at) {
             return 'warehouse_packaging';
         }
-        if (! $order->deliveryAssignments->contains(fn ($assignment) => $assignment->shipped_at === null)) {
+        if (! $order->deliveryAssignments->contains(fn ($assignment) => $assignment->belongsToCurrentPacking($order))) {
             return 'delivery_plan';
         }
 

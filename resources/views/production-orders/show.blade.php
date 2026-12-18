@@ -57,17 +57,44 @@
                     @forelse($productionOrder->allFinishedBatches as $finishedBatch)
                         <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
                             <strong class="font-mono">{{ $finishedBatch->batch_number }}</strong>
-                            <span>Kế hoạch {{ number_format((float) $finishedBatch->planned_quantity, 4) }} {{ $finishedBatch->unit }} · Sản lượng ghi nhận {{ number_format((float) $finishedBatch->initial_quantity, 4) }} · {{ ['planned' => 'Đã gán số lô', 'pending_qa' => 'Chờ xử lý chất lượng', 'active' => 'Đã nhập kho', 'closed' => 'Đã đóng lô'][$finishedBatch->status] ?? $finishedBatch->status }}</span>
+                            <span>
+                                Kế hoạch {{ number_format((float) $finishedBatch->planned_quantity, 4) }} {{ $finishedBatch->unit }}
+                                · Sản lượng ghi nhận {{ number_format((float) $finishedBatch->initial_quantity, 4) }}
+                                · NSX {{ optional($finishedBatch->mfg_date)->format('d/m/Y') ?: '---' }}
+                                · HSD {{ optional($finishedBatch->exp_date)->format('d/m/Y') ?: '---' }}
+                                · PPCB {{ $finishedBatch->ppcb ? $finishedBatch->ppcb->ma.' · '.$finishedBatch->ppcb->ten_ppcb : '---' }}
+                                · {{ ['planned' => 'Đã gán số lô', 'pending_qa' => 'Chờ xử lý chất lượng', 'active' => 'Đã nhập kho', 'closed' => 'Đã đóng lô'][$finishedBatch->status] ?? $finishedBatch->status }}
+                            </span>
                         </div>
                     @empty
                         <div class="p-3 text-xs text-slate-500">Chưa gán số lô. Kho không thể xuất nguyên liệu cho đến khi QA hoàn tất bước này.</div>
                     @endforelse
                 </div>
                 @if($workArea === 'qa' && $canManageLots && $productionOrder->status === 'released' && !$productionOrder->materials_issued_at && $productionOrder->allFinishedBatches->isEmpty())
-                    <form method="POST" action="{{ route('production-orders.assign-batch-number', $productionOrder) }}" class="flex flex-wrap items-end gap-2 border-t border-slate-200 bg-blue-50 p-3">
+                    @php
+                        $defaultPpcbId = $productionOrder->orderItem?->ppcb_id
+                            ?? $productionOrder->monthlyPlanLine?->ppcb_id
+                            ?? $productionOrder->makeupPlanLine?->ppcb_id
+                            ?? $productionOrder->product?->ppcb_id;
+                    @endphp
+                    <form method="POST" action="{{ route('production-orders.assign-batch-number', $productionOrder) }}" class="grid grid-cols-1 items-end gap-2 border-t border-slate-200 bg-blue-50 p-3 sm:grid-cols-2 xl:grid-cols-5">
                         @csrf
-                        <label class="min-w-64 flex-1 text-xs font-semibold text-slate-700">QA gán số lô theo SOP đã phê duyệt
+                        <label class="text-xs font-semibold text-slate-700">QA gán số lô theo SOP đã phê duyệt
                             <input name="batch_number" value="{{ old('batch_number') }}" required maxlength="255" autocomplete="off" class="mt-1 block w-full border-slate-300 font-mono text-xs" placeholder="Nhập số lô sản xuất">
+                        </label>
+                        <label class="text-xs font-semibold text-slate-700">Phương pháp chế biến
+                            <select name="ppcb_id" class="mt-1 block w-full border-slate-300 text-xs">
+                                <option value="">-- Chọn phương pháp --</option>
+                                @foreach($ppcbs as $ppcb)
+                                    <option value="{{ $ppcb->id }}" @selected((string) old('ppcb_id', $defaultPpcbId) === (string) $ppcb->id)>{{ $ppcb->ma }} · {{ $ppcb->ten_ppcb }}</option>
+                                @endforeach
+                            </select>
+                        </label>
+                        <label class="text-xs font-semibold text-slate-700">Ngày sản xuất
+                            <input type="date" name="mfg_date" value="{{ old('mfg_date') }}" class="mt-1 block w-full border-slate-300 text-xs">
+                        </label>
+                        <label class="text-xs font-semibold text-slate-700">Hạn sử dụng
+                            <input type="date" name="exp_date" value="{{ old('exp_date') }}" class="mt-1 block w-full border-slate-300 text-xs">
                         </label>
                         <button class="bg-blue-700 px-3 py-2 text-xs font-bold uppercase text-white hover:bg-blue-800">Gán số lô trước sản xuất</button>
                     </form>
@@ -99,20 +126,124 @@
                 </section>
             @endif
 
-            @if($workArea === 'warehouse' && $canIssueMaterials && in_array($productionOrder->status, ['released', 'materials_issued'], true) && !$hasAssignedBatch)
+            @if($workArea === 'warehouse' && $canIssueMaterials && in_array($productionOrder->status, ['released', 'materials_issued', 'production_started'], true) && !$hasAssignedBatch)
                 <div class="border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Chờ QA gán số lô thành phẩm hợp lệ trước khi xuất nguyên liệu.</div>
             @endif
-            @if($workArea === 'warehouse' && $canIssueMaterials && in_array($productionOrder->status, ['released', 'materials_issued'], true) && $hasAssignedBatch)
-                <form method="POST" action="{{ route('production-orders.issue-materials', $productionOrder) }}" class="bg-white border border-slate-300" onsubmit="return confirm('Xác nhận phiếu xuất nguyên liệu theo số lượng thực tế?');">
+            @if($workArea === 'warehouse' && $canIssueMaterials && in_array($productionOrder->status, ['released', 'materials_issued', 'production_started'], true) && $hasAssignedBatch)
+                @php $isSupplementaryIssue = $productionOrder->status !== 'released'; @endphp
+                <form method="POST" action="{{ route('production-orders.issue-materials', $productionOrder) }}" class="bg-white border border-slate-300" data-confirm="{{ $isSupplementaryIssue ? 'Xác nhận xuất bổ sung nguyên liệu theo số lượng thực tế?' : 'Xác nhận phiếu xuất nguyên liệu theo số lượng thực tế?' }}">
                     @csrf
                     <div class="p-3 bg-amber-50 border-b border-amber-200">
-                        <h3 class="text-xs font-bold uppercase text-amber-900">Kho xác nhận phiếu xuất nguyên liệu sản xuất</h3>
-                        <p class="mt-1 text-xs text-amber-800">Dược liệu thô chọn theo lô NCC; nguyên liệu, phụ liệu, tá dược và bao bì được xuất FIFO theo từng lần nhập. Nhập số lượng thực xuất cho từng dòng; có thể lập nhiều phiếu để xuất bổ sung.</p>
+                        <h3 class="text-xs font-bold uppercase text-amber-900">{{ $isSupplementaryIssue ? 'Kho xuất bổ sung nguyên liệu sản xuất' : 'Kho xác nhận phiếu xuất nguyên liệu sản xuất' }}</h3>
+                        <p class="mt-1 text-xs text-amber-800">{{ $isSupplementaryIssue ? 'Chỉ nhập lượng xuất thêm; số lượng sẽ được cộng vào lượng đã xuất trước đó.' : 'Dược liệu thô chọn theo lô NCC; nguyên liệu, phụ liệu, tá dược và bao bì được xuất FIFO theo từng lần nhập. Nhập số lượng thực xuất cho từng dòng; có thể lập nhiều phiếu để xuất bổ sung.' }}</p>
                     </div>
                     <div class="divide-y divide-slate-200">
+                        @php
+                            $rawMaterialGroups = $materialLots->where('type', 'raw_material')->groupBy('id');
+                            $oldRawIds = collect(old('material_lots', []))
+                                ->filter(fn ($row) => ($row['type'] ?? null) === 'raw_material' && (float) ($row['quantity'] ?? 0) > 0)
+                                ->pluck('id')->map(fn ($id) => (int) $id)->filter(fn ($id) => $rawMaterialGroups->has($id))->unique()->values();
+                        @endphp
+                        <div class="p-3" id="raw-material-picker">
+                            <h4 class="mb-2 text-xs font-bold uppercase text-slate-700">Dược liệu thô theo lô NCC</h4>
+                            @if($rawMaterials->isNotEmpty())
+                                <label class="block text-xs font-semibold text-slate-700">Tìm dược liệu theo tên hoặc mã</label>
+                                <div class="mt-1 sm:max-w-md">
+                                    <select id="raw-material-search" aria-label="Tìm dược liệu theo tên hoặc mã" class="w-full border-slate-300 text-xs">
+                                        <option value="">-- Chọn hoặc tìm dược liệu --</option>
+                                    @foreach($rawMaterials as $item)
+                                        <option value="{{ $item->id }}">{{ $item->name }} · {{ $item->sku ?: '---' }}{{ $rawMaterialGroups->has($item->id) ? '' : ' · Chưa có tồn kho' }}</option>
+                                    @endforeach
+                                    </select>
+                                </div>
+                                <p data-raw-hint @if($oldRawIds->isNotEmpty()) hidden @endif class="mt-2 text-xs text-slate-500">Tìm trong danh mục dược liệu để xem các lô còn tồn; mặt hàng chưa có tồn chỉ được tra cứu.</p>
+                                <p data-raw-unavailable hidden class="mt-2 text-xs font-semibold text-amber-800" role="status"></p>
+                                <noscript><p class="mt-2 text-xs text-rose-700">Cần bật JavaScript để tìm và chọn dược liệu.</p></noscript>
+                                @foreach($rawMaterialGroups as $group)
+                                    @php $item = $group->first()->item; @endphp
+                                    <fieldset data-raw-group="{{ $item->id }}" @if(!$oldRawIds->contains((int) $item->id)) hidden disabled style="display: none" @endif class="mt-3 border border-slate-200 p-2">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                            <strong>{{ $item->name }} · {{ $item->sku ?: '---' }}</strong>
+                                            <button type="button" data-raw-remove class="text-rose-700">Bỏ chọn dược liệu</button>
+                                        </div>
+                                        <div class="overflow-x-auto">
+                                            <table class="mt-2 w-full min-w-[700px] border border-slate-200 text-left text-xs">
+                                                <thead class="bg-slate-100 uppercase text-slate-600"><tr><th class="p-2">Lô NCC</th><th class="p-2">NSX</th><th class="p-2">HSD</th><th class="p-2">Nhập kho đầu tiên</th><th class="p-2 text-right">Tồn</th><th class="p-2 text-right">Số lượng xuất</th></tr></thead>
+                                                <tbody class="divide-y divide-slate-200">
+                                                    @foreach($group as $lot)
+                                                        @php $key = 'raw_'.$item->id.'_'.hash('sha256', $lot->batch); @endphp
+                                                        <tr>
+                                                            <td class="p-2 font-mono font-semibold">{{ $lot->batch ?: '(không số lô)' }}</td>
+                                                            <td class="p-2">{{ $lot->mfg_date ? \Illuminate\Support\Carbon::parse($lot->mfg_date)->format('d/m/Y') : '---' }}</td>
+                                                            <td class="p-2">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : '---' }}</td>
+                                                            <td class="p-2">{{ $lot->first_received_at ? \Illuminate\Support\Carbon::parse($lot->first_received_at)->format('d/m/Y') : '---' }}</td>
+                                                            <td class="p-2 text-right font-mono">{{ number_format($lot->balance, 4) }} {{ $item->unit }}</td>
+                                                            <td class="p-2">
+                                                                <input type="hidden" name="material_lots[{{ $key }}][type]" value="raw_material">
+                                                                <input type="hidden" name="material_lots[{{ $key }}][id]" value="{{ $item->id }}">
+                                                                <input type="hidden" name="material_lots[{{ $key }}][batch]" value="{{ $lot->batch }}">
+                                                                <input type="number" name="material_lots[{{ $key }}][quantity]" value="{{ old('material_lots.'.$key.'.quantity', 0) }}" min="0" max="{{ $lot->balance }}" step="0.0001" aria-label="Số lượng xuất lô {{ $lot->batch ?: '(không số lô)' }} · {{ $item->name }}" class="w-28 border-slate-300 text-right font-mono text-xs">
+                                                            </td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </fieldset>
+                                @endforeach
+                            @else
+                                <p class="text-xs text-slate-500">Chưa có dược liệu thô trong danh mục.</p>
+                            @endif
+                        </div>
+                        @if($rawMaterials->isNotEmpty())
+                            <script>
+                                (() => {
+                                    const picker = document.getElementById('raw-material-picker');
+                                    const search = picker.querySelector('#raw-material-search');
+                                    const groups = [...picker.querySelectorAll('[data-raw-group]')];
+                                    const items = [...search.options].filter(option => option.value).map(option => ({ id: option.value, text: option.text }));
+                                    const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').trim();
+                                    const show = (element, visible) => {
+                                        element.hidden = !visible;
+                                        element.style.display = visible ? '' : 'none';
+                                    };
+                                    const updateHint = () => {
+                                        show(picker.querySelector('[data-raw-hint]'), groups.every(group => group.disabled));
+                                    };
+                                    window.initAjaxAutocomplete(search, {
+                                        placeholder: '-- Chọn hoặc tìm dược liệu --',
+                                        noResultsText: 'Không tìm thấy dược liệu chưa được chọn.',
+                                        clearAfterSelect: true,
+                                        searchItems: query => items.filter(item => {
+                                            const group = groups.find(candidate => candidate.dataset.rawGroup === item.id);
+                                            return (!group || group.disabled) && normalize(item.text).includes(normalize(query));
+                                        }),
+                                        onSelect: item => {
+                                            const group = groups.find(candidate => candidate.dataset.rawGroup === item.id);
+                                            const unavailable = picker.querySelector('[data-raw-unavailable]');
+                                            if (!group) {
+                                                unavailable.textContent = `${item.text}. Không có lô còn tồn để xuất.`;
+                                                show(unavailable, true);
+                                                return;
+                                            }
+                                            show(unavailable, false);
+                                            group.disabled = false;
+                                            show(group, true);
+                                            updateHint();
+                                        }
+                                    });
+                                    groups.forEach(group => group.querySelector('[data-raw-remove]').addEventListener('click', () => {
+                                        group.disabled = true;
+                                        group.querySelectorAll('input[type="number"]').forEach(input => { input.value = '0'; });
+                                        show(group, false);
+                                        updateHint();
+                                    }));
+                                })();
+                            </script>
+                        @endif
                         <div class="p-3">
-                            <h4 class="mb-2 text-xs font-bold uppercase text-slate-700">Dược liệu thô theo lô NCC · các vật tư khác theo FIFO</h4>
-                            @forelse($materialLots->groupBy(fn ($l) => $l->type . '|' . $l->id) as $group)
+                            <h4 class="mb-2 text-xs font-bold uppercase text-slate-700">Vật tư khác theo FIFO</h4>
+                            @forelse($materialLots->where('type', '!=', 'raw_material')->groupBy(fn ($l) => $l->type . '|' . $l->id) as $group)
                                 @php
                                     $first = $group->first();
                                     $origin = trim((string) ($first->item->origin ?? ''));
@@ -149,13 +280,13 @@
                         </div>
                     </div>
                     <div class="p-3 border-t border-slate-200 flex justify-end">
-                        <button class="px-4 py-2 bg-amber-600 text-xs font-bold uppercase text-white hover:bg-amber-700">Lập phiếu xuất và trừ kho</button>
+                        <button class="px-4 py-2 bg-amber-600 text-xs font-bold uppercase text-white hover:bg-amber-700">{{ $isSupplementaryIssue ? 'Xuất bổ sung và trừ kho' : 'Lập phiếu xuất và trừ kho' }}</button>
                     </div>
                 </form>
             @endif
 
             @if($workArea === 'production' && $canWorkInProduction && $productionOrder->status === 'materials_issued')
-                <form method="POST" action="{{ route('production-orders.start-production', $productionOrder) }}" class="flex items-center justify-between gap-3 border border-emerald-300 bg-emerald-50 p-4" onsubmit="return confirm('Xác nhận lệnh đã bắt đầu sản xuất? Sau đó mới được in nhãn.');">
+                <form method="POST" action="{{ route('production-orders.start-production', $productionOrder) }}" class="flex items-center justify-between gap-3 border border-emerald-300 bg-emerald-50 p-4" data-confirm="{{ 'Xác nhận lệnh đã bắt đầu sản xuất? Sau đó mới được in nhãn.' }}">
                     @csrf
                     <span class="text-xs text-emerald-900">Kho đã xuất nguyên liệu. Sản xuất xác nhận bắt đầu để mở quyền in nhãn.</span>
                     <button class="whitespace-nowrap bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Bắt đầu sản xuất</button>
@@ -169,7 +300,7 @@
                         <p class="mt-1 text-[11px] font-semibold text-slate-700">Mã sản phẩm theo lệnh: <span class="font-mono text-blue-700">{{ $productionOrder->product->sku ?: '---' }}</span></p>
                     </div>
                     @if(!$packagingSpecs)
-                        <p class="border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">Đơn bán chưa có QCĐG tham khảo. Có thể nhập QCĐG bổ sung bên dưới.</p>
+                        <p class="border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">{{ $productionOrder->production_monthly_plan_line_id ? 'Lệnh kế hoạch tháng không có QCĐG tham khảo từ đơn bán. Nhập QCĐG và gửi yêu cầu nhãn trước khi đóng gói, báo sản lượng.' : 'Đơn bán chưa có QCĐG tham khảo. Có thể nhập QCĐG bổ sung bên dưới.' }}</p>
                     @endif
                     <form method="POST" action="{{ route('production-orders.label-requests.store', $productionOrder) }}" class="space-y-2 border border-slate-200 p-3">
                         @csrf
@@ -253,12 +384,14 @@
                     @if($productionLabelRequests->isNotEmpty())
                         <div class="overflow-x-auto">
                             <table class="w-full min-w-[700px] border-collapse text-left text-xs">
-                                <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Yêu cầu / QCĐG</th><th class="p-2 text-right">Cần in</th><th class="p-2 text-right">Đã in</th><th class="p-2 text-right">Đã cấp từ kho nhãn</th><th class="p-2 text-right">Đã đóng gói</th><th class="p-2">Trạng thái</th></tr></thead>
+                                <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2">Yêu cầu / QCĐG</th><th class="p-2 text-right">Cần in</th><th class="p-2 text-right">Đã in</th><th class="p-2 text-right">Đã cấp từ kho nhãn</th><th class="p-2 text-right">Đã đóng gói</th><th class="p-2 text-right">Còn phải cấp</th><th class="p-2">Trạng thái</th></tr></thead>
                                 <tbody class="divide-y divide-slate-200">
                                     @foreach($productionLabelRequests as $labelRequest)
                                         @foreach($labelRequest->lines as $line)
                                             @php
                                                 $stats = $line->label_stats;
+                                                $remainingToIssue = max(0, (int) $line->labels_requested - $stats['issued']);
+                                                $availableToPackage = max(0, $stats['issued'] - $stats['packaged']);
                                             @endphp
                                             <tr>
                                                 <td class="p-2 font-mono">YC #{{ $labelRequest->id }} · {{ $line->pack_spec }}</td>
@@ -266,7 +399,12 @@
                                                 <td class="p-2 text-right font-mono">{{ number_format($stats['printed']) }}</td>
                                                 <td class="p-2 text-right font-mono">{{ number_format($stats['issued']) }}</td>
                                                 <td class="p-2 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
-                                                <td class="p-2">{{ $stats['packaged'] >= $line->labels_requested ? 'Đã đóng gói đủ' : (($stats['printed'] < $line->labels_requested || $stats['issued'] < $line->labels_requested) ? 'Chờ In nhãn cấp phát đủ' : 'Chờ xác nhận đóng gói') }}</td>
+                                                <td class="p-2 text-right font-mono text-amber-700">{{ number_format($remainingToIssue) }}</td>
+                                                <td class="p-2">{{ $stats['packaged'] >= $line->labels_requested
+                                                    ? 'Đã đóng gói đủ'
+                                                    : ($availableToPackage > 0
+                                                        ? 'Có thể đóng gói '.$availableToPackage
+                                                        : ($stats['printed'] < $line->labels_requested ? 'Chờ in nhãn' : 'Chờ cấp nhãn')) }}</td>
                                             </tr>
                                         @endforeach
                                     @endforeach
@@ -293,7 +431,7 @@
                                 <button class="bg-emerald-700 px-3 py-2 text-[11px] font-bold uppercase text-white hover:bg-emerald-600">Ghi nhận đóng gói</button>
                             </form>
                         @else
-                            <p class="border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Chỉ xác nhận đóng gói sau khi bộ phận nhãn đã in và cấp phát đủ số nhãn yêu cầu.</p>
+                            <p class="border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Chưa có nhãn đã cấp còn lại để xác nhận. Có thể đóng gói từng phần theo số nhãn đã cấp; số còn thiếu vẫn được theo dõi ở bảng trên.</p>
                         @endif
                     @endif
                 </section>
@@ -312,7 +450,7 @@
                 </section>
             @endif
             @if($workArea === 'warehouse' && $canIssueMaterials && $productionOrder->status === 'production_reported')
-                <form method="POST" action="{{ route('production-orders.confirm-completion', $productionOrder) }}" class="bg-white border border-slate-300 p-4 space-y-3" onsubmit="return confirm('Xác nhận lượng nguyên liệu trả kho và hoàn thành lệnh sản xuất?');">
+                <form method="POST" action="{{ route('production-orders.confirm-completion', $productionOrder) }}" class="bg-white border border-slate-300 p-4 space-y-3" data-confirm="{{ 'Xác nhận lượng nguyên liệu trả kho và hoàn thành lệnh sản xuất?' }}">
                     @csrf
                     <div class="border-b border-slate-200 p-3">
                         <h3 class="text-xs font-bold uppercase text-emerald-900">Kho kiểm tra và xác nhận hoàn thành lệnh</h3>

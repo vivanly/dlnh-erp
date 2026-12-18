@@ -7,6 +7,11 @@ use App\Models\PurchaseOrderItem;
 use App\Models\Supplier;
 use App\Models\Product;
 use App\Models\CatalogItem;
+use App\Models\MaterialLot;
+use App\Models\MaterialReceipt;
+use App\Models\SupplierReturnOrder;
+use App\Services\PurchaseOrderWorkflow;
+use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -54,6 +59,9 @@ class PurchaseOrderController extends Controller
             'items.accessory',
             'items.excipient',
             'items.packagingMaterial',
+            'items.materialLots.supplierReturns',
+            'items.materialMovements',
+            'items.goodsReceiptItems',
         ])->orderBy('id', 'desc');
 
         // Lọc theo từ khóa (Mã PO hoặc Tên Nhà cung cấp)
@@ -79,6 +87,9 @@ class PurchaseOrderController extends Controller
 
         // Giữ nguyên tham số bộ lọc khi phân trang
         $purchaseOrders = $query->paginate($this->perPage($request))->appends($request->query());
+        $purchaseOrders->getCollection()->each(function (PurchaseOrder $order) {
+            $order->setAttribute('workflow_state', app(\App\Services\PurchaseOrderWorkflow::class)->snapshot($order));
+        });
             
         $canManageLockedPurchaseOrders = $this->isItOrAdminPermission();
         $canApprovePurchaseOrder = auth()->user()->canApprovePurchaseOrder();
@@ -117,6 +128,9 @@ class PurchaseOrderController extends Controller
     {
         // Kiểm tra phân quyền: Chỉ nhân viên Kinh doanh hoặc IT mới được lưu đơn mua hàng
         if (!$this->checkSalesOrItPermission()) {
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                return response()->json(['message' => 'Chỉ bộ phận Kinh doanh hoặc IT mới có quyền tạo đơn mua hàng.'], 403);
+            }
             return redirect()->route('purchase-orders.index')
                 ->with('error', 'Chỉ bộ phận Kinh doanh hoặc IT mới có quyền tạo đơn mua hàng.');
         }
@@ -137,6 +151,7 @@ class PurchaseOrderController extends Controller
             'order_date' => 'required|date',
             'expected_delivery_date' => 'nullable|date',
             'notes' => 'nullable|string',
+            'tax_rate' => 'required|numeric|min:0|max:100|decimal:0,2',
             'items' => 'required|array|min:1',
             'items.*.item_type' => 'required|in:DLT,NL,PL,TD,BB,raw_material,ingredient,accessory,excipient,packaging',
             'items.*.item_id' => ['required', 'integer', function ($attribute, $value, $fail) use ($request) {
@@ -152,6 +167,11 @@ class PurchaseOrderController extends Controller
             'po_number.unique' => 'Mã đơn mua hàng này đã tồn tại trong hệ thống.',
             'supplier_id.required' => 'Vui lòng chọn nhà cung cấp.',
             'items.required' => 'Đơn mua hàng phải có ít nhất một vị thuốc.',
+            'tax_rate.required' => 'Vui lòng nhập thuế suất VAT (%).',
+            'tax_rate.numeric' => 'Thuế suất VAT phải là số.',
+            'tax_rate.min' => 'Thuế suất VAT phải từ 0% đến 100%.',
+            'tax_rate.max' => 'Thuế suất VAT phải từ 0% đến 100%.',
+            'tax_rate.decimal' => 'Thuế suất VAT có tối đa 2 chữ số thập phân.',
         ]);
 
         try {
@@ -162,6 +182,8 @@ class PurchaseOrderController extends Controller
                 $subtotal += $item['quantity'] * $item['unit_price'];
             }
 
+            $subtotal = round($subtotal, 2);
+            $taxAmount = round($subtotal * (float) $request->tax_rate / 100, 2);
             $poNumber = trim($request->po_number);
 
             $purchaseOrder = PurchaseOrder::create([
@@ -172,8 +194,9 @@ class PurchaseOrderController extends Controller
                 'expected_delivery_date' => $request->expected_delivery_date,
                 'status' => 'draft', // Khởi tạo ở trạng thái Nháp
                 'subtotal' => $subtotal,
-                'tax_amount' => $subtotal * 0.05,
-                'grand_total' => $subtotal * 1.05,
+                'tax_rate' => $request->tax_rate,
+                'tax_amount' => $taxAmount,
+                'grand_total' => $subtotal + $taxAmount,
                 'notes' => $request->notes,
             ]);
 
@@ -190,10 +213,17 @@ class PurchaseOrderController extends Controller
 
             DB::commit();
 
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                return response()->json(['message' => 'Tạo đơn nháp mua dược liệu thành công! Mã PO: ' . $poNumber], 201);
+            }
             return redirect()->route('purchase-orders.index')->with('success', 'Tạo đơn nháp mua dược liệu thành công! Mã PO: ' . $poNumber);
 
         } catch (\Exception $e) {
             DB::rollBack();
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                report($e);
+                return response()->json(['message' => 'Không thể tạo đơn mua hàng. Vui lòng thử lại.'], 500);
+            }
             return back()->withErrors(['error' => 'Lỗi hệ thống: ' . $e->getMessage()])->withInput();
         }
     }
@@ -252,6 +282,7 @@ class PurchaseOrderController extends Controller
             'order_date' => 'required|date',
             'expected_delivery_date' => 'nullable|date',
             'notes' => 'nullable|string',
+            'tax_rate' => 'required|numeric|min:0|max:100|decimal:0,2',
             'items' => 'required|array|min:1',
             'items.*.item_type' => 'required|in:DLT,NL,PL,TD,BB,raw_material,ingredient,accessory,excipient,packaging',
             'items.*.item_id' => ['required', 'integer', function ($attribute, $value, $fail) use ($request) {
@@ -262,6 +293,12 @@ class PurchaseOrderController extends Controller
             }],
             'items.*.quantity' => 'required|numeric|min:0.01',
             'items.*.unit_price' => 'required|numeric|min:0',
+        ], [
+            'tax_rate.required' => 'Vui lòng nhập thuế suất VAT (%).',
+            'tax_rate.numeric' => 'Thuế suất VAT phải là số.',
+            'tax_rate.min' => 'Thuế suất VAT phải từ 0% đến 100%.',
+            'tax_rate.max' => 'Thuế suất VAT phải từ 0% đến 100%.',
+            'tax_rate.decimal' => 'Thuế suất VAT có tối đa 2 chữ số thập phân.',
         ]);
 
         try {
@@ -278,14 +315,18 @@ class PurchaseOrderController extends Controller
                 $subtotal += $item['quantity'] * $item['unit_price'];
             }
 
+            $subtotal = round($subtotal, 2);
+            $taxAmount = round($subtotal * (float) $request->tax_rate / 100, 2);
+
             $purchaseOrder->update([
                 'po_number' => trim($request->po_number),
                 'supplier_id' => $request->supplier_id,
                 'order_date' => $request->order_date,
                 'expected_delivery_date' => $request->expected_delivery_date,
                 'subtotal' => $subtotal,
-                'tax_amount' => $subtotal * 0.05,
-                'grand_total' => $subtotal * 1.05,
+                'tax_rate' => $request->tax_rate,
+                'tax_amount' => $taxAmount,
+                'grand_total' => $subtotal + $taxAmount,
                 'notes' => $request->notes,
             ]);
 
@@ -402,6 +443,72 @@ class PurchaseOrderController extends Controller
         }
     }
 
+    public function resolveQualityIssue(Request $request, PurchaseOrder $purchaseOrder, MaterialLot $materialLot)
+    {
+        abort_unless($this->checkSalesOrItPermission(), 403);
+        $data = $request->validate(['decision' => ['required', 'in:close,replace']]);
+
+        try {
+            DB::transaction(function () use ($purchaseOrder, $materialLot, $data) {
+                $order = PurchaseOrder::whereKey($purchaseOrder->id)->lockForUpdate()->firstOrFail();
+                $lot = MaterialLot::whereKey($materialLot->id)
+                    ->whereHas('purchaseOrderItem', fn ($query) => $query->where('purchase_order_id', $order->id))
+                    ->lockForUpdate()->firstOrFail();
+                if ($lot->status !== 'pending_purchase_decision') {
+                    throw new DomainException('Lô không còn chờ Kinh doanh quyết định.');
+                }
+                $passedQuantity = (float) $lot->qc_passed_quantity;
+                if ($data['decision'] === 'replace' && $passedQuantity > 0) {
+                    $failureStage = $lot->qc_failure_stage;
+                    if (! in_array($failureStage, ['sensory_inspection', 'laboratory_inspection'], true)) {
+                        throw new DomainException('Lô thuộc luồng QC cũ đã ngừng; không thể tiếp tục xử lý phần đạt.');
+                    }
+                    $passed = $lot->replicate();
+                    $passed->parent_lot_id = $lot->id;
+                    $passed->quantity = $passedQuantity;
+                    $passed->qc_passed_quantity = null;
+                    $passed->qc_failure_stage = null;
+                    $passed->qc_note = 'Phần QC đạt được Kinh doanh đồng ý tiếp nhận.';
+                    $passed->status = match ($failureStage) {
+                        'sensory_inspection' => 'pending_lab_inspection',
+                        'laboratory_inspection' => 'qc_passed_pending_receipt',
+                    };
+                    $passed->save();
+                    $inspectionStages = match ($failureStage) {
+                        'sensory_inspection' => ['passed_part_sensory'],
+                        'laboratory_inspection' => ['sensory_inspection', 'passed_part_laboratory'],
+                    };
+                    foreach ($lot->inspections()->whereIn('inspection_stage', $inspectionStages)->get() as $inspection) {
+                        $copy = $inspection->replicate();
+                        $copy->material_lot_id = $passed->id;
+                        $copy->inspection_stage = match ($inspection->inspection_stage) {
+                            'passed_part_sensory' => 'sensory_inspection',
+                            'passed_part_laboratory' => 'laboratory_inspection',
+                            default => $inspection->inspection_stage,
+                        };
+                        $copy->save();
+                    }
+                    $lot->quantity = (float) $lot->quantity - $passedQuantity;
+                }
+                $lot->update([
+                    'quantity' => $lot->quantity,
+                    'qc_passed_quantity' => 0,
+                    'status' => 'pending_supplier_return',
+                    'return_resolution' => $data['decision'],
+                    'return_decided_by' => auth()->id(),
+                    'return_decided_at' => now(),
+                ]);
+                app(PurchaseOrderWorkflow::class)->sync($order);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', $data['decision'] === 'close'
+            ? 'Đã chuyển toàn bộ lô sang Kho chờ trả NCC.'
+            : 'Phần đạt tiếp tục quy trình nhập kho; phần không đạt chuyển Kho chờ trả và NCC giao bổ sung.');
+    }
+
     // 12. Xóa đơn nháp hoặc bị từ chối; IT/Admin được xử lý các trạng thái khác trừ completed.
     public function destroy($id)
     {
@@ -438,11 +545,32 @@ class PurchaseOrderController extends Controller
             'items.rawMaterial',
             'items.ingredient',
             'items.accessory', 
+            'items.excipient',
+            'items.packagingMaterial',
+            'items.materialLots.supplierReturns',
+            'items.materialLots.stockReceipt',
+            'items.materialMovements',
+            'items.goodsReceiptItems',
             'goodsReceipts.items'
         ])->findOrFail($id);
-        
+
+        $materialReceipts = MaterialReceipt::where('purchase_order_id', $purchaseOrder->id)->latest('received_at')->get();
+        $stockReceiptLots = $purchaseOrder->items->flatMap->materialLots
+            ->filter(fn ($lot) => $lot->status === 'active' && ($lot->material_stock_receipt_id || $lot->stock_receipt_code))
+            ->unique(fn ($lot) => $lot->material_stock_receipt_id ? 'group-'.$lot->material_stock_receipt_id : 'lot-'.$lot->id)
+            ->sortByDesc('stock_received_at');
+        $returnOrders = SupplierReturnOrder::with('materialLot')
+            ->where(function ($query) use ($purchaseOrder) {
+                $query->where('purchase_order_id', $purchaseOrder->id)
+                    ->orWhere(function ($legacy) use ($purchaseOrder) {
+                        $legacy->whereNull('purchase_order_id')->whereIn('purchase_order_item_id', $purchaseOrder->items->modelKeys());
+                    });
+            })->latest('id')->get();
+
         $canManageLockedPurchaseOrders = $this->isItOrAdminPermission();
 
-        return view('purchase-orders.show', compact('purchaseOrder', 'canManageLockedPurchaseOrders'));
+        $workflowState = app(\App\Services\PurchaseOrderWorkflow::class)->snapshot($purchaseOrder);
+
+        return view('purchase-orders.show', compact('purchaseOrder', 'canManageLockedPurchaseOrders', 'workflowState', 'materialReceipts', 'stockReceiptLots', 'returnOrders'));
     }
 }

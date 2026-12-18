@@ -68,6 +68,34 @@ CREATE TABLE `customers` (
   UNIQUE KEY `customers_code_unique` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `delivery_assignments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `delivery_assignments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `order_id` bigint(20) unsigned NOT NULL,
+  `vehicle_plate` varchar(30) NOT NULL,
+  `driver_id` bigint(20) unsigned DEFAULT NULL,
+  `driver_name` varchar(255) DEFAULT NULL,
+  `driver_phone` varchar(30) DEFAULT NULL,
+  `scheduled_date` date NOT NULL,
+  `note` text DEFAULT NULL,
+  `assigned_by` bigint(20) unsigned DEFAULT NULL,
+  `shipped_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `fleet_trip_id` bigint(20) unsigned DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `delivery_assignments_driver_id_foreign` (`driver_id`),
+  KEY `delivery_assignments_assigned_by_foreign` (`assigned_by`),
+  KEY `delivery_assignments_order_id_shipped_at_index` (`order_id`,`shipped_at`),
+  KEY `delivery_assignments_fleet_trip_id_foreign` (`fleet_trip_id`),
+  CONSTRAINT `delivery_assignments_assigned_by_foreign` FOREIGN KEY (`assigned_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `delivery_assignments_driver_id_foreign` FOREIGN KEY (`driver_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `delivery_assignments_fleet_trip_id_foreign` FOREIGN KEY (`fleet_trip_id`) REFERENCES `fleet_trips` (`id`),
+  CONSTRAINT `delivery_assignments_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `departments`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -117,6 +145,98 @@ CREATE TABLE `failed_jobs` (
   `failed_at` timestamp NOT NULL DEFAULT current_timestamp(),
   PRIMARY KEY (`id`),
   UNIQUE KEY `failed_jobs_uuid_unique` (`uuid`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `fleet_fuel_entries`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `fleet_fuel_entries` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `vehicle_id` bigint(20) unsigned NOT NULL,
+  `filled_on` date NOT NULL,
+  `odometer_km` bigint(20) unsigned NOT NULL,
+  `litres` decimal(12,3) NOT NULL,
+  `unit_price` decimal(14,2) NOT NULL,
+  `total_cost` decimal(16,2) NOT NULL,
+  `note` text DEFAULT NULL,
+  `created_by` bigint(20) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fleet_fuel_entries_created_by_foreign` (`created_by`),
+  KEY `fleet_fuel_entries_vehicle_id_filled_on_index` (`vehicle_id`,`filled_on`),
+  CONSTRAINT `fleet_fuel_entries_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fleet_fuel_entries_vehicle_id_foreign` FOREIGN KEY (`vehicle_id`) REFERENCES `fleet_vehicles` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `fleet_services`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `fleet_services` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `vehicle_id` bigint(20) unsigned NOT NULL,
+  `type` varchar(20) NOT NULL,
+  `starts_at` datetime NOT NULL,
+  `ends_at` datetime NOT NULL,
+  `description` varchar(255) NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'planned',
+  `cost` decimal(16,2) DEFAULT NULL,
+  `odometer_km` bigint(20) unsigned DEFAULT NULL,
+  `note` text DEFAULT NULL,
+  `created_by` bigint(20) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fleet_services_created_by_foreign` (`created_by`),
+  KEY `fleet_services_vehicle_id_starts_at_ends_at_index` (`vehicle_id`,`starts_at`,`ends_at`),
+  CONSTRAINT `fleet_services_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fleet_services_vehicle_id_foreign` FOREIGN KEY (`vehicle_id`) REFERENCES `fleet_vehicles` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `fleet_trips`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `fleet_trips` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `vehicle_id` bigint(20) unsigned NOT NULL,
+  `driver_id` bigint(20) unsigned NOT NULL,
+  `starts_at` datetime NOT NULL,
+  `ends_at` datetime NOT NULL,
+  `stops` text NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'planned',
+  `note` text DEFAULT NULL,
+  `created_by` bigint(20) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fleet_trips_driver_id_foreign` (`driver_id`),
+  KEY `fleet_trips_created_by_foreign` (`created_by`),
+  KEY `fleet_trips_vehicle_id_starts_at_ends_at_index` (`vehicle_id`,`starts_at`,`ends_at`),
+  CONSTRAINT `fleet_trips_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`),
+  CONSTRAINT `fleet_trips_driver_id_foreign` FOREIGN KEY (`driver_id`) REFERENCES `users` (`id`),
+  CONSTRAINT `fleet_trips_vehicle_id_foreign` FOREIGN KEY (`vehicle_id`) REFERENCES `fleet_vehicles` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `fleet_vehicles`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `fleet_vehicles` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `plate` varchar(30) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `driver_id` bigint(20) unsigned DEFAULT NULL,
+  `odometer_km` bigint(20) unsigned NOT NULL DEFAULT 0,
+  `inspection_due_date` date DEFAULT NULL,
+  `maintenance_due_date` date DEFAULT NULL,
+  `maintenance_due_km` bigint(20) unsigned DEFAULT NULL,
+  `active` tinyint(1) NOT NULL DEFAULT 1,
+  `note` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `fleet_vehicles_plate_unique` (`plate`),
+  KEY `fleet_vehicles_driver_id_foreign` (`driver_id`),
+  CONSTRAINT `fleet_vehicles_driver_id_foreign` FOREIGN KEY (`driver_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `goods_receipt_items`;
@@ -283,6 +403,7 @@ CREATE TABLE `manual_label_prints` (
   `exp_date` varchar(32) DEFAULT NULL,
   `origin` varchar(255) DEFAULT NULL,
   `net_weight` varchar(64) DEFAULT NULL,
+  `hide_net_weight` tinyint(1) NOT NULL DEFAULT 0,
   `registration` varchar(255) DEFAULT NULL,
   `standard` varchar(255) DEFAULT NULL,
   `storage` varchar(255) DEFAULT NULL,
@@ -419,6 +540,13 @@ CREATE TABLE `material_lots` (
   `stock_receipt_code` varchar(255) DEFAULT NULL,
   `stock_received_by` bigint(20) unsigned DEFAULT NULL,
   `stock_received_at` timestamp NULL DEFAULT NULL,
+  `parent_lot_id` bigint(20) unsigned DEFAULT NULL,
+  `qc_passed_quantity` decimal(15,4) DEFAULT NULL,
+  `qc_failure_stage` varchar(32) DEFAULT NULL,
+  `return_resolution` varchar(16) DEFAULT NULL,
+  `return_decided_by` bigint(20) unsigned DEFAULT NULL,
+  `return_decided_at` timestamp NULL DEFAULT NULL,
+  `material_stock_receipt_id` bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `material_lots_stock_receipt_code_unique` (`stock_receipt_code`),
   KEY `material_lots_purchase_order_item_id_foreign` (`purchase_order_item_id`),
@@ -428,11 +556,17 @@ CREATE TABLE `material_lots` (
   KEY `material_lots_qa_reviewed_by_foreign` (`qa_reviewed_by`),
   KEY `material_lots_material_receipt_id_foreign` (`material_receipt_id`),
   KEY `material_lots_stock_received_by_foreign` (`stock_received_by`),
+  KEY `material_lots_parent_lot_id_foreign` (`parent_lot_id`),
+  KEY `material_lots_return_decided_by_foreign` (`return_decided_by`),
+  KEY `material_lots_material_stock_receipt_id_foreign` (`material_stock_receipt_id`),
   CONSTRAINT `material_lots_material_receipt_id_foreign` FOREIGN KEY (`material_receipt_id`) REFERENCES `material_receipts` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `material_lots_material_stock_receipt_id_foreign` FOREIGN KEY (`material_stock_receipt_id`) REFERENCES `material_stock_receipts` (`id`),
+  CONSTRAINT `material_lots_parent_lot_id_foreign` FOREIGN KEY (`parent_lot_id`) REFERENCES `material_lots` (`id`),
   CONSTRAINT `material_lots_purchase_order_item_id_foreign` FOREIGN KEY (`purchase_order_item_id`) REFERENCES `purchase_order_items` (`id`) ON DELETE CASCADE,
   CONSTRAINT `material_lots_qa_reviewed_by_foreign` FOREIGN KEY (`qa_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_lots_qc_by_foreign` FOREIGN KEY (`qc_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_lots_received_by_foreign` FOREIGN KEY (`received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `material_lots_return_decided_by_foreign` FOREIGN KEY (`return_decided_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_lots_stock_received_by_foreign` FOREIGN KEY (`stock_received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_lots_temporary_stored_by_foreign` FOREIGN KEY (`temporary_stored_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -480,6 +614,8 @@ CREATE TABLE `material_stock_movements` (
   `purchase_order_item_id` bigint(20) unsigned DEFAULT NULL,
   `order_item_id` bigint(20) unsigned DEFAULT NULL,
   `user_id` bigint(20) unsigned DEFAULT NULL,
+  `reference_type` varchar(100) DEFAULT NULL,
+  `reference_id` bigint(20) unsigned DEFAULT NULL,
   `note` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
@@ -492,11 +628,32 @@ CREATE TABLE `material_stock_movements` (
   KEY `material_stock_movements_material_type_material_id_index` (`material_type`,`material_id`),
   KEY `material_stock_movements_material_receipt_id_foreign` (`material_receipt_id`),
   KEY `material_stock_movements_material_lot_id_foreign` (`material_lot_id`),
+  KEY `material_stock_movement_reference_idx` (`reference_type`,`reference_id`),
   CONSTRAINT `material_stock_movements_material_lot_id_foreign` FOREIGN KEY (`material_lot_id`) REFERENCES `material_lots` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_stock_movements_material_receipt_id_foreign` FOREIGN KEY (`material_receipt_id`) REFERENCES `material_receipts` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_stock_movements_order_item_id_foreign` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_stock_movements_purchase_order_item_id_foreign` FOREIGN KEY (`purchase_order_item_id`) REFERENCES `purchase_order_items` (`id`) ON DELETE SET NULL,
   CONSTRAINT `material_stock_movements_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `material_stock_receipts`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `material_stock_receipts` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `receipt_code` varchar(255) NOT NULL,
+  `purchase_order_id` bigint(20) unsigned NOT NULL,
+  `received_by` bigint(20) unsigned DEFAULT NULL,
+  `received_at` timestamp NULL DEFAULT NULL,
+  `is_historical_group` tinyint(1) NOT NULL DEFAULT 0,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `material_stock_receipts_receipt_code_unique` (`receipt_code`),
+  KEY `material_stock_receipts_purchase_order_id_foreign` (`purchase_order_id`),
+  KEY `material_stock_receipts_received_by_foreign` (`received_by`),
+  CONSTRAINT `material_stock_receipts_purchase_order_id_foreign` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`),
+  CONSTRAINT `material_stock_receipts_received_by_foreign` FOREIGN KEY (`received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `migrations`;
@@ -544,6 +701,7 @@ CREATE TABLE `order_items` (
   `packed_quantity` decimal(15,4) NOT NULL DEFAULT 0.0000,
   `warehouse_stock_available_quantity` decimal(12,4) DEFAULT NULL,
   `warehouse_stock_confirmed_quantity` decimal(12,4) DEFAULT NULL,
+  `raw_material_packed_lots` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`raw_material_packed_lots`)),
   PRIMARY KEY (`id`),
   KEY `order_items_product_id_foreign` (`product_id`),
   KEY `order_items_ppcb_id_foreign` (`ppcb_id`),
@@ -582,6 +740,12 @@ CREATE TABLE `orders` (
   `production_packaged_at` timestamp NULL DEFAULT NULL,
   `production_packaged_by` bigint(20) unsigned DEFAULT NULL,
   `warehouse_stock_checked_by` bigint(20) unsigned DEFAULT NULL,
+  `delivery_confirmed_at` timestamp NULL DEFAULT NULL,
+  `delivery_confirmed_by` bigint(20) unsigned DEFAULT NULL,
+  `delivery_issue_note` text DEFAULT NULL,
+  `delivery_issue_reported_at` timestamp NULL DEFAULT NULL,
+  `locked_at` timestamp NULL DEFAULT NULL,
+  `locked_by` bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `orders_order_code_unique` (`order_code`),
   KEY `orders_customer_id_foreign` (`customer_id`),
@@ -589,7 +753,11 @@ CREATE TABLE `orders` (
   KEY `orders_production_plan_approved_by_foreign` (`production_plan_approved_by`),
   KEY `orders_production_packaged_by_foreign` (`production_packaged_by`),
   KEY `orders_warehouse_stock_checked_by_foreign` (`warehouse_stock_checked_by`),
+  KEY `orders_delivery_confirmed_by_foreign` (`delivery_confirmed_by`),
+  KEY `orders_locked_by_foreign` (`locked_by`),
   CONSTRAINT `orders_customer_id_foreign` FOREIGN KEY (`customer_id`) REFERENCES `customers` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `orders_delivery_confirmed_by_foreign` FOREIGN KEY (`delivery_confirmed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `orders_locked_by_foreign` FOREIGN KEY (`locked_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `orders_production_packaged_by_foreign` FOREIGN KEY (`production_packaged_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `orders_production_plan_approved_by_foreign` FOREIGN KEY (`production_plan_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `orders_sales_approved_user_fk` FOREIGN KEY (`sales_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
@@ -822,6 +990,8 @@ CREATE TABLE `production_finished_batches` (
   `qc_date` date DEFAULT NULL,
   `qc_test_report_file` varchar(255) DEFAULT NULL,
   `qc_result` varchar(16) DEFAULT NULL,
+  `qc_approved_at` timestamp NULL DEFAULT NULL,
+  `qc_approved_by` bigint(20) unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `warehouse_received_at` timestamp NULL DEFAULT NULL,
@@ -840,13 +1010,165 @@ CREATE TABLE `production_finished_batches` (
   KEY `production_finished_batches_production_order_id_foreign` (`production_order_id`),
   KEY `production_finished_batches_ppcb_id_foreign` (`ppcb_id`),
   KEY `production_finished_batches_batch_number_assigned_by_foreign` (`batch_number_assigned_by`),
+  KEY `production_finished_batches_qc_approved_by_foreign` (`qc_approved_by`),
   CONSTRAINT `prod_finished_recv_user_fk` FOREIGN KEY (`warehouse_received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_finished_batches_batch_number_assigned_by_foreign` FOREIGN KEY (`batch_number_assigned_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_finished_batches_ppcb_id_foreign` FOREIGN KEY (`ppcb_id`) REFERENCES `ppcb` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_finished_batches_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
   CONSTRAINT `production_finished_batches_production_order_id_foreign` FOREIGN KEY (`production_order_id`) REFERENCES `production_orders` (`id`),
   CONSTRAINT `production_finished_batches_qa_approved_by_foreign` FOREIGN KEY (`qa_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `production_finished_batches_qc_approved_by_foreign` FOREIGN KEY (`qc_approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_finished_batches_received_by_foreign` FOREIGN KEY (`received_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_label_deliveries`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_label_deliveries` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_label_print_id` bigint(20) unsigned NOT NULL,
+  `quantity` int(10) unsigned NOT NULL,
+  `kind` varchar(8) NOT NULL DEFAULT 'out',
+  `received_by` varchar(255) DEFAULT NULL,
+  `note` varchar(255) DEFAULT NULL,
+  `delivered_by` bigint(20) unsigned DEFAULT NULL,
+  `delivered_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `production_label_deliveries_production_label_print_id_foreign` (`production_label_print_id`),
+  KEY `production_label_deliveries_delivered_by_foreign` (`delivered_by`),
+  CONSTRAINT `production_label_deliveries_delivered_by_foreign` FOREIGN KEY (`delivered_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `production_label_deliveries_production_label_print_id_foreign` FOREIGN KEY (`production_label_print_id`) REFERENCES `production_label_prints` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_label_packagings`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_label_packagings` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_label_request_line_id` bigint(20) unsigned NOT NULL,
+  `quantity` int(10) unsigned NOT NULL,
+  `packaged_by` bigint(20) unsigned DEFAULT NULL,
+  `packaged_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `pl_pack_request_line_fk` (`production_label_request_line_id`),
+  KEY `production_label_packagings_packaged_by_foreign` (`packaged_by`),
+  CONSTRAINT `pl_pack_request_line_fk` FOREIGN KEY (`production_label_request_line_id`) REFERENCES `production_label_request_lines` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_label_packagings_packaged_by_foreign` FOREIGN KEY (`packaged_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_label_prints`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_label_prints` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_label_request_line_id` bigint(20) unsigned NOT NULL,
+  `copies_count` int(10) unsigned NOT NULL,
+  `label_data` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL CHECK (json_valid(`label_data`)),
+  `printed_by` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `pl_prints_request_line_fk` (`production_label_request_line_id`),
+  KEY `production_label_prints_printed_by_foreign` (`printed_by`),
+  CONSTRAINT `pl_prints_request_line_fk` FOREIGN KEY (`production_label_request_line_id`) REFERENCES `production_label_request_lines` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_label_prints_printed_by_foreign` FOREIGN KEY (`printed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_label_request_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_label_request_lines` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_label_request_id` bigint(20) unsigned NOT NULL,
+  `pack_spec` varchar(64) NOT NULL,
+  `labels_requested` int(10) unsigned NOT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `pl_request_lines_request_fk` (`production_label_request_id`),
+  CONSTRAINT `pl_request_lines_request_fk` FOREIGN KEY (`production_label_request_id`) REFERENCES `production_label_requests` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_label_requests`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_label_requests` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_order_id` bigint(20) unsigned NOT NULL,
+  `requested_by` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `production_label_requests_requested_by_foreign` (`requested_by`),
+  KEY `production_label_requests_production_order_id_created_at_index` (`production_order_id`,`created_at`),
+  CONSTRAINT `production_label_requests_production_order_id_foreign` FOREIGN KEY (`production_order_id`) REFERENCES `production_orders` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_label_requests_requested_by_foreign` FOREIGN KEY (`requested_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_makeup_plan_demands`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_makeup_plan_demands` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_makeup_plan_line_id` bigint(20) unsigned NOT NULL,
+  `order_item_id` bigint(20) unsigned NOT NULL,
+  `planned_quantity` decimal(15,4) NOT NULL,
+  `allocated_quantity` decimal(15,4) NOT NULL DEFAULT 0.0000,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `makeup_demands_line_item_unique` (`production_makeup_plan_line_id`,`order_item_id`),
+  KEY `production_makeup_plan_demands_order_item_id_foreign` (`order_item_id`),
+  CONSTRAINT `makeup_demands_line_fk` FOREIGN KEY (`production_makeup_plan_line_id`) REFERENCES `production_makeup_plan_lines` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_makeup_plan_demands_order_item_id_foreign` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_makeup_plan_lines`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_makeup_plan_lines` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `production_makeup_plan_id` bigint(20) unsigned NOT NULL,
+  `product_id` bigint(20) unsigned NOT NULL,
+  `ppcb_id` bigint(20) unsigned DEFAULT NULL,
+  `planned_quantity` decimal(15,4) NOT NULL,
+  `unit` varchar(32) NOT NULL,
+  `notes` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `makeup_plan_lines_plan_product_unique` (`production_makeup_plan_id`,`product_id`),
+  KEY `production_makeup_plan_lines_product_id_foreign` (`product_id`),
+  KEY `production_makeup_plan_lines_ppcb_id_foreign` (`ppcb_id`),
+  CONSTRAINT `makeup_lines_plan_fk` FOREIGN KEY (`production_makeup_plan_id`) REFERENCES `production_makeup_plans` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `production_makeup_plan_lines_ppcb_id_foreign` FOREIGN KEY (`ppcb_id`) REFERENCES `ppcb` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `production_makeup_plan_lines_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `production_makeup_plans`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `production_makeup_plans` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `plan_code` varchar(255) NOT NULL,
+  `status` varchar(32) NOT NULL DEFAULT 'pending_approval',
+  `created_by` bigint(20) unsigned DEFAULT NULL,
+  `approved_by` bigint(20) unsigned DEFAULT NULL,
+  `approved_at` timestamp NULL DEFAULT NULL,
+  `rejection_reason` text DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `production_makeup_plans_plan_code_unique` (`plan_code`),
+  KEY `production_makeup_plans_created_by_foreign` (`created_by`),
+  KEY `production_makeup_plans_approved_by_foreign` (`approved_by`),
+  KEY `production_makeup_plans_status_created_at_index` (`status`,`created_at`),
+  CONSTRAINT `production_makeup_plans_approved_by_foreign` FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `production_makeup_plans_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `production_material_lots`;
@@ -977,6 +1299,7 @@ CREATE TABLE `production_orders` (
   `order_id` bigint(20) unsigned DEFAULT NULL,
   `order_item_id` bigint(20) unsigned DEFAULT NULL,
   `production_monthly_plan_line_id` bigint(20) unsigned DEFAULT NULL,
+  `production_makeup_plan_line_id` bigint(20) unsigned DEFAULT NULL,
   `product_bom_id` bigint(20) unsigned DEFAULT NULL,
   `product_id` bigint(20) unsigned NOT NULL,
   `planned_quantity` decimal(15,4) NOT NULL,
@@ -997,6 +1320,8 @@ CREATE TABLE `production_orders` (
   `production_reported_by` bigint(20) unsigned DEFAULT NULL,
   `warehouse_confirmed_at` timestamp NULL DEFAULT NULL,
   `warehouse_confirmed_by` bigint(20) unsigned DEFAULT NULL,
+  `packaging_loss_quantity` decimal(12,4) NOT NULL DEFAULT 0.0000,
+  `packaging_loss_reason` text DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `production_orders_production_code_unique` (`production_code`),
   KEY `production_orders_product_bom_id_foreign` (`product_bom_id`),
@@ -1007,11 +1332,13 @@ CREATE TABLE `production_orders` (
   KEY `production_orders_production_monthly_plan_line_id_foreign` (`production_monthly_plan_line_id`),
   KEY `production_orders_production_reported_by_foreign` (`production_reported_by`),
   KEY `production_orders_warehouse_confirmed_by_foreign` (`warehouse_confirmed_by`),
+  KEY `production_orders_production_makeup_plan_line_id_foreign` (`production_makeup_plan_line_id`),
   CONSTRAINT `production_orders_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_orders_order_id_foreign` FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`),
   CONSTRAINT `production_orders_order_item_id_foreign` FOREIGN KEY (`order_item_id`) REFERENCES `order_items` (`id`),
   CONSTRAINT `production_orders_product_bom_id_foreign` FOREIGN KEY (`product_bom_id`) REFERENCES `product_boms` (`id`),
   CONSTRAINT `production_orders_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+  CONSTRAINT `production_orders_production_makeup_plan_line_id_foreign` FOREIGN KEY (`production_makeup_plan_line_id`) REFERENCES `production_makeup_plan_lines` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_orders_production_monthly_plan_line_id_foreign` FOREIGN KEY (`production_monthly_plan_line_id`) REFERENCES `production_monthly_plan_lines` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_orders_production_reported_by_foreign` FOREIGN KEY (`production_reported_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `production_orders_warehouse_confirmed_by_foreign` FOREIGN KEY (`warehouse_confirmed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
@@ -1083,6 +1410,11 @@ CREATE TABLE `purchase_orders` (
   `order_date` date NOT NULL,
   `expected_delivery_date` date DEFAULT NULL,
   `status` varchar(255) NOT NULL DEFAULT 'draft',
+  `approved_at` timestamp NULL DEFAULT NULL,
+  `approved_by` bigint(20) unsigned DEFAULT NULL,
+  `rejection_reason` text DEFAULT NULL,
+  `rejected_at` timestamp NULL DEFAULT NULL,
+  `rejected_by` bigint(20) unsigned DEFAULT NULL,
   `subtotal` decimal(15,2) NOT NULL DEFAULT 0.00,
   `tax_amount` decimal(15,2) NOT NULL DEFAULT 0.00,
   `grand_total` decimal(15,2) NOT NULL DEFAULT 0.00,
@@ -1090,11 +1422,16 @@ CREATE TABLE `purchase_orders` (
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
   `warehouse_confirmed_at` timestamp NULL DEFAULT NULL,
+  `tax_rate` decimal(5,2) DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `purchase_orders_po_number_unique` (`po_number`),
   KEY `purchase_orders_user_id_foreign` (`user_id`),
   KEY `purchase_orders_supplier_id_status_index` (`supplier_id`,`status`),
   KEY `purchase_orders_status_order_date_index` (`status`,`order_date`),
+  KEY `purchase_orders_approved_by_foreign` (`approved_by`),
+  KEY `purchase_orders_rejected_by_foreign` (`rejected_by`),
+  CONSTRAINT `purchase_orders_approved_by_foreign` FOREIGN KEY (`approved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `purchase_orders_rejected_by_foreign` FOREIGN KEY (`rejected_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `purchase_orders_supplier_id_foreign` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`),
   CONSTRAINT `purchase_orders_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1158,6 +1495,8 @@ CREATE TABLE `sales_order_lot_allocations` (
   `updated_at` timestamp NULL DEFAULT NULL,
   `label_printed_at` timestamp NULL DEFAULT NULL,
   `label_printed_by` bigint(20) unsigned DEFAULT NULL,
+  `fefo_override_reason` varchar(1000) DEFAULT NULL,
+  `order_priority_override_reason` varchar(1000) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `sales_order_lot_allocations_supplier_batch_id_foreign` (`supplier_batch_id`),
   KEY `sales_order_lot_allocations_production_finished_batch_id_foreign` (`production_finished_batch_id`),
@@ -1238,6 +1577,24 @@ CREATE TABLE `sessions` (
   KEY `sessions_last_activity_index` (`last_activity`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `supplier_batch_events`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `supplier_batch_events` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `supplier_batch_id` bigint(20) unsigned NOT NULL,
+  `user_id` bigint(20) unsigned DEFAULT NULL,
+  `event_type` varchar(255) NOT NULL,
+  `details` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL CHECK (json_valid(`details`)),
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `supplier_batch_events_user_id_foreign` (`user_id`),
+  KEY `supplier_batch_events_supplier_batch_id_created_at_index` (`supplier_batch_id`,`created_at`),
+  CONSTRAINT `supplier_batch_events_supplier_batch_id_foreign` FOREIGN KEY (`supplier_batch_id`) REFERENCES `supplier_batches` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `supplier_batch_events_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `supplier_batches`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8 */;
@@ -1254,10 +1611,29 @@ CREATE TABLE `supplier_batches` (
   `status` varchar(255) NOT NULL DEFAULT 'active',
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `warehouse_recorded_at` timestamp NULL DEFAULT NULL,
+  `warehouse_recorded_by` bigint(20) unsigned DEFAULT NULL,
+  `coa_review_status` varchar(255) NOT NULL DEFAULT 'pending',
+  `coa_review_notes` text DEFAULT NULL,
+  `coa_reviewed_at` timestamp NULL DEFAULT NULL,
+  `coa_reviewed_by` bigint(20) unsigned DEFAULT NULL,
+  `qc_result` varchar(255) DEFAULT NULL,
+  `qc_report_number` varchar(255) DEFAULT NULL,
+  `qc_date` date DEFAULT NULL,
+  `qc_report_file` varchar(255) DEFAULT NULL,
+  `qc_note` text DEFAULT NULL,
+  `qc_recorded_at` timestamp NULL DEFAULT NULL,
+  `qc_recorded_by` bigint(20) unsigned DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `supplier_batches_product_id_status_exp_date_index` (`product_id`,`status`,`exp_date`),
   KEY `supplier_batches_goods_receipt_item_id_batch_number_index` (`goods_receipt_item_id`,`batch_number`),
-  CONSTRAINT `supplier_batches_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`)
+  KEY `supplier_batches_warehouse_recorded_by_foreign` (`warehouse_recorded_by`),
+  KEY `supplier_batches_coa_reviewed_by_foreign` (`coa_reviewed_by`),
+  KEY `supplier_batches_qc_recorded_by_foreign` (`qc_recorded_by`),
+  CONSTRAINT `supplier_batches_coa_reviewed_by_foreign` FOREIGN KEY (`coa_reviewed_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `supplier_batches_product_id_foreign` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+  CONSTRAINT `supplier_batches_qc_recorded_by_foreign` FOREIGN KEY (`qc_recorded_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `supplier_batches_warehouse_recorded_by_foreign` FOREIGN KEY (`warehouse_recorded_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 DROP TABLE IF EXISTS `supplier_return_orders`;
@@ -1282,6 +1658,9 @@ CREATE TABLE `supplier_return_orders` (
   `created_by` bigint(20) unsigned DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT NULL,
   `updated_at` timestamp NULL DEFAULT NULL,
+  `resolution` varchar(16) DEFAULT NULL,
+  `resolved_by` bigint(20) unsigned DEFAULT NULL,
+  `resolved_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `supplier_return_orders_return_code_unique` (`return_code`),
   KEY `supplier_return_orders_purchase_order_id_foreign` (`purchase_order_id`),
@@ -1290,10 +1669,12 @@ CREATE TABLE `supplier_return_orders` (
   KEY `supplier_return_orders_supplier_id_status_index` (`supplier_id`,`status`),
   KEY `supplier_return_orders_purchase_order_item_id_foreign` (`purchase_order_item_id`),
   KEY `supplier_return_orders_material_lot_id_foreign` (`material_lot_id`),
+  KEY `supplier_return_orders_resolved_by_foreign` (`resolved_by`),
   CONSTRAINT `supplier_return_orders_created_by_foreign` FOREIGN KEY (`created_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `supplier_return_orders_material_lot_id_foreign` FOREIGN KEY (`material_lot_id`) REFERENCES `material_lots` (`id`),
   CONSTRAINT `supplier_return_orders_purchase_order_id_foreign` FOREIGN KEY (`purchase_order_id`) REFERENCES `purchase_orders` (`id`),
   CONSTRAINT `supplier_return_orders_purchase_order_item_id_foreign` FOREIGN KEY (`purchase_order_item_id`) REFERENCES `purchase_order_items` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `supplier_return_orders_resolved_by_foreign` FOREIGN KEY (`resolved_by`) REFERENCES `users` (`id`) ON DELETE SET NULL,
   CONSTRAINT `supplier_return_orders_supplier_batch_id_foreign` FOREIGN KEY (`supplier_batch_id`) REFERENCES `supplier_batches` (`id`),
   CONSTRAINT `supplier_return_orders_supplier_id_foreign` FOREIGN KEY (`supplier_id`) REFERENCES `suppliers` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -1375,98 +1756,68 @@ CREATE TABLE `users` (
   CONSTRAINT `users_department_id_foreign` FOREIGN KEY (`department_id`) REFERENCES `departments` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `warehouse_stock_adjustment_items`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `warehouse_stock_adjustment_items` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `warehouse_stock_adjustment_id` bigint(20) unsigned NOT NULL,
+  `stock_type` varchar(30) NOT NULL,
+  `product_id` bigint(20) unsigned DEFAULT NULL,
+  `supplier_batch_id` bigint(20) unsigned DEFAULT NULL,
+  `production_finished_batch_id` bigint(20) unsigned DEFAULT NULL,
+  `material_type` varchar(30) DEFAULT NULL,
+  `material_id` bigint(20) unsigned DEFAULT NULL,
+  `material_lot_id` bigint(20) unsigned DEFAULT NULL,
+  `batch_number` varchar(255) DEFAULT NULL,
+  `item_name` varchar(255) NOT NULL,
+  `item_sku` varchar(255) DEFAULT NULL,
+  `location_label` varchar(100) NOT NULL,
+  `lot_label` varchar(255) DEFAULT NULL,
+  `quantity` decimal(15,4) NOT NULL,
+  `balance_before` decimal(15,4) NOT NULL,
+  `unit` varchar(32) DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `wsa_items_adjustment_fk` (`warehouse_stock_adjustment_id`),
+  KEY `wsa_items_product_fk` (`product_id`),
+  KEY `wsa_items_supplier_batch_fk` (`supplier_batch_id`),
+  KEY `wsa_items_finished_batch_fk` (`production_finished_batch_id`),
+  KEY `wsa_items_material_lot_fk` (`material_lot_id`),
+  KEY `wsa_items_material_lookup_idx` (`stock_type`,`material_type`,`material_id`),
+  CONSTRAINT `wsa_items_adjustment_fk` FOREIGN KEY (`warehouse_stock_adjustment_id`) REFERENCES `warehouse_stock_adjustments` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `wsa_items_finished_batch_fk` FOREIGN KEY (`production_finished_batch_id`) REFERENCES `production_finished_batches` (`id`),
+  CONSTRAINT `wsa_items_material_lot_fk` FOREIGN KEY (`material_lot_id`) REFERENCES `material_lots` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `wsa_items_product_fk` FOREIGN KEY (`product_id`) REFERENCES `products` (`id`),
+  CONSTRAINT `wsa_items_supplier_batch_fk` FOREIGN KEY (`supplier_batch_id`) REFERENCES `supplier_batches` (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `warehouse_stock_adjustments`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8 */;
+CREATE TABLE `warehouse_stock_adjustments` (
+  `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  `adjustment_number` varchar(255) DEFAULT NULL,
+  `reason` varchar(500) NOT NULL,
+  `note` text DEFAULT NULL,
+  `user_id` bigint(20) unsigned DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT NULL,
+  `updated_at` timestamp NULL DEFAULT NULL,
+  `cancelled_at` timestamp NULL DEFAULT NULL,
+  `cancelled_by` bigint(20) unsigned DEFAULT NULL,
+  `cancellation_reason` text DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `warehouse_stock_adjustments_adjustment_number_unique` (`adjustment_number`),
+  KEY `warehouse_stock_adjustments_user_id_foreign` (`user_id`),
+  KEY `wsa_cancelled_by_fk` (`cancelled_by`),
+  CONSTRAINT `warehouse_stock_adjustments_user_id_foreign` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `wsa_cancelled_by_fk` FOREIGN KEY (`cancelled_by`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;
 /*!40014 SET FOREIGN_KEY_CHECKS=@OLD_FOREIGN_KEY_CHECKS */;
 /*!40014 SET UNIQUE_CHECKS=@OLD_UNIQUE_CHECKS */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
-
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (1,'0001_01_01_000000_create_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (2,'0001_01_01_000001_create_cache_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (3,'0001_01_01_000002_create_jobs_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (4,'2026_09_15_015427_create_departments_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (5,'2026_09_15_015752_add_department_id_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (6,'2026_09_15_020401_add_address_and_status_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (7,'2026_09_15_030526_add_locale_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (8,'2026_09_15_033349_add_department_and_position_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (9,'2026_09_15_071044_create_products_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (10,'2026_09_18_080157_create_ppcb_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (11,'2026_09_18_080158_add_ppcb_to_products_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (12,'2026_09_23_021950_create_suppliers_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (13,'2026_09_23_030807_create_purchase_orders_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (14,'2026_09_23_030816_create_purchase_order_items_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (15,'2026_09_23_045431_create_notifications_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (16,'2026_09_23_082216_create_goods_receipts_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (17,'2026_09_23_082225_create_goods_receipt_items_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (18,'2026_09_24_020633_create_supplier_batches_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (19,'2026_09_24_063516_create_internal_batches_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (20,'2026_09_25_012120_create_customers_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (21,'2026_09_25_020904_create_orders_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (22,'2026_09_25_024955_create_order_items_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (23,'2026_09_28_080000_add_warehouse_confirmation_fields',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (24,'2026_09_28_090000_create_bom_and_unit_conversions',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (25,'2026_09_28_100000_create_production_workflow_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (26,'2026_09_28_110000_backfill_inventory_opening_movements',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (27,'2026_09_29_000000_add_packing_stage_to_sales_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (28,'2026_09_29_010000_add_warehouse_receipt_to_internal_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (29,'2026_09_29_020000_add_warehouse_stock_check_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (30,'2026_09_29_030000_add_production_material_returns',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (31,'2026_09_29_040000_add_qa_approval_to_production_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (32,'2026_09_29_050000_create_sales_order_label_prints_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (33,'2026_09_29_060000_add_pending_warehouse_receipt_to_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (34,'2026_09_30_000000_add_sales_director_approval_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (35,'2026_09_30_010000_add_planned_quantity_to_production_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (36,'2026_09_30_020000_create_supplier_return_orders_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (37,'2026_09_30_030000_add_qc_test_report_file_to_production_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (38,'2026_09_30_040000_add_production_plan_approval_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (39,'2026_09_30_050000_add_packaging_confirmation_to_production_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (40,'2026_09_30_060000_add_qc_result_to_production_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (41,'2026_09_30_070000_add_qc_result_and_report_file_to_internal_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (42,'2026_09_30_090000_add_production_packaging_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (43,'2026_09_30_100000_remove_obsolete_batch_packaging_fields',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (44,'2026_09_30_110000_drop_legacy_internal_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (45,'2026_09_30_120000_make_production_order_optional_for_internal_lots',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (46,'2026_09_30_130000_add_metadata_to_production_finished_batches',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (47,'2026_10_01_000000_add_approval_workflow_to_product_boms',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (48,'2026_10_01_020000_create_product_regulatory_documents_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (49,'2026_10_03_000000_add_warehouse_stock_confirmation_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (50,'2026_10_03_010000_add_pending_finished_quantity_to_production_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (51,'2026_10_05_000000_create_traceability_qr_management_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (52,'2026_10_05_120000_create_monthly_production_plans',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (53,'2026_10_05_130000_add_avatar_path_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (54,'2026_10_06_170000_create_product_quality_standards_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (55,'2026_10_06_170001_create_product_storage_methods_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (56,'2026_10_07_090000_decouple_monthly_plans_from_bom',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (57,'2026_10_07_100000_allow_production_materials_without_bom_item',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (58,'2026_10_08_110000_create_raw_materials_and_accessories_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (59,'2026_10_08_120000_create_material_stock_movements_and_raw_material_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (60,'2026_10_08_130000_make_supplier_returns_for_materials',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (61,'2026_10_08_140000_add_catalog_materials_to_production_issue',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (62,'2026_10_08_150000_create_material_lots_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (63,'2026_10_08_160000_add_production_reporting_fields_to_production_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (64,'2026_10_08_170000_create_production_order_batch_allocations_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (65,'2026_10_09_100000_add_active_status_to_customers_and_suppliers',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (66,'2026_10_12_120000_add_received_quantity_to_production_order_batch_allocations',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (67,'2026_10_12_130000_link_supplier_returns_to_failed_material_lots',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (68,'2026_10_26_090000_add_can_print_labels_to_users_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (69,'2026_11_02_000000_add_excipients_packaging_and_bom_components',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (70,'2026_11_05_070000_create_manual_label_prints_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (71,'2026_11_05_080000_add_qr_content_to_manual_label_prints_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (72,'2026_11_05_090000_create_manual_label_sources_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (73,'2026_11_05_100000_add_catalog_columns_to_manual_label_sources_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (74,'2026_11_05_110000_create_manual_label_order_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (75,'2026_11_05_120000_add_order_code_to_manual_label_prints_table',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (76,'2026_11_05_130000_rebuild_manual_label_sources_for_production_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (77,'2026_11_05_140000_add_return_and_customer_to_manual_label_tables',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (78,'2026_11_09_143000_add_preproduction_batch_assignment_audit',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (79,'2026_11_16_000000_standardize_item_and_order_type_codes',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (80,'2026_11_16_170000_normalize_manual_label_codes',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (81,'2026_11_16_171000_add_manual_label_templates_to_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (82,'2026_11_17_082500_add_qr_content_to_manual_label_production_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (83,'2026_11_17_083000_add_storage_to_manual_label_production_orders',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (84,'2026_11_17_130000_change_order_status_default_to_draft',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (85,'2026_11_17_141725_add_warehouse_enhancements',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (86,'2026_11_18_090000_split_ingredient_catalog_and_record_material_intake',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (87,'2026_11_18_100000_add_production_start_and_sales_order_returns',1);
-INSERT INTO `migrations` (`id`, `migration`, `batch`) VALUES (88,'2026_11_18_110000_add_qc_report_to_material_lot_inspections',1);

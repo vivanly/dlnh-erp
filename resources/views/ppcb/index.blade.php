@@ -123,7 +123,7 @@
                                         {{-- KIỂM TRA QUYỀN ĐỂ HIỂN THỊ NÚT SỬA VÀ XÓA --}}
                                         @if($canManage)
                                             <button type="button" onclick="document.getElementById('ppcb-edit-modal-{{ $item->id }}').showModal()" class="erp-action-text text-blue-600 hover:text-blue-900 font-bold">Sửa</button>
-                                            <form action="{{ route('ppcb.destroy', $item->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Bạn có chắc chắn muốn xóa bản ghi này không?');">
+                                            <form action="{{ route('ppcb.destroy', $item->id) }}" method="POST" class="inline-block" data-confirm="{{ 'Bạn có chắc chắn muốn xóa bản ghi này không?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="erp-action-text text-rose-600 hover:text-rose-900 font-bold cursor-pointer">Xóa</button>
@@ -151,14 +151,14 @@
                 <!-- Footer phân trang -->
                 @if($canManage)
                     <dialog id="ppcb-create-modal" class="erp-form-modal w-[min(48rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold">Thêm phương pháp chế biến</h3><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border bg-white px-3 py-1 text-lg">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold">Thêm phương pháp chế biến</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form action="{{ route('ppcb.store') }}" method="POST" class="space-y-4 p-5">@csrf<input type="hidden" name="_ppcb_modal" value="create">@include('ppcb.partials.fields', ['item' => null])
                             <div class="flex justify-end gap-2 border-t pt-3"><button type="button" onclick="this.closest('dialog').close()" class="border px-4 py-2 text-xs">Hủy</button><button class="border border-blue-700 bg-blue-600 px-4 py-2 text-xs font-bold text-white">Lưu</button></div>
                         </form>
                     </dialog>
                     @foreach($ppcbs as $item)
                         <dialog id="ppcb-edit-modal-{{ $item->id }}" class="erp-form-modal w-[min(48rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                            <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold">Sửa phương pháp chế biến · {{ $item->ten_ppcb }}</h3><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border bg-white px-3 py-1 text-lg">×</button></div>
+                            <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold">Sửa phương pháp chế biến · {{ $item->ten_ppcb }}</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                             <form action="{{ route('ppcb.update', $item) }}" method="POST" class="space-y-4 p-5">@csrf @method('PUT')<input type="hidden" name="_ppcb_modal" value="edit"><input type="hidden" name="_ppcb_id" value="{{ $item->id }}">@include('ppcb.partials.fields', ['item' => $item])
                                 <div class="flex justify-end gap-2 border-t pt-3"><button type="button" onclick="this.closest('dialog').close()" class="border px-4 py-2 text-xs">Hủy</button><button class="border border-blue-700 bg-blue-600 px-4 py-2 text-xs font-bold text-white">Lưu</button></div>
                             </form>

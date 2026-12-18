@@ -52,7 +52,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div class="bg-white border border-slate-300 p-3">
                     <div class="text-[10px] uppercase font-bold text-slate-500">Số lô còn tồn</div>
-                    <div class="mt-1 text-lg font-bold text-slate-800">{{ number_format($stockRows->count()) }}</div>
+                    <div class="mt-1 text-lg font-bold text-slate-800">{{ number_format($stockRows->where('quantity', '>', 0)->count()) }}</div>
                 </div>
                 <div class="bg-white border border-slate-300 p-3">
                     <div class="text-[10px] uppercase font-bold text-slate-500">Tổng tồn thực tế</div>
@@ -83,6 +83,7 @@
                             <th class="p-2.5 border-r">Loại lô</th>
                             <th class="p-2.5 border-r">Mã lô</th>
                             <th class="p-2.5 border-r text-right">SL ban đầu</th>
+                            <th class="p-2.5 border-r text-right">Hao hụt điều chỉnh</th>
                             <th class="p-2.5 border-r text-right">Tồn thực tế</th>
                             <th class="p-2.5 border-r text-right">Đã giữ</th>
                             <th class="p-2.5 border-r text-right">Khả dụng</th>
@@ -105,6 +106,7 @@
                                 </td>
                                 <td class="p-2.5 border-r font-mono font-semibold text-blue-700">{{ $row['lot_code'] ?: '---' }}</td>
                                 <td class="p-2.5 border-r text-right font-mono">{{ number_format($row['initial_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
+                                <td class="p-2.5 border-r text-right font-mono text-rose-700">{{ number_format($row['adjusted_quantity'], 4, ',', '.') }} {{ $row['product_unit'] }}</td>
                                 <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ number_format($row['quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
                                 <td class="p-2.5 border-r text-right font-mono">{{ number_format($row['reserved_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
                                 <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ number_format($row['available_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
@@ -124,7 +126,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="10" class="p-8 text-center text-slate-500">Sản phẩm này không có lô còn tồn theo bộ lọc hiện tại.</td></tr>
+                            <tr><td colspan="11" class="p-8 text-center text-slate-500">Sản phẩm này không có lô còn tồn hoặc lô hao hụt theo bộ lọc hiện tại.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

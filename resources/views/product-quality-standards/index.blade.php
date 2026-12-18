@@ -70,7 +70,7 @@
                                     <td class="p-2.5">{{ $standard->standard_type }}</td><td class="p-2.5">{{ $standard->indicator }}</td><td class="whitespace-pre-line p-2.5">{{ $standard->requirement }}</td><td class="whitespace-pre-line p-2.5">{{ $standard->method }}</td><td class="whitespace-pre-line p-2.5">{{ $standard->note ?: '—' }}</td>
                                     @if($canManage)
                                         <td class="whitespace-nowrap p-2.5 text-center"><a href="{{ route('product-quality-standards.edit', $standard) }}" class="font-bold text-blue-700">Sửa</a>
-                                            <form method="POST" action="{{ route('product-quality-standards.destroy', $standard) }}" class="ml-2 inline" onsubmit="return confirm('Xóa tiêu chuẩn chất lượng này?')">@csrf @method('DELETE')<button class="font-bold text-rose-700">Xóa</button></form>
+                                            <form method="POST" action="{{ route('product-quality-standards.destroy', $standard) }}" class="ml-2 inline" data-confirm="{{ 'Xóa tiêu chuẩn chất lượng này?' }}">@csrf @method('DELETE')<button class="font-bold text-rose-700">Xóa</button></form>
                                         </td>
                                     @endif
                                 </tr>

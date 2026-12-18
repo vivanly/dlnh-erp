@@ -14,7 +14,7 @@
             @php $canSubmitOrders = auth()->user()?->canSubmitOrders() ?? false; @endphp
 
             @if($canSubmitOrders)
-                <a href="{{ route('orders.create') }}" class="erp-action-create-link inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-xs tracking-wide shadow-sm transition">
+                <a href="{{ route('orders.create') }}" data-open-order-create class="erp-action-create-link inline-flex items-center justify-center gap-1.5 px-4 py-2 font-bold text-xs tracking-wide shadow-sm transition">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
                     Lên Đơn Mới
                 </a>
@@ -168,13 +168,13 @@
                                             Chi tiết
                                         </a>
                                         @if($canSubmitOrders && in_array($order->status, ['draft', 'sales_rejected'], true))
-                                            <form action="{{ route('orders.submit-sales', $order) }}" method="POST" class="inline" onsubmit="return confirm('Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?');">
+                                            <form action="{{ route('orders.submit-sales', $order) }}" method="POST" class="inline" data-confirm="{{ 'Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?' }}">
                                                 @csrf
                                                 <button type="submit" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] uppercase tracking-wider rounded-none transition" title="Gửi duyệt">Gửi duyệt</button>
                                             </form>
                                         @endif
                                         @if($canManageOrderDrafts && !$order->isApproved() && (!in_array($order->status, ['pending_sales_approval', 'pending_warehouse_check', 'pending_planning', 'waiting_finished_goods_receipt', 'waiting_production', 'processing', 'ready_to_ship', 'completed'], true) || $canManageLockedOrders))
-                                            <form action="{{ route('orders.destroy', $order->id) }}" method="POST" class="inline" onsubmit="return confirm('Bạn có chắc chắn muốn xóa đơn hàng này?');">
+                                            <form action="{{ route('orders.destroy', $order->id) }}" method="POST" class="inline" data-confirm="{{ 'Bạn có chắc chắn muốn xóa đơn hàng này?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="p-1 text-slate-400 hover:text-rose-600 transition" title="Xóa đơn hàng">
@@ -207,4 +207,7 @@
 
         </div>
     </div>
+    @if($canSubmitOrders)
+        @include('shared.order-create-dialog', ['title' => 'Lập đơn bán hàng mới', 'createUrl' => route('orders.create', ['modal' => 1]), 'storageKey' => 'sales-order-create-result'])
+    @endif
 </x-app-layout>

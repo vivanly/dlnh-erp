@@ -479,7 +479,7 @@ class ManualLabelPrintTest extends TestCase
         ]);
         ManualLabelPrint::create($this->payload(['label_code' => 'NH185']));
         Schema::drop('manual_label_sequences');
-        $migration = require database_path('migrations/2026_11_16_170000_normalize_manual_label_codes.php');
+        $migration = require database_path('legacy-migrations/2026_11_16_170000_normalize_manual_label_codes.php');
         $migration->up();
         $this->assertSame('NH000185', $order->fresh()->label_code);
         $this->assertDatabaseHas('manual_label_prints', ['label_code' => 'NH000185']);
@@ -491,7 +491,7 @@ class ManualLabelPrintTest extends TestCase
         ManualLabelProductionOrder::create(['label_code' => 'NH1', 'name' => 'A']);
         ManualLabelProductionOrder::create(['label_code' => 'NH001', 'name' => 'B']);
         Schema::drop('manual_label_sequences');
-        $migration = require database_path('migrations/2026_11_16_170000_normalize_manual_label_codes.php');
+        $migration = require database_path('legacy-migrations/2026_11_16_170000_normalize_manual_label_codes.php');
         try {
             $migration->up();
             $this->fail('Colliding codes must be rejected.');

@@ -48,11 +48,9 @@ class DirectorReadOnlyAccessTest extends TestCase
             'qa.production-batch-assignments.index',
             'qc.supplier-batches.index',
             'qa.coas.index',
-            'qa.material-lots.index',
             'product-regulatory-documents.index',
             'traceability.index',
             'traceability.management.index',
-            'material-lots.index',
             'permissions.label-printing.index',
         ] as $routeName) {
             $this->get(route($routeName))->assertOk();

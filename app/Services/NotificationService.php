@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Order;
+use App\Models\FleetVehicle;
 use App\Models\MaterialLot;
 use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
@@ -81,6 +82,9 @@ class NotificationService
         if ($user->canApprovePurchaseOrder()) {
             $add('Đơn mua hàng cần duyệt', PurchaseOrder::where('status', 'pending')->count(), 'purchase-orders.index', ['status' => 'pending']);
         }
+        if ($user->canSubmitOrders()) {
+            $add('Lô QC không đạt chờ Kinh doanh quyết định', MaterialLot::where('status', 'pending_purchase_decision')->count(), 'purchase-orders.index');
+        }
 
         if (! $isExecutiveBoardMember && $user->isQADepartment()) {
             $add('Lệnh sản xuất chờ QA gán số lô', ProductionOrder::awaitingBatchAssignment()->count(), 'qa.production-batch-assignments.index');
@@ -93,18 +97,15 @@ class NotificationService
                 ->whereNotNull('warehouse_recorded_at')
                 ->whereNotNull('coa_file')
                 ->count(), 'qa.coas.index');
-            $rawMaterialNeedsQa = \App\Models\MaterialLot::where('status', 'qa_release_pending')
-                ->where('material_type', 'raw_material')
-                ->count();
-            $add('Dược liệu thô QC đạt chờ QA đối soát và ban hành lô', $rawMaterialNeedsQa, 'qa.material-lots.index');
         }
 
         if (! $isExecutiveBoardMember && $user->isPlanningDepartment()) {
+            $add('Xe sắp đến hạn hoặc quá hạn bảo dưỡng / đăng kiểm', FleetVehicle::dueForAttention()->count(), 'fleet.index');
             $add('Nhu cầu chờ kế hoạch sản xuất bù', $this->salesOrderPlanner->unplannedMakeupOrderCount(), 'production-planning.index');
-            $add('Đơn hàng chờ phân bổ xe giao hàng', Order::where('status', 'ready_to_ship')
-                ->whereNotNull('qa_confirmed_at')
-                ->whereNull('warehouse_confirmed_at')
-                ->whereDoesntHave('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at'))
+            $add('Đơn hàng chờ phân bổ xe giao hàng', Order::awaitingShipment()
+                ->whereNotNull('warehouse_packed_at')
+                ->whereDoesntHave('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at')
+                    ->whereColumn('delivery_assignments.created_at', '>=', 'orders.warehouse_packed_at'))
                 ->count(), 'delivery-planning.index');
         }
 
@@ -134,11 +135,14 @@ class NotificationService
                 'excipient' => 'Tá dược',
                 'packaging' => 'Bao bì',
             ] as $type => $label) {
-                $waitingForQc = \App\Models\MaterialLot::whereIn('status', ['pending_qc_inspection', 'pending_reinspection'])
+                $waitingForQc = \App\Models\MaterialLot::where('status', 'pending_sensory_inspection')
                     ->where('material_type', $type)
-                    ->when($type === 'raw_material', fn ($query) => $query->whereNotNull('coa_file')->whereNotNull('batch_number')->whereNotNull('mfg_date')->whereNotNull('exp_date'))
                     ->count();
-                $add("{$label} chờ QC xác định chất lượng", $waitingForQc, 'qc.material-lots.index', ['type' => $type]);
+                $add("{$label} chờ QC cảm quan", $waitingForQc, 'qc.material-lots.index', ['type' => $type]);
+                $waitingForLab = \App\Models\MaterialLot::where('status', 'pending_lab_inspection')
+                    ->where('material_type', $type)
+                    ->count();
+                $add("{$label} chờ QC kiểm nghiệm", $waitingForLab, 'qc.material-lots.index', ['type' => $type, 'status' => 'pending_lab_inspection']);
             }
         }
 
@@ -159,33 +163,33 @@ class NotificationService
                         ->orWhere('coa_review_status', 'correction_required');
                 })
                 ->count(), 'qa.coas.index');
-            $add('Dược liệu thô chờ Kho nhập lô và COA', MaterialLot::where('material_type', 'raw_material')->where('status', 'pending_qa')->count(), 'warehouse.material-lots.coa');
             $add('Lô vật tư trong kho tạm chờ chuyển kiểm tra', MaterialLot::where('status', 'temporary_stored')->count(), 'material-lots.temporary-storage');
+            $add('Lô QC không đạt chờ lập đơn trả NCC', MaterialLot::where('status', 'pending_supplier_return')
+                ->whereRaw('material_lots.quantity > (SELECT COALESCE(SUM(supplier_return_orders.quantity), 0) FROM supplier_return_orders WHERE supplier_return_orders.material_lot_id = material_lots.id)')
+                ->count(), 'supplier-returns.index');
             $add('Phiếu trả nhà cung cấp chờ giao', SupplierReturnOrder::where('status', 'pending_dispatch')->count(), 'supplier-returns.index');
             $add(
-                'Vật tư QC đạt chờ nhập kho',
+                'Vật tư QC đạt chờ Kho nhập',
                 \App\Models\MaterialLot::where('status', 'qc_passed_pending_receipt')->count(),
                 'warehouse.material-lots.ready',
             );
-            $add('Đơn dược liệu thô cần xuất kho', Order::where('order_type', 'DLT')->where('status', 'pending_material_issue')->count(), 'warehouse.material-issues');
+            $add('Đơn dược liệu thô cần đóng hàng', Order::where('order_type', 'DLT')->where('status', 'pending_material_issue')->count(), 'warehouse.material-issues');
             $add('Lệnh sản xuất chờ Kho xuất nguyên liệu', ProductionOrder::readyForMaterialIssue()->count(), 'warehouse.production-issues');
             $add('Lệnh sản xuất chờ Kho xác nhận hoàn tất', ProductionOrder::where('status', 'production_reported')->count(), 'warehouse.production-issues');
             $add('Lô thành phẩm chờ Kho nhập', ProductionFinishedBatch::awaitingWarehouseReceipt()
                 ->where(fn ($query) => $query->whereNull('production_order_id')->orWhereHas('productionOrder', fn ($order) => $order->where('status', 'completed')))
                 ->count(), 'warehouse.production-batches');
             $add('Đơn hàng cần xác nhận tồn kho', Order::where('status', 'pending_warehouse_check')->whereNotNull('sales_approved_at')->count(), 'warehouse.sales-order-stock-checks');
-            $add('Đơn hàng chờ Kho đóng hàng', Order::where('status', 'ready_to_ship')
-                ->whereNotNull('qa_confirmed_at')
-                ->whereNull('warehouse_confirmed_at')
+            $add('Đơn hàng chờ Kho đóng hàng', Order::awaitingShipment()
                 ->whereNull('warehouse_packed_at')
                 ->count(), 'warehouse.sales-orders');
-            $add('Đơn hàng chờ Kho xác nhận gửi', Order::where('status', 'ready_to_ship')
-                ->whereNotNull('qa_confirmed_at')
-                ->whereNull('warehouse_confirmed_at')
+            $add('Đơn hàng chờ Kho xác nhận gửi', Order::awaitingShipment()
                 ->whereNotNull('warehouse_packed_at')
+                ->whereHas('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at')
+                    ->whereColumn('delivery_assignments.created_at', '>=', 'orders.warehouse_packed_at'))
                 ->count(), 'warehouse.sales-orders');
             $add('Đơn mua chờ nhận hàng', PurchaseOrder::where('status', 'approved')->count(), 'warehouse.purchase-orders');
-            $add('Đơn mua chờ nhập kho', PurchaseOrder::where('status', 'delivered')->count(), 'warehouse.purchase-orders');
+            $add('Đơn mua chờ tiếp nhận kho tạm', PurchaseOrder::where('status', 'delivered')->count(), 'warehouse.purchase-orders');
         }
 
         if (! $isExecutiveBoardMember && $user->isProductionDepartment()) {

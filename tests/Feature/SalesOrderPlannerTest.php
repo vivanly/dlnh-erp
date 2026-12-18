@@ -254,6 +254,39 @@ class SalesOrderPlannerTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_smallest_reservation_shortage_is_not_treated_as_fully_available(): void
+    {
+        $warehouse = User::factory()->create(['role' => 'warehouse']);
+        $customer = Customer::create(['code' => 'MIN-SHORT-CUST', 'name' => 'Khách', 'type' => 'Retail']);
+        $product = Product::create([
+            'name' => 'Sản phẩm kiểm tra', 'slug' => 'min-short-product', 'sku' => 'MIN-SHORT',
+            'unit' => 'kg', 'classification' => 'DL',
+        ]);
+        $batch = SupplierBatch::create([
+            'goods_receipt_item_id' => 1, 'product_id' => $product->id, 'batch_number' => 'MIN-SHORT-LOT',
+            'initial_quantity' => 1, 'current_quantity' => 1, 'exp_date' => today()->addDay(),
+            'coa_file' => 'coas/min-short.pdf', 'status' => 'active',
+        ]);
+        $order = Order::create([
+            'order_code' => 'MIN-SHORT-ORDER', 'customer_id' => $customer->id, 'order_type' => 'DL',
+            'order_date' => today(), 'delivery_date' => today(), 'province_city' => 'HN',
+            'status' => 'pending_warehouse_check', 'sales_approved_at' => now(),
+        ]);
+        $item = $order->items()->create(['product_id' => $product->id, 'quantity' => 1]);
+        $payload = fn ($quantity) => [
+            'confirmed_quantities' => [$item->id => $quantity],
+            'lot_quantities' => [$item->id => ['supplier_batch_id' => [$batch->id => $quantity]]],
+        ];
+
+        $this->actingAs($warehouse)->post(route('warehouse.sales-order-stock-checks.confirm', $order), $payload(1.0001))
+            ->assertSessionHas('error');
+        $this->assertSame(0, SalesOrderLotAllocation::count());
+        $this->actingAs($warehouse)->post(route('warehouse.sales-order-stock-checks.confirm', $order), $payload(0.9999))
+            ->assertSessionHas('success');
+        $this->assertSame('pending_planning', $order->fresh()->status);
+        $this->assertSame(0.9999, (float) SalesOrderLotAllocation::firstOrFail()->reserved_quantity);
+    }
+
     public function test_warehouse_partial_fefo_confirmation_sends_shortage_to_planning(): void
     {
         $warehouseUser = User::factory()->create(['name' => 'Kho xác nhận', 'role' => 'warehouse']);

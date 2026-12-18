@@ -25,6 +25,7 @@ class PurchaseOrder extends Model
         'rejected_at',
         'rejected_by',
         'subtotal',
+        'tax_rate',
         'tax_amount',
         'grand_total',
         'notes',

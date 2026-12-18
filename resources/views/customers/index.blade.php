@@ -127,7 +127,7 @@
                                     <td class="py-2 px-3 text-center space-x-2 whitespace-nowrap">
                                         @if($canManageCustomers)
                                         <button type="button" onclick="document.getElementById('customer-edit-modal-{{ $customer->id }}').showModal()" class="erp-action-text text-blue-600 hover:text-blue-900 font-bold">Sửa</button>
-                                        <form action="{{ route('customers.status.toggle', $customer) }}" method="POST" class="inline-block" onsubmit="return confirm('{{ $customer->is_active ? 'Đánh dấu khách hàng này không hoạt động?' : 'Kích hoạt lại khách hàng này?' }}');">
+                                        <form action="{{ route('customers.status.toggle', $customer) }}" method="POST" class="inline-block" data-confirm="{{ $customer->is_active ? 'Đánh dấu khách hàng này không hoạt động?' : 'Kích hoạt lại khách hàng này?' }}">
                                             @csrf
                                             @method('PATCH')
                                             <button type="submit" class="erp-action-text font-bold cursor-pointer {{ $customer->is_active ? 'text-amber-700 hover:text-amber-900' : 'text-emerald-700 hover:text-emerald-900' }}">{{ $customer->is_active ? 'Ngưng dùng' : 'Kích hoạt' }}</button>
@@ -154,7 +154,7 @@
 
                 @if($canManageCustomers)
                     <dialog id="customer-create-modal" class="erp-form-modal w-[min(54rem,calc(100%-2rem))] max-h-[90vh] p-0" style="width: min(54rem, calc(100vw - 2rem)); max-width: none; margin: auto; transform: translateX(clamp(0px, 1vw, 12px));">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-6 py-4"><div><p class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Danh mục khách hàng</p><h3 class="mt-1 text-base font-bold text-slate-900">Thêm khách hàng</h3><p class="mt-1 text-xs text-slate-600">Nhập thông tin khách hàng và thông tin liên hệ.</p></div><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-6 py-4"><div><p class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Danh mục khách hàng</p><h3 class="mt-1 text-base font-bold text-slate-900">Thêm khách hàng</h3><p class="mt-1 text-xs text-slate-600">Nhập thông tin khách hàng và thông tin liên hệ.</p></div><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form action="{{ route('customers.store') }}" method="POST" class="space-y-5 p-6">
                             @csrf
                             <input type="hidden" name="_customer_modal" value="create">
@@ -167,7 +167,7 @@
                     </dialog>
                     @foreach($customers as $customer)
                         <dialog id="customer-edit-modal-{{ $customer->id }}" class="erp-form-modal w-[min(54rem,calc(100%-2rem))] max-h-[90vh] p-0" style="width: min(54rem, calc(100vw - 2rem)); max-width: none; margin: auto; transform: translateX(clamp(0px, 1vw, 12px));">
-                            <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-6 py-4"><div><p class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Danh mục khách hàng</p><h3 class="mt-1 text-base font-bold text-slate-900">Cập nhật khách hàng</h3><p class="mt-1 text-xs text-slate-600">{{ $customer->name }}</p></div><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">×</button></div>
+                            <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-6 py-4"><div><p class="text-[11px] font-semibold uppercase tracking-wider text-blue-700">Danh mục khách hàng</p><h3 class="mt-1 text-base font-bold text-slate-900">Cập nhật khách hàng</h3><p class="mt-1 text-xs text-slate-600">{{ $customer->name }}</p></div><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                             <form action="{{ route('customers.update', $customer) }}" method="POST" class="space-y-5 p-6">
                                 @csrf
                                 @method('PUT')

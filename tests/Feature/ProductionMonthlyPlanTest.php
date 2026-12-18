@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Models\ProductionFinishedBatch;
+use App\Models\ProductionLabelPrint;
+use App\Models\ProductionLabelRequest;
 use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderMaterial;
@@ -22,7 +24,7 @@ class ProductionMonthlyPlanTest extends TestCase
         $planner = User::factory()->create(['role' => 'planning']);
         $director = User::factory()->create(['role' => 'general_director']);
         $warehouse = User::factory()->create(['role' => 'warehouse']);
-        $production = User::factory()->create(['role' => 'production']);
+        $production = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
         $qa = User::factory()->create(['role' => 'qa']);
         $it = User::factory()->create(['role' => 'it']);
         $this->actingAs($it)
@@ -132,6 +134,40 @@ class ProductionMonthlyPlanTest extends TestCase
         $this->actingAs($production)
             ->post(route('production-orders.start-production', $productionOrder))
             ->assertSessionHas('success');
+        $this->get(route('production.work-orders.show', $productionOrder))
+            ->assertOk()
+            ->assertSee('Lệnh kế hoạch tháng không có QCĐG tham khảo từ đơn bán')
+            ->assertDontSee('Mở xác nhận sản lượng');
+        $this->get(route('production.output-reports.index'))
+            ->assertOk()->assertDontSee($productionOrder->production_code);
+        $this->get(route('production.output-reports.show', $productionOrder))
+            ->assertRedirect(route('production.work-orders.show', $productionOrder));
+        $this->post(route('production-orders.report-output', $productionOrder), ['actual_quantity' => 5])
+            ->assertSessionHas('error', 'Cần tạo yêu cầu nhãn và xác nhận đóng gói trước khi kết thúc lệnh.');
+        $this->assertSame('production_started', $productionOrder->fresh()->status);
+
+        $this->post(route('production-orders.label-requests.store', $productionOrder), [
+            'lines' => [['pack_spec' => '1 kg', 'copies' => 5]],
+        ])->assertSessionHas('success');
+        $line = ProductionLabelRequest::with('lines')->sole()->lines->first();
+        $this->post(route('production-orders.report-output', $productionOrder), ['actual_quantity' => 5])
+            ->assertSessionHas('error', 'Nhãn QCĐG 1 KG chưa in đủ theo yêu cầu.');
+        $this->post(route('production-labels.print', $line), ['copies_count' => 5])->assertOk();
+        $print = ProductionLabelPrint::sole();
+        $this->post(route('production-orders.report-output', $productionOrder), ['actual_quantity' => 5])
+            ->assertSessionHas('error', 'Nhãn QCĐG 1 KG chưa được cấp phát đủ cho Sản xuất.');
+        $this->post(route('production-labels.deliver', $print), ['kind' => 'out', 'quantity' => 5])
+            ->assertSessionHas('success');
+        $this->post(route('production.packaging.confirm', $productionOrder), ['counts' => [$line->id => 2]])
+            ->assertSessionHas('success');
+        $this->post(route('production-orders.report-output', $productionOrder), ['actual_quantity' => 5])
+            ->assertSessionHas('error', 'Số nhãn QCĐG 1 KG đã cấp chưa được xác nhận đóng gói đủ.');
+        $this->get(route('production.output-reports.index'))
+            ->assertOk()->assertDontSee($productionOrder->production_code);
+        $this->post(route('production.packaging.confirm', $productionOrder), ['counts' => [$line->id => 3]])
+            ->assertSessionHas('success');
+        $this->get(route('production.output-reports.index'))
+            ->assertOk()->assertSee($productionOrder->production_code);
         $this->actingAs($production)
             ->post(route('production-orders.report-output', $productionOrder), [
                 'actual_quantity' => 5,

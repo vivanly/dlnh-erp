@@ -15,7 +15,9 @@ use App\Models\ProductionOrderMaterial;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Models\User;
+use App\Services\SupplierBatchAvailability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class WarehouseStockAvailabilityTest extends TestCase
@@ -113,6 +115,12 @@ class WarehouseStockAvailabilityTest extends TestCase
             'status' => 'active',
         ]);
 
+        DB::transaction(function () use ($batch) {
+            $batches = SupplierBatch::whereKey($batch->id)->lockForUpdate()->get();
+            app(SupplierBatchAvailability::class)->addTo($batches, [], true);
+            $this->assertSame(11.0, (float) $batches->first()->available_quantity);
+        });
+
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.stock'))
             ->assertOk()
@@ -136,5 +144,20 @@ class WarehouseStockAvailabilityTest extends TestCase
             ->assertSee('Khả dụng')
             ->assertSee('9.00')
             ->assertSee('11.00');
+
+        $this->actingAs($warehouseUser)->post(route('warehouse.stock-adjustments.store'), [
+            'reason' => 'Hao hụt',
+            'items' => [['stock_key' => 'product:supplier:' . $batch->id, 'quantity' => 12]],
+        ])->assertSessionHas('success');
+        $this->actingAs($warehouseUser)->get(route('warehouse.stock-adjustments.index'))
+            ->assertOk()->assertSee('SO-STOCK-AVAILABLE')->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,0000 kg');
+
+        SalesOrderLotAllocation::where('order_item_id', $orderItem->id)->update(['status' => 'shipped']);
+        $this->actingAs($warehouseUser)->post(route('warehouse.stock-adjustments.store'), [
+            'reason' => 'Hao hụt thêm',
+            'items' => [['stock_key' => 'product:supplier:' . $batch->id, 'quantity' => 3]],
+        ])->assertSessionHas('success');
+        $this->actingAs($warehouseUser)->get(route('warehouse.stock-adjustments.index'))
+            ->assertOk()->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,0000 kg');
     }
 }

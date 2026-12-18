@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\InventoryMovement;
+use App\Models\Ppcb;
 use App\Models\Product;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionOrder;
@@ -60,7 +61,7 @@ class ProductionBatchAssignmentTest extends TestCase
 
         $order->update(['status' => 'materials_issued']);
         $this->actingAs($it)->get(route('warehouse.production-issues.show', $order))
-            ->assertOk()->assertSee('Lập phiếu xuất và trừ kho')
+            ->assertOk()->assertSee('Xuất bổ sung và trừ kho')
             ->assertDontSee('name="actual_quantity"', false)->assertDontSee('name="batch_number"', false);
         $this->actingAs($production)->get(route('production.work-orders.show', $order))
             ->assertOk()->assertSee('Bắt đầu sản xuất')
@@ -127,9 +128,32 @@ class ProductionBatchAssignmentTest extends TestCase
             ->assertSessionHas('error', 'QA phải gán số lô thành phẩm cho lệnh trước khi Kho xuất nguyên liệu.');
         $this->assertSame(0, InventoryMovement::count());
 
+        $ppcb = Ppcb::create(['ma' => 'PPCB-BATCH-1', 'ten_ppcb' => 'Phơi khô']);
+        $mfgDate = today()->subDays(2)->toDateString();
+        $expDate = today()->addYear()->toDateString();
+        $this->actingAs($qa)
+            ->get(route('qa.production-batch-assignments.show', $productionOrder))
+            ->assertOk()
+            ->assertSee('name="mfg_date"', false)
+            ->assertSee('name="exp_date"', false)
+            ->assertSee('name="ppcb_id"', false)
+            ->assertSee('Phơi khô');
+        $this->actingAs($qa)
+            ->post(route('production-orders.assign-batch-number', $productionOrder), [
+                'batch_number' => 'HERBAL-INVALID-DATE',
+                'mfg_date' => $mfgDate,
+                'exp_date' => today()->subDays(3)->toDateString(),
+                'ppcb_id' => $ppcb->id,
+            ])
+            ->assertSessionHasErrors('exp_date');
+        $this->assertSame(0, ProductionFinishedBatch::count());
+
         $this->actingAs($qa)
             ->post(route('production-orders.assign-batch-number', $productionOrder), [
                 'batch_number' => 'HERBAL-2026-001',
+                'mfg_date' => $mfgDate,
+                'exp_date' => $expDate,
+                'ppcb_id' => $ppcb->id,
             ])
             ->assertRedirect(route('qa.production-batch-assignments.show', $productionOrder))
             ->assertSessionHas('success');
@@ -140,6 +164,9 @@ class ProductionBatchAssignmentTest extends TestCase
         $this->assertSame($productionOrder->id, $batch->production_order_id);
         $this->assertSame($qa->id, $batch->batch_number_assigned_by);
         $this->assertNotNull($batch->batch_number_assigned_at);
+        $this->assertSame($ppcb->id, $batch->ppcb_id);
+        $this->assertSame($mfgDate, $batch->mfg_date->toDateString());
+        $this->assertSame($expDate, $batch->exp_date->toDateString());
 
         $this->actingAs($qa)
             ->post(route('production-orders.assign-batch-number', $productionOrder), [
@@ -155,9 +182,12 @@ class ProductionBatchAssignmentTest extends TestCase
             ->post(route('production-orders.start-production', $productionOrder))
             ->assertSessionHas('success');
         $this->actingAs($production)
+            ->get(route('production.output-reports.show', $productionOrder))
+            ->assertOk()
+            ->assertDontSee('name="mfg_date"', false);
+        $this->actingAs($production)
             ->post(route('production-orders.report-output', $productionOrder), [
                 'actual_quantity' => 3.5,
-                'mfg_date' => today()->toDateString(),
             ])
             ->assertRedirect(route('production.work-orders.show', $productionOrder))
             ->assertSessionHas('success');
@@ -168,6 +198,9 @@ class ProductionBatchAssignmentTest extends TestCase
         $this->assertEquals(3.5, $batch->initial_quantity);
         $this->assertEquals(3.5, $batch->pending_warehouse_quantity);
         $this->assertEquals(4, $batch->planned_quantity);
+        $this->assertSame($mfgDate, $batch->fresh()->mfg_date->toDateString());
+        $this->assertSame($expDate, $batch->fresh()->exp_date->toDateString());
+        $this->assertSame($ppcb->id, $batch->fresh()->ppcb_id);
         $this->assertEquals(0, $productionOrder->fresh()->pending_finished_quantity);
         $this->assertSame($productionOrder->id, $batch->productionOrder->id);
         $this->assertNull($batch->fresh()->qc_result);

@@ -73,7 +73,7 @@
                                     @if($canManage)
                                         <td class="py-2 px-3 text-center space-x-2 whitespace-nowrap">
                                             <button type="button" onclick="document.getElementById('catalog-edit-modal-{{ $item->id }}').showModal()" class="erp-action-text text-blue-600 hover:text-blue-900 font-bold">Sửa</button>
-                                            <form action="{{ route($prefix . '.destroy', $item->id) }}" method="POST" class="inline-block" onsubmit="return confirm('Bạn có chắc chắn muốn xóa mục này không?');">
+                                            <form action="{{ route($prefix . '.destroy', $item->id) }}" method="POST" class="inline-block" data-confirm="{{ 'Bạn có chắc chắn muốn xóa mục này không?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="erp-action-text text-rose-600 hover:text-rose-900 font-bold cursor-pointer">Xóa</button>
@@ -94,7 +94,7 @@
 
                 @if($canManage)
                     <dialog id="catalog-create-modal" class="erp-form-modal w-[min(54rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold text-slate-900">{{ $labels['add'] }}</h3><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1 text-lg">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold text-slate-900">{{ $labels['add'] }}</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form method="POST" action="{{ route($prefix . '.store') }}" class="space-y-4 p-5">@csrf<input type="hidden" name="_catalog_modal" value="create">
                             @include('catalog.partials.fields', ['item' => null])
                             <div class="flex justify-end gap-2 border-t border-slate-300 pt-3"><button type="button" onclick="this.closest('dialog').close()" class="border border-slate-300 px-4 py-2 text-xs">Hủy</button><button class="border border-blue-700 bg-blue-600 px-4 py-2 text-xs font-bold text-white">Lưu</button></div>
@@ -102,7 +102,7 @@
                     </dialog>
                     @foreach($items as $item)
                     <dialog id="catalog-edit-modal-{{ $item->id }}" class="erp-form-modal w-[min(54rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold text-slate-900">Sửa {{ $labels['singular'] }} · {{ $item->name }}</h3><button type="button" aria-label="Đóng" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1 text-lg">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-blue-200 bg-blue-50 px-5 py-3"><h3 class="text-base font-bold text-slate-900">Sửa {{ $labels['singular'] }} · {{ $item->name }}</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form method="POST" action="{{ route($prefix . '.update', $item->id) }}" class="space-y-4 p-5">@csrf @method('PUT')<input type="hidden" name="_catalog_modal" value="edit"><input type="hidden" name="_catalog_id" value="{{ $item->id }}">
                             @include('catalog.partials.fields', ['item' => $item])
                             <div class="flex justify-end gap-2 border-t border-slate-300 pt-3"><button type="button" onclick="this.closest('dialog').close()" class="border border-slate-300 px-4 py-2 text-xs">Hủy</button><button class="border border-blue-700 bg-blue-600 px-4 py-2 text-xs font-bold text-white">Lưu thay đổi</button></div>

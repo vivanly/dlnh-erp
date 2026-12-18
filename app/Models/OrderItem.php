@@ -19,6 +19,7 @@ class OrderItem extends Model
         'quantity',
         'actual_quantity',
         'packed_quantity',
+        'raw_material_packed_lots',
         'warehouse_stock_available_quantity',
         'warehouse_stock_confirmed_quantity',
         'packaging_spec',
@@ -32,6 +33,7 @@ class OrderItem extends Model
         'finished_quantity' => 'decimal:2',
         'actual_quantity' => 'decimal:2',
         'packed_quantity' => 'decimal:2',
+        'raw_material_packed_lots' => 'array',
         'warehouse_stock_available_quantity' => 'decimal:4',
         'warehouse_stock_confirmed_quantity' => 'decimal:4',
     ];
@@ -66,6 +68,16 @@ class OrderItem extends Model
     public function productionOrders()
     {
         return $this->hasMany(ProductionOrder::class);
+    }
+
+    public function makeupPlanDemands()
+    {
+        return $this->hasMany(ProductionMakeupPlanDemand::class);
+    }
+
+    public function saleMovements()
+    {
+        return $this->hasMany(MaterialStockMovement::class)->where('movement_type', 'ISSUE_SALE');
     }
 
     public function lotAllocations()

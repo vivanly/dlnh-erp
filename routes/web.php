@@ -17,8 +17,10 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderItemController;
 use App\Http\Controllers\WarehouseController;
+use App\Http\Controllers\WarehouseStockAdjustmentController;
 use App\Http\Controllers\SalesOrderReturnController;
 use App\Http\Controllers\DeliveryController;
+use App\Http\Controllers\FleetController;
 use App\Http\Controllers\BomController;
 use App\Http\Controllers\ProductionController;
 use App\Http\Controllers\ProductionLabelController;
@@ -297,6 +299,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/purchase-orders/{purchaseOrder}/submit', [PurchaseOrderController::class, 'submit'])->name('purchase-orders.submit');
     Route::post('/purchase-orders/{purchaseOrder}/approve', [PurchaseOrderController::class, 'approve'])->name('purchase-orders.approve');
     Route::post('/purchase-orders/{purchaseOrder}/reject', [PurchaseOrderController::class, 'reject'])->name('purchase-orders.reject');
+    Route::post('/purchase-orders/{purchaseOrder}/quality-issues/{materialLot}', [PurchaseOrderController::class, 'resolveQualityIssue'])->name('purchase-orders.quality-issues.resolve');
 
     // ==========================================
     // MODULE: QUẢN LÝ NHẬN HÀNG & KIỂM ĐỊNH QC (GOODS RECEIPTS)
@@ -312,15 +315,22 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse/purchase-orders', [WarehouseController::class, 'purchaseOrders'])->name('warehouse.purchase-orders');
     Route::post('/warehouse/purchase-orders/{purchaseOrder}/mark-delivered', [WarehouseController::class, 'markPurchaseOrderDelivered'])->name('warehouse.purchase-orders.mark-delivered');
     Route::get('/warehouse/material-stock', [WarehouseController::class, 'materialStock'])->name('warehouse.material-stock');
+    Route::get('/warehouse/material-stock/lot-movements', [WarehouseController::class, 'materialStockLotMovements'])->name('warehouse.material-stock.lot-movements');
+    Route::get('/warehouse/stock-adjustments', [WarehouseStockAdjustmentController::class, 'index'])->name('warehouse.stock-adjustments.index');
+    Route::post('/warehouse/stock-adjustments', [WarehouseStockAdjustmentController::class, 'store'])->name('warehouse.stock-adjustments.store');
+    Route::post('/warehouse/stock-adjustments/{adjustment}/cancel', [WarehouseStockAdjustmentController::class, 'cancel'])->name('warehouse.stock-adjustments.cancel');
     Route::get('/warehouse/material-lots/ready-for-receipt', [\App\Http\Controllers\MaterialLotController::class, 'readyForStockReceipt'])->name('warehouse.material-lots.ready');
+    Route::post('/warehouse/purchase-orders/{purchaseOrder}/material-stock-receipts', [\App\Http\Controllers\MaterialLotController::class, 'postSelectedStockReceipt'])->name('material-lots.stock-receipt.selected');
     Route::post('/warehouse/material-lots/{materialLot}/post-stock-receipt', [\App\Http\Controllers\MaterialLotController::class, 'postStockReceipt'])->name('material-lots.stock-receipt.post');
     Route::get('/warehouse/production-issues', [WarehouseController::class, 'productionIssues'])->name('warehouse.production-issues');
     Route::get('/warehouse/material-issues', [WarehouseController::class, 'materialIssues'])->name('warehouse.material-issues');
     Route::post('/warehouse/material-issues/{order}/issue', [WarehouseController::class, 'issueMaterialOrder'])->name('warehouse.material-issues.issue');
+    Route::post('/warehouse/material-issues/{order}/reopen-packing', [WarehouseController::class, 'reopenMaterialOrderPacking'])->name('warehouse.material-issues.reopen-packing');
     Route::get('/purchase-orders/{purchaseOrder}/material-receipt', [\App\Http\Controllers\MaterialReceiptController::class, 'create'])->name('material-receipts.create');
     Route::post('/purchase-orders/{purchaseOrder}/material-receipt', [\App\Http\Controllers\MaterialReceiptController::class, 'store'])->name('material-receipts.store');
     Route::get('/warehouse/material-receipts/{materialReceipt}', [\App\Http\Controllers\MaterialReceiptController::class, 'show'])->name('material-receipts.show');
     Route::get('/warehouse/stock', [WarehouseController::class, 'stockOverview'])->name('warehouse.stock');
+    Route::get('/warehouse/stock/lot-movements', [WarehouseController::class, 'stockProductLotMovements'])->name('warehouse.stock.lot-movements');
     Route::get('/warehouse/stock/{product}', [WarehouseController::class, 'showStockProduct'])->name('warehouse.stock.product');
     Route::get('/manual-labels', [\App\Http\Controllers\ManualLabelController::class, 'create'])->name('manual-labels.create');
     Route::post('/manual-labels', [\App\Http\Controllers\ManualLabelController::class, 'store'])->name('manual-labels.store');
@@ -366,21 +376,14 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     // ==========================================
     Route::get('/qc/supplier-batches', [SupplierBatchController::class, 'index'])->name('qc.supplier-batches.index');
     Route::get('/qa/coas', [SupplierBatchController::class, 'coasIndex'])->name('qa.coas.index');
-    Route::get('/qa/material-lots', [\App\Http\Controllers\MaterialLotController::class, 'index'])->name('material-lots.index');
-    Route::get('/qa/material-lots/raw-materials', [\App\Http\Controllers\MaterialLotController::class, 'qaIndex'])->name('qa.material-lots.index');
-    Route::get('/warehouse/material-lots/raw-materials', [\App\Http\Controllers\MaterialLotController::class, 'warehouseCoaIndex'])->name('warehouse.material-lots.coa');
     Route::get('/qc/material-lots', [\App\Http\Controllers\MaterialLotController::class, 'qcIndex'])->name('qc.material-lots.index');
     Route::get('/warehouse/material-lots/temporary-storage', [\App\Http\Controllers\MaterialLotController::class, 'temporaryStorage'])->name('material-lots.temporary-storage');
-    Route::get('/qa/material-lots/{materialLot}/coa', [\App\Http\Controllers\MaterialLotController::class, 'coa'])->name('material-lots.coa');
     Route::get('/qc/material-lot-inspections/{inspection}/report', [\App\Http\Controllers\MaterialLotController::class, 'inspectionReport'])->name('material-lots.inspection-report');
     Route::post('/warehouse/material-lots/{materialLot}/move-from-temporary', [\App\Http\Controllers\MaterialLotController::class, 'moveFromTemporaryStorage'])->name('material-lots.move-from-temporary');
-    Route::patch('/warehouse/material-lots/{materialLot}/coa', [\App\Http\Controllers\MaterialLotController::class, 'updateCoa'])->name('material-lots.update-coa');
-    Route::post('/qa/material-lots/{materialLot}/review-coa', [\App\Http\Controllers\MaterialLotController::class, 'reviewCoa'])->name('material-lots.review-coa');
-    Route::post('/qc/material-lots/{materialLot}/inspection', [\App\Http\Controllers\MaterialLotController::class, 'recordInspection'])->name('material-lots.inspect');
-    Route::post('/qa/material-lots/{materialLot}/approve', [\App\Http\Controllers\MaterialLotController::class, 'approve'])->name('material-lots.approve');
-    Route::post('/qa/material-lots/{materialLot}/reject', [\App\Http\Controllers\MaterialLotController::class, 'reject'])->name('material-lots.reject'); 
-    Route::post('/qa/material-lots/{materialLot}/reinspect', [\App\Http\Controllers\MaterialLotController::class, 'requestReinspection'])->name('material-lots.reinspect');
-    Route::get('/qa/material-lots/{materialLot}/stock-receipt', [\App\Http\Controllers\MaterialLotController::class, 'stockReceipt'])->name('material-lots.stock-receipt');
+    Route::post('/warehouse/material-lots/move-selected-from-temporary', [\App\Http\Controllers\MaterialLotController::class, 'moveSelectedFromTemporaryStorage'])->name('material-lots.move-selected-from-temporary');
+    Route::post('/qc/material-lots/{materialLot}/sensory-inspection', [\App\Http\Controllers\MaterialLotController::class, 'recordSensoryInspection'])->name('material-lots.sensory-inspect');
+    Route::post('/qc/material-lots/{materialLot}/laboratory-inspection', [\App\Http\Controllers\MaterialLotController::class, 'recordLaboratoryInspection'])->name('material-lots.lab-inspect');
+    Route::get('/warehouse/material-lots/{materialLot}/stock-receipt', [\App\Http\Controllers\MaterialLotController::class, 'stockReceipt'])->name('material-lots.stock-receipt');
     
     Route::patch('/supplier-batches/{supplierBatch}/receipt-details', [SupplierBatchController::class, 'updateReceiptDetails'])
         ->name('supplier-batches.update-receipt-details');
@@ -391,6 +394,7 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::get('/supplier-returns', [\App\Http\Controllers\SupplierReturnController::class, 'index'])->name('supplier-returns.index');
     Route::post('/supplier-returns/items/{purchaseOrderItem}', [\App\Http\Controllers\SupplierReturnController::class, 'store'])->name('supplier-returns.store');
     Route::post('/supplier-returns/{supplierReturnOrder}/dispatch', [\App\Http\Controllers\SupplierReturnController::class, 'dispatch'])->name('supplier-returns.dispatch');
+    Route::post('/supplier-returns/{supplierReturnOrder}/resolution', [\App\Http\Controllers\SupplierReturnController::class, 'resolve'])->name('supplier-returns.resolve');
     Route::resource('supplier-batches', SupplierBatchController::class)->except(['index']);
 
     // ==========================================
@@ -415,6 +419,15 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::get('/delivery-planning', [DeliveryController::class, 'planning'])->name('delivery-planning.index');
     Route::post('/delivery-planning/orders/{order}/assign', [DeliveryController::class, 'assign'])->name('delivery-planning.assign');
     Route::delete('/delivery-planning/assignments/{assignment}', [DeliveryController::class, 'unassign'])->name('delivery-planning.unassign');
+    Route::get('/fleet', [FleetController::class, 'index'])->name('fleet.index');
+    Route::post('/fleet/vehicles', [FleetController::class, 'storeVehicle'])->name('fleet.vehicles.store');
+    Route::put('/fleet/vehicles/{vehicle}', [FleetController::class, 'updateVehicle'])->name('fleet.vehicles.update');
+    Route::post('/fleet/trips', [FleetController::class, 'storeTrip'])->name('fleet.trips.store');
+    Route::patch('/fleet/trips/{trip}', [FleetController::class, 'updateTrip'])->name('fleet.trips.update');
+    Route::post('/fleet/services', [FleetController::class, 'storeService'])->name('fleet.services.store');
+    Route::patch('/fleet/services/{service}', [FleetController::class, 'updateService'])->name('fleet.services.update');
+    Route::post('/fleet/fuel', [FleetController::class, 'storeFuel'])->name('fleet.fuel.store');
+    Route::put('/fleet/fuel/{entry}', [FleetController::class, 'updateFuel'])->name('fleet.fuel.update');
     Route::get('/delivery-tracking', [DeliveryController::class, 'tracking'])->name('delivery-tracking.index');
     Route::post('/delivery-tracking/orders/{order}/confirm', [DeliveryController::class, 'confirmDelivered'])->name('delivery-tracking.confirm');
     Route::post('/delivery-tracking/orders/{order}/issue', [DeliveryController::class, 'reportIssue'])->name('delivery-tracking.issue');

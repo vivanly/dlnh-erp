@@ -71,6 +71,151 @@ class RawMaterialCatalogTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_purchase_order_modal_preserves_validation_and_creates_order(): void
+    {
+        $user = $this->itUser();
+        $supplier = Supplier::create(['name' => 'Modal supplier', 'code' => 'MODAL-SUP']);
+        $material = RawMaterial::create(['sku' => 'MODAL-DLT', 'name' => 'Modal material', 'slug' => 'modal-dlt', 'unit' => 'Kg']);
+        $payload = [
+            '_modal_create' => '1',
+            'po_number' => 'PO-MODAL-1',
+            'supplier_id' => $supplier->id,
+            'order_date' => today()->toDateString(),
+            'item_type' => 'raw_material',
+            'tax_rate' => 5,
+            'items' => [['item_id' => $material->id, 'quantity' => 0, 'unit_price' => 10]],
+        ];
+
+        $this->actingAs($user)->get(route('purchase-orders.index'))->assertOk()
+            ->assertSee('data-open-order-create', false)->assertSee('data-order-create-frame', false);
+        $this->get(route('purchase-orders.create', ['modal' => 1]))->assertOk()
+            ->assertSee('erp-order-create-saved')->assertSee('data-order-create-cancel', false);
+        $this->get(route('purchase-orders.create'))->assertOk()->assertDontSee('erp-order-create-saved');
+
+        $this->postJson(route('purchase-orders.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.quantity');
+        $this->assertDatabaseMissing('purchase_orders', ['po_number' => 'PO-MODAL-1']);
+
+        $payload['items'][0]['quantity'] = 5;
+        $this->postJson(route('purchase-orders.store'), $payload)->assertCreated()->assertJsonStructure(['message']);
+        $purchaseOrder = PurchaseOrder::where('po_number', 'PO-MODAL-1')->firstOrFail();
+        $this->assertDatabaseHas('purchase_order_items', [
+            'purchase_order_id' => $purchaseOrder->id, 'material_id' => $material->id, 'material_type' => 'DLT', 'quantity' => 5,
+        ]);
+    }
+
+    public function test_purchase_order_uses_entered_vat_rate_when_created_and_edited(): void
+    {
+        $user = $this->itUser();
+        $supplier = Supplier::create(['name' => 'VAT supplier', 'code' => 'VAT-SUP']);
+        $material = RawMaterial::create(['sku' => 'VAT-DLT', 'name' => 'VAT material', 'slug' => 'vat-dlt', 'unit' => 'Kg']);
+        $payload = [
+            'po_number' => 'PO-VAT-1',
+            'supplier_id' => $supplier->id,
+            'order_date' => today()->toDateString(),
+            'item_type' => 'raw_material',
+            'tax_rate' => 5,
+            'tax_amount' => 99999,
+            'items' => [['item_id' => $material->id, 'quantity' => 2, 'unit_price' => 100]],
+        ];
+
+        $this->actingAs($user)->post(route('purchase-orders.store'), $payload)->assertSessionHasNoErrors();
+        $order = PurchaseOrder::where('po_number', 'PO-VAT-1')->firstOrFail();
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id, 'tax_rate' => 5, 'subtotal' => 200, 'tax_amount' => 10, 'grand_total' => 210,
+        ]);
+        $this->get(route('purchase-orders.edit', $order))->assertOk()->assertSee('name="tax_rate"', false);
+
+        $payload['tax_rate'] = 10;
+        $this->put(route('purchase-orders.update', $order), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id, 'tax_rate' => 10, 'subtotal' => 200, 'tax_amount' => 20, 'grand_total' => 220,
+        ]);
+        $this->get(route('purchase-orders.show', $order))->assertOk()->assertSee('10%');
+
+        $payload['tax_rate'] = 101;
+        $this->put(route('purchase-orders.update', $order), $payload)->assertSessionHasErrors('tax_rate');
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id, 'tax_rate' => 10, 'tax_amount' => 20, 'grand_total' => 220,
+        ]);
+
+        $payload['tax_rate'] = 0;
+        $this->put(route('purchase-orders.update', $order), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id, 'tax_rate' => 0, 'tax_amount' => 0, 'grand_total' => 200,
+        ]);
+
+        $payload['tax_rate'] = 5.5;
+        $payload['items'][0]['unit_price'] = 0;
+        $this->put(route('purchase-orders.update', $order), $payload)->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('purchase_orders', [
+            'id' => $order->id, 'tax_rate' => 5.5, 'subtotal' => 0, 'tax_amount' => 0, 'grand_total' => 0,
+        ]);
+    }
+
+    public function test_purchase_order_requires_a_valid_vat_rate(): void
+    {
+        $user = $this->itUser();
+        $supplier = Supplier::create(['name' => 'VAT validation supplier', 'code' => 'VAT-VALID']);
+        $material = RawMaterial::create(['sku' => 'VAT-VALID', 'name' => 'VAT material', 'slug' => 'vat-valid', 'unit' => 'Kg']);
+        $payload = [
+            'po_number' => 'PO-VAT-INVALID',
+            'supplier_id' => $supplier->id,
+            'order_date' => today()->toDateString(),
+            'item_type' => 'raw_material',
+            'items' => [['item_id' => $material->id, 'quantity' => 1, 'unit_price' => 100]],
+        ];
+
+        $this->actingAs($user)->postJson(route('purchase-orders.store'), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('tax_rate');
+        foreach ([-1, 101, 5.123] as $rate) {
+            $this->postJson(route('purchase-orders.store'), array_merge($payload, ['tax_rate' => $rate]))
+                ->assertUnprocessable()->assertJsonValidationErrors('tax_rate');
+        }
+        $this->assertDatabaseMissing('purchase_orders', ['po_number' => 'PO-VAT-INVALID']);
+    }
+
+    public function test_sales_order_modal_preserves_validation_and_creates_order(): void
+    {
+        $user = $this->itUser();
+        $customer = Customer::create(['code' => 'MODAL-CUST', 'name' => 'Modal customer', 'type' => 'Retail', 'is_active' => true]);
+        $product = Product::create(['name' => 'Modal product', 'slug' => 'modal-product', 'sku' => 'MODAL-DL', 'unit' => 'Kg', 'classification' => 'DL']);
+        $orderCode = 'DL' . today()->format('ym') . '0001';
+        $payload = [
+            '_modal_create' => '1',
+            'order_code' => $orderCode,
+            'customer_id' => $customer->id,
+            'order_type' => 'DL',
+            'order_date' => today()->toDateString(),
+            'delivery_date' => today()->addDay()->toDateString(),
+            'province_city' => 'Hà Nội',
+            'items' => [['item_id' => $product->id, 'quantity' => 0]],
+        ];
+
+        $this->actingAs($user)->get(route('orders.index'))->assertOk()
+            ->assertSee('data-open-order-create', false)->assertSee('data-order-create-frame', false);
+        $this->get(route('orders.create', ['modal' => 1]))->assertOk()
+            ->assertSee('erp-order-create-saved')->assertSee('data-order-create-cancel', false);
+        $this->get(route('orders.create'))->assertOk()->assertDontSee('erp-order-create-saved');
+
+        $this->postJson(route('orders.store'), $payload)->assertUnprocessable()
+            ->assertJsonValidationErrors('items.0.quantity');
+        $this->assertDatabaseMissing('orders', ['order_code' => $orderCode]);
+
+        $payload['items'][0]['quantity'] = 5;
+        $this->postJson(route('orders.store'), $payload)->assertCreated()->assertJsonStructure(['message']);
+        $order = Order::where('order_code', $orderCode)->firstOrFail();
+        $this->assertDatabaseHas('order_items', ['order_id' => $order->id, 'product_id' => $product->id, 'quantity' => 5]);
+    }
+
+    public function test_order_modal_creation_still_requires_permission(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'staff']));
+
+        $this->postJson(route('purchase-orders.store'), ['_modal_create' => '1'])->assertForbidden();
+        $this->postJson(route('orders.store'), ['_modal_create' => '1'])->assertForbidden();
+    }
+
     public function test_purchase_order_supports_each_purchase_catalog_type(): void
     {
         $user = $this->itUser();
@@ -89,12 +234,12 @@ class RawMaterialCatalogTest extends TestCase
         $this->assertDatabaseMissing('purchase_orders', ['po_number' => 'PO-SP-1']);
 
         $this->actingAs($user)->post(route('purchase-orders.store'), [
-            'po_number' => 'PO-TYPE-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'accessory',
+            'po_number' => 'PO-TYPE-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'accessory', 'tax_rate' => 5,
             'items' => [['item_id' => $acc->id, 'quantity' => 3, 'unit_price' => 10]],
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('purchase_order_items', ['material_type' => 'PL', 'material_id' => $acc->id, 'quantity' => 3]);
         $this->actingAs($user)->post(route('purchase-orders.store'), [
-            'po_number' => 'PO-INGREDIENT-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'ingredient',
+            'po_number' => 'PO-INGREDIENT-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'ingredient', 'tax_rate' => 5,
             'items' => [['item_id' => $ingredient->id, 'quantity' => 4, 'unit_price' => 10]],
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('purchase_order_items', ['material_type' => 'NL', 'material_id' => $ingredient->id, 'quantity' => 4]);
@@ -103,12 +248,12 @@ class RawMaterialCatalogTest extends TestCase
         $this->actingAs($user)->get(route('api.purchase-items.search', ['type' => 'PL', 'q' => 'PL010']))
             ->assertOk()->assertJsonFragment(['id' => $acc->id, 'sku' => 'PL010']);
         $this->actingAs($user)->post(route('purchase-orders.store'), [
-            'po_number' => 'PO-EXCIPIENT-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'excipient',
+            'po_number' => 'PO-EXCIPIENT-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'excipient', 'tax_rate' => 5,
             'items' => [['item_id' => $excipient->id, 'quantity' => 5, 'unit_price' => 10]],
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('purchase_order_items', ['material_type' => 'TD', 'material_id' => $excipient->id]);
         $this->actingAs($user)->post(route('purchase-orders.store'), [
-            'po_number' => 'PO-PACKAGING-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'packaging',
+            'po_number' => 'PO-PACKAGING-1', 'supplier_id' => $supplier->id, 'order_date' => today()->toDateString(), 'item_type' => 'packaging', 'tax_rate' => 5,
             'items' => [['item_id' => $packaging->id, 'quantity' => 6, 'unit_price' => 10]],
         ])->assertSessionHasNoErrors();
         $this->assertDatabaseHas('purchase_order_items', ['material_type' => 'BB', 'material_id' => $packaging->id]);
@@ -125,6 +270,7 @@ class RawMaterialCatalogTest extends TestCase
             ->assertSee('Bao Bì');
         $this->actingAs($user)->post(route('purchase-orders.store'), [
             'po_number' => 'PO-MIX-1',
+            'tax_rate' => 5,
             'supplier_id' => $supplier->id,
             'order_date' => today()->toDateString(),
             'items' => [
@@ -245,7 +391,7 @@ class RawMaterialCatalogTest extends TestCase
             'total_price' => 1,
         ]);
 
-        $migration = require base_path('database/migrations/2026_11_16_000000_standardize_item_and_order_type_codes.php');
+        $migration = require database_path('legacy-migrations/2026_11_16_000000_standardize_item_and_order_type_codes.php');
         $migration->up();
 
         $this->assertDatabaseHas('products', ['id' => $product->id, 'classification' => 'VTCT']);

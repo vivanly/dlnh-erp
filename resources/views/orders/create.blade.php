@@ -4,7 +4,7 @@
             <h2 class="font-bold text-sm text-slate-900 tracking-tight">
                 Lập Đơn Hàng Dược Liệu Mới (Kinh Doanh)
             </h2>
-            <a href="{{ route('orders.index') }}" class="erp-action-secondary inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded shadow-sm transition">
+            <a href="{{ route('orders.index') }}" data-order-create-cancel class="erp-action-secondary inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded shadow-sm transition">
                 <svg class="w-3.5 h-3.5 mr-1 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
                 Quay lại
             </a>
@@ -156,7 +156,7 @@
 
                 <!-- NÚT LƯU -->
                 <div class="flex justify-end gap-2 pt-1">
-                    <a href="{{ route('orders.index') }}" class="erp-action-secondary px-4 py-1.5 font-semibold text-xs rounded shadow-sm transition">
+                    <a href="{{ route('orders.index') }}" data-order-create-cancel class="erp-action-secondary px-4 py-1.5 font-semibold text-xs rounded shadow-sm transition">
                         Hủy bỏ
                     </a>
                     <button type="submit" class="erp-action-create px-5 py-1.5 font-semibold text-xs rounded shadow-sm transition flex items-center gap-1">
@@ -372,10 +372,13 @@
                     row.remove();
                     updateSTT();
                 } else {
-                    alert('Đơn hàng phải có ít nhất một vị thuốc dược liệu!');
+                    window.alert('Đơn hàng phải có ít nhất một vị thuốc dược liệu!');
                 }
             });
         });
     </script>
     @endpush
+    @if(request()->boolean('modal'))
+        @include('shared.order-create-embedded', ['storeUrl' => route('orders.store')])
+    @endif
 </x-app-layout>

@@ -31,8 +31,9 @@ class WarehouseNavigationTest extends TestCase
         }
 
         $this->assertSame([
-            'Mua hàng',
-            'Nhận đơn mua nguyên liệu',
+            'Nhập kho',
+            'Lập phiếu tiếp nhận tạm vật tư',
+            'Danh sách kho tạm',
             'Nhập kho vật tư QC đạt',
             'Trả hàng nhà cung cấp',
             'Sản xuất',
@@ -45,12 +46,15 @@ class WarehouseNavigationTest extends TestCase
             'Đơn đã giao',
             'Hàng khách trả / khu cách ly',
             'Tồn kho',
-            'Tồn kho dược liệu / thành phẩm',
+            'Tồn kho bán thành phẩm / thành phẩm',
             'Tồn nguyên liệu / phụ liệu / bao bì / tá dược',
+            'Phiếu điều chỉnh kho',
         ], $items);
 
         foreach ([
             'warehouse.purchase-orders',
+            'material-lots.temporary-storage',
+            'warehouse.material-lots.ready',
             'supplier-returns.index',
             'warehouse.production-issues',
             'warehouse.production-batches',
@@ -61,6 +65,7 @@ class WarehouseNavigationTest extends TestCase
             'warehouse.customer-returns',
             'warehouse.stock',
             'warehouse.material-stock',
+            'warehouse.stock-adjustments.index',
         ] as $routeName) {
             $this->assertCount(1, $xpath->query('.//a[@href="'.route($routeName).'"]', $menu), $routeName);
         }

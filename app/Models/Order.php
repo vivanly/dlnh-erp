@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class Order extends Model
@@ -82,6 +83,13 @@ class Order extends Model
     public function deliveryAssignments()
     {
         return $this->hasMany(DeliveryAssignment::class, 'order_id');
+    }
+
+    public function scopeAwaitingShipment(Builder $query): void
+    {
+        $query->where('status', 'ready_to_ship')
+            ->whereNull('warehouse_confirmed_at')
+            ->where(fn (Builder $query) => $query->where('order_type', 'DLT')->orWhereNotNull('qa_confirmed_at'));
     }
 
     public function deliveryConfirmedBy()

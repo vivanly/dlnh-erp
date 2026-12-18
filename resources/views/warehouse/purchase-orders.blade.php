@@ -1,8 +1,8 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex items-center justify-between">
-            <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Theo dõi tiến độ giao hàng đơn mua</h2>
-            <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">Đơn đã duyệt / chờ nhập</span>
+            <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Tiếp nhận kho tạm vật tư</h2>
+            <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">Đơn đã duyệt / chờ xác nhận đến công ty</span>
         </div>
     </x-slot>
 
@@ -34,7 +34,11 @@
                             <div><span class="block text-[10px] text-slate-500 uppercase">Ngày đặt</span>{{ $purchaseOrder->order_date ? date('d/m/Y', strtotime($purchaseOrder->order_date)) : '---' }}</div>
                             <div><span class="block text-[10px] text-slate-500 uppercase">Dự kiến giao</span>{{ $purchaseOrder->expected_delivery_date ? date('d/m/Y', strtotime($purchaseOrder->expected_delivery_date)) : '---' }}</div>
                             <div><span class="block text-[10px] text-slate-500 uppercase">Người lập</span>{{ $purchaseOrder->user->name ?? '---' }}</div>
-                            <div><span class="block text-[10px] text-slate-500 uppercase">Trạng thái đơn</span>{{ $purchaseOrder->status === 'approved' ? 'Đang chờ đợt giao tiếp theo' : 'Hàng đã đến, chờ nhập kho' }}</div>
+                            <div><span class="block text-[10px] text-slate-500 uppercase">Trạng thái đơn</span>{{ $purchaseOrder->status === 'approved' ? 'Đang chờ giao hàng' : 'Hàng đã đến, chờ tiếp nhận kho tạm' }}
+                                @if($purchaseOrder->workflow_state['supplemental_delivery'])
+                                    <span class="mt-1 block border border-orange-300 bg-orange-100 px-2 py-1 text-[10px] font-bold text-orange-900">{{ $purchaseOrder->status === 'delivered' ? 'Đợt bổ sung đã đến' : 'Chờ giao bổ sung' }}</span>
+                                @endif
+                            </div>
                             @if($purchaseOrder->warehouse_confirmed_at)
                                 <div><span class="block text-[10px] text-slate-500 uppercase">Kho xác nhận hàng đến</span>{{ $purchaseOrder->warehouse_confirmed_at->format('d/m/Y H:i') }}</div>
                             @endif
@@ -47,7 +51,7 @@
                             <a href="{{ route('purchase-orders.show', $purchaseOrder) }}" class="px-3 py-1.5 bg-slate-700 text-white text-xs font-bold uppercase hover:bg-slate-800">Chi tiết PO</a>
                             @if($purchaseOrder->status === 'approved')
                                 @if($canManageWarehouse)
-                                <form method="POST" action="{{ route('warehouse.purchase-orders.mark-delivered', $purchaseOrder) }}" onsubmit="return confirm('Xác nhận nhà cung cấp đã giao đơn hàng này đến kho?');">
+                                <form method="POST" action="{{ route('warehouse.purchase-orders.mark-delivered', $purchaseOrder) }}" data-confirm="{{ 'Xác nhận nhà cung cấp đã giao đơn hàng này đến kho?' }}">
                                     @csrf
                                     <button type="submit" class="px-3 py-1.5 bg-indigo-600 text-white text-xs font-bold uppercase hover:bg-indigo-700">Xác nhận đợt giao đến</button>
                                 </form>
@@ -59,7 +63,7 @@
                                     <a href="{{ route('goods-receipts.create', $purchaseOrder) }}" class="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold uppercase hover:bg-emerald-700">Lập phiếu nhập kho</a>
                                 @endif
                                 @if($purchaseOrder->items->whereNotNull('material_type')->isNotEmpty())
-                                    <a href="{{ route('material-receipts.create', $purchaseOrder) }}" class="px-3 py-1.5 bg-teal-600 text-white text-xs font-bold uppercase hover:bg-teal-700">Nhập kho nguyên liệu</a>
+                                    <a href="{{ route('material-receipts.create', $purchaseOrder) }}" data-inline-form data-inline-form-modal class="px-3 py-1.5 bg-teal-600 text-white text-xs font-bold uppercase hover:bg-teal-700">Lập phiếu nhập kho tạm</a>
                                 @endif
                             @endif
                         </div>
@@ -117,7 +121,7 @@
 
                 </section>
             @empty
-                <div class="bg-white border border-slate-300 p-8 text-center text-sm text-slate-500">Không có đơn mua đã duyệt nào đang chờ giao hoặc nhập kho.</div>
+                <div class="bg-white border border-slate-300 p-8 text-center text-sm text-slate-500">Không có đơn mua đã duyệt nào đang chờ giao hoặc tiếp nhận kho tạm.</div>
             @endforelse
 
             <div class="p-3 bg-slate-50 border border-slate-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

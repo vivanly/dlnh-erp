@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\DeliveryAssignment;
+use App\Models\FleetVehicle;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\FleetSchedule;
 use DomainException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class DeliveryController extends Controller
 {
@@ -49,9 +53,8 @@ class DeliveryController extends Controller
         abort_unless($this->canViewPlanning(), 403);
 
         $orders = Order::with(['customer', 'deliveryAssignments.driver'])
-            ->where('status', 'ready_to_ship')
-            ->whereNotNull('qa_confirmed_at')
-            ->whereNull('warehouse_confirmed_at')
+            ->awaitingShipment()
+            ->whereNotNull('warehouse_packed_at')
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {
@@ -64,9 +67,10 @@ class DeliveryController extends Controller
             ->withQueryString();
 
         $drivers = User::where('position', 'Lái Xe')->orderBy('name')->get(['id', 'name']);
+        $vehicles = FleetVehicle::with('driver')->where('active', true)->orderBy('plate')->get();
         $canManage = $this->canManagePlanning();
 
-        return view('delivery.planning', compact('orders', 'drivers', 'canManage'));
+        return view('delivery.planning', compact('orders', 'drivers', 'vehicles', 'canManage'));
     }
 
     public function assign(Request $request, Order $order)
@@ -74,7 +78,8 @@ class DeliveryController extends Controller
         abort_unless($this->canManagePlanning(), 403);
 
         $validated = $request->validate([
-            'vehicle_plate' => ['required', 'string', 'max:30'],
+            'vehicle_id' => ['nullable', 'integer', Rule::exists('fleet_vehicles', 'id')->where('active', true)],
+            'vehicle_plate' => ['nullable', 'required_without:vehicle_id', 'string', 'max:30'],
             'driver_id' => ['nullable', 'exists:users,id'],
             'driver_name' => ['nullable', 'string', 'max:255'],
             'driver_phone' => ['nullable', 'string', 'max:30'],
@@ -86,38 +91,69 @@ class DeliveryController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($order, $validated) {
+            $warnings = DB::transaction(function () use ($order, $validated) {
+                $vehicle = null;
+                if (! empty($validated['vehicle_id'])) {
+                    $vehicle = FleetVehicle::with('driver')->whereKey($validated['vehicle_id'])->lockForUpdate()->first();
+                    if (! $vehicle || ! $vehicle->active) {
+                        throw new DomainException('Xe đã ngừng hoạt động hoặc không còn tồn tại.');
+                    }
+                }
                 $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
-                if ($locked->status !== 'ready_to_ship' || $locked->warehouse_confirmed_at) {
-                    throw new DomainException('Chỉ phân bổ xe cho đơn đang chờ đóng gói / giao.');
+                if ($locked->status !== 'ready_to_ship' || ($locked->order_type !== 'DLT' && ! $locked->qa_confirmed_at)
+                    || $locked->warehouse_confirmed_at || ! $locked->warehouse_packed_at) {
+                    throw new DomainException('Chỉ phân bổ xe sau khi Kho xác nhận đóng hàng.');
+                }
+                if ($locked->deliveryAssignments()->whereNull('shipped_at')->exists()) {
+                    throw new DomainException('Đơn đã có xe chưa gửi; hãy hủy xe cũ trước khi phân bổ lại.');
                 }
 
+                $driverId = $validated['driver_id'] ?? null;
+                $driverName = $validated['driver_name'] ?? null;
+                $driverPhone = $validated['driver_phone'] ?? null;
+
+                $plate = $vehicle ? $vehicle->plate : strtoupper(trim($validated['vehicle_plate']));
+                $vehicleId = $vehicle ? $vehicle->id : FleetVehicle::where('plate', $plate)->value('id');
+                $date = Carbon::parse($validated['scheduled_date'])->startOfDay();
+                $warnings = app(FleetSchedule::class)->conflicts(
+                    $vehicleId, $plate, $driverId ? (int) $driverId : null,
+                    $date->toDateTimeString(), $date->copy()->addDay()->toDateTimeString()
+                );
                 $locked->deliveryAssignments()->create([
-                    'vehicle_plate' => strtoupper(trim($validated['vehicle_plate'])),
-                    'driver_id' => $validated['driver_id'] ?? null,
-                    'driver_name' => $validated['driver_name'] ?? null,
-                    'driver_phone' => $validated['driver_phone'] ?? null,
+                    'vehicle_plate' => $plate,
+                    'driver_id' => $driverId,
+                    'driver_name' => $driverName,
+                    'driver_phone' => $driverPhone,
                     'scheduled_date' => $validated['scheduled_date'],
                     'note' => $validated['note'] ?? null,
                     'assigned_by' => auth()->id(),
                 ]);
+
+                return $warnings;
             });
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã phân bổ xe giao hàng cho đơn '.$order->order_code.'.');
+        return back()->with('success', 'Đã phân bổ xe giao hàng cho đơn '.$order->order_code.'.')->with('warning', $warnings);
     }
 
     public function unassign(DeliveryAssignment $assignment)
     {
         abort_unless($this->canManagePlanning(), 403);
 
-        if ($assignment->shipped_at) {
-            return back()->with('error', 'Chuyến xe đã được Kho xác nhận gửi hàng, không thể hủy.');
+        try {
+            DB::transaction(function () use ($assignment) {
+                Order::whereKey($assignment->order_id)->lockForUpdate()->firstOrFail();
+                $locked = DeliveryAssignment::whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+                if ($locked->shipped_at) {
+                    throw new DomainException('Chuyến xe đã được Kho xác nhận gửi hàng, không thể hủy.');
+                }
+                $locked->delete();
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
         }
-
-        $assignment->delete();
 
         return back()->with('success', 'Đã hủy phân bổ xe.');
     }

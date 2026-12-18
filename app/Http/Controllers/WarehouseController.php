@@ -52,6 +52,8 @@ class WarehouseController extends Controller
             'user',
             'items.product',
             'items.goodsReceiptItems.goodsReceipt.receiver',
+            'items.materialLots.supplierReturns',
+            'items.materialMovements',
         ])
             ->whereIn('status', ['approved', 'delivered'])
             ->when($request->filled('search'), function ($query) use ($request) {
@@ -70,6 +72,10 @@ class WarehouseController extends Controller
             ->paginate($this->perPage($request))
             ->withQueryString();
 
+        $purchaseOrders->getCollection()->each(function (PurchaseOrder $order) {
+            $order->setAttribute('workflow_state', app(\App\Services\PurchaseOrderWorkflow::class)->snapshot($order));
+        });
+
         $canManageWarehouse = $this->canManageWarehouse();
 
         return view('warehouse.purchase-orders', compact('purchaseOrders', 'canManageWarehouse'));
@@ -79,16 +85,22 @@ class WarehouseController extends Controller
     {
         $this->ensureWarehouseAccess();
 
-        if ($purchaseOrder->status !== 'approved') {
-            return back()->with('error', 'Chỉ đơn đã duyệt và đang chờ giao mới có thể xác nhận hàng đến.');
+        try {
+            DB::transaction(function () use ($purchaseOrder) {
+                $order = PurchaseOrder::whereKey($purchaseOrder->id)->lockForUpdate()->firstOrFail();
+                if ($order->status !== 'approved') {
+                    throw new DomainException('Chỉ đơn đã duyệt và đang chờ giao mới có thể xác nhận hàng đến.');
+                }
+                $order->update([
+                    'status' => 'delivered',
+                    'warehouse_confirmed_at' => now(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
         }
 
-        $purchaseOrder->update([
-            'status' => 'delivered',
-            'warehouse_confirmed_at' => now(),
-        ]);
-
-        return back()->with('success', 'Đã xác nhận hàng đến kho. Có thể lập phiếu nhập kho cho đơn này.');
+        return back()->with('success', 'Đã xác nhận hàng đến công ty. Có thể lập phiếu nhập kho tạm cho đơn này.');
     }
 
     public function salesOrderStockChecks(Request $request)
@@ -187,7 +199,7 @@ class WarehouseController extends Controller
                     foreach ($selectedQuantities as $allocationColumn => $batchQuantities) {
                         foreach ($batchQuantities as $batchId => $quantity) {
                             $quantity = round((float) $quantity, 4);
-                            if ($quantity <= 0.0001) {
+                            if ($quantity <= 0) {
                                 continue;
                             }
 
@@ -196,7 +208,7 @@ class WarehouseController extends Controller
                             if (! $lot) {
                                 throw new DomainException("Lô được chọn cho {$item->product->name} không còn khả dụng. Vui lòng tải lại danh sách.");
                             }
-                            if ($quantity > (float) $lot['available_quantity'] + 0.0001) {
+                            if (round((float) $lot['available_quantity'] - $quantity, 4) < 0) {
                                 throw new DomainException("Số lượng chọn tại lô {$lot['code']} vượt tồn khả dụng ({$lot['available_quantity']}).");
                             }
 
@@ -207,7 +219,7 @@ class WarehouseController extends Controller
 
                     $confirmedQuantity = round($confirmedQuantity, 4);
                     $submittedTotal = round((float) $validated['confirmed_quantities'][$item->id], 4);
-                    if (abs($confirmedQuantity - $submittedTotal) > 0.0001) {
+                    if (round($confirmedQuantity - $submittedTotal, 4) !== 0.0) {
                         throw new DomainException("Tổng số lượng chọn theo lô của {$item->product->name} không khớp số lượng xác nhận.");
                     }
 
@@ -216,10 +228,10 @@ class WarehouseController extends Controller
                         ->selectRaw('COALESCE(SUM(reserved_quantity - shipped_quantity), 0) as reserved_quantity')
                         ->value('reserved_quantity');
                     $remainingNeed = max(0, (float) $item->quantity - (float) $item->actual_quantity - $alreadyReserved);
-                    if ($confirmedQuantity > $remainingNeed + 0.0001) {
+                    if (round($remainingNeed - $confirmedQuantity, 4) < 0) {
                         throw new DomainException("Số lượng Kho xác nhận bổ sung của {$item->product->name} vượt nhu cầu còn thiếu ({$remainingNeed}).");
                     }
-                    if ($confirmedQuantity > $availableQuantity + 0.0001) {
+                    if (round($availableQuantity - $confirmedQuantity, 4) < 0) {
                         throw new DomainException("Số lượng Kho xác nhận của {$item->product->name} vượt tồn khả dụng ({$availableQuantity}).");
                     }
 
@@ -262,8 +274,8 @@ class WarehouseController extends Controller
                     $makeupPlanIds = $this->allocateMakeupPlanDemand($item, $confirmedQuantity);
 
                     $totalConfirmed = $alreadyReserved + $confirmedQuantity;
-                    $shortage = max(0, (float) $item->quantity - (float) $item->actual_quantity - $totalConfirmed);
-                    $hasShortage = $hasShortage || $shortage > 0.0001;
+                    $shortage = round(max(0, (float) $item->quantity - (float) $item->actual_quantity - $totalConfirmed), 4);
+                    $hasShortage = $hasShortage || $shortage > 0;
                     $item->update([
                         'warehouse_stock_available_quantity' => $availableQuantity,
                         'warehouse_stock_confirmed_quantity' => $totalConfirmed,
@@ -324,12 +336,14 @@ class WarehouseController extends Controller
                 $salesReservations = (float) SalesOrderLotAllocation::query()
                     ->where($allocationColumn, $batch->id)
                     ->where('status', 'reserved')
+                    ->when($lockLots, fn ($query) => $query->lockForUpdate())
                     ->selectRaw('COALESCE(SUM(reserved_quantity - shipped_quantity), 0) as reserved_quantity')
                     ->value('reserved_quantity');
                 $productionReservations = $allocationColumn === 'supplier_batch_id'
                     ? (float) ProductionMaterialLot::query()
                         ->where($allocationColumn, $batch->id)
                         ->whereHas('material.productionOrder', fn ($query) => $query->whereIn('status', ['planned', 'materials_assigned', 'released']))
+                        ->when($lockLots, fn ($query) => $query->lockForUpdate())
                         ->selectRaw('COALESCE(SUM(allocated_quantity - issued_quantity), 0) as reserved_quantity')
                         ->value('reserved_quantity')
                     : 0.0;
@@ -428,10 +442,8 @@ class WarehouseController extends Controller
     {
         $this->ensureWarehouseViewAccess();
 
-        $orders = Order::with(['customer', 'items.product', 'items.lotAllocations.supplierBatch', 'items.lotAllocations.finishedBatch'])
-            ->where('status', 'ready_to_ship')
-            ->whereNotNull('qa_confirmed_at')
-            ->whereNull('warehouse_confirmed_at')
+        $orders = Order::with(['customer', 'items.product', 'items.lotAllocations.supplierBatch', 'items.lotAllocations.finishedBatch', 'deliveryAssignments'])
+            ->awaitingShipment()
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {
@@ -795,21 +807,61 @@ class WarehouseController extends Controller
                     ->orderBy('name')
                     ->get()
                     ->map(function ($item) use ($materialType) {
-                        $in = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('direction', 'in')->sum('quantity');
-                        $out = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('direction', 'out')->sum('quantity');
+                        $in = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('direction', 'in')->whereNotIn('movement_type', ['STOCK_ADJUSTMENT_REVERSAL', 'RETURN_PRODUCTION'])->sum('quantity');
+                        $returnedProduction = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('movement_type', 'RETURN_PRODUCTION')->where('direction', 'in')->sum('quantity');
+                        $adjusted = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('movement_type', 'STOCK_ADJUSTMENT')->sum('quantity')
+                            - (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('movement_type', 'STOCK_ADJUSTMENT_REVERSAL')->sum('quantity');
+                        $out = (float) \App\Models\MaterialStockMovement::where('material_type', $materialType)->where('material_id', $item->id)->where('direction', 'out')->where('movement_type', '<>', 'STOCK_ADJUSTMENT')->sum('quantity');
 
-                        $lots = \App\Models\MaterialStockMovement::lotBalances($materialType, $item->id, false);
+                        $lots = \App\Models\MaterialStockMovement::lotBalances($materialType, $item->id, false)
+                            ->sortByDesc('first_id')
+                            ->values();
 
-                        return (object) ['type' => $materialType, 'item' => $item, 'in' => $in, 'out' => $out, 'balance' => $in - $out, 'lots' => $lots];
+                        return (object) ['type' => $materialType, 'item' => $item, 'in' => $in, 'returnedProduction' => $returnedProduction, 'out' => $out, 'adjusted' => $adjusted, 'balance' => $in + $returnedProduction - $out - $adjusted, 'lots' => $lots];
                     });
             })
             ->values();
 
-        $movements = \App\Models\MaterialStockMovement::query()
-            ->when($selectedItemId, fn ($q) => $q->where('material_type', $type)->where('material_id', $selectedItemId))
-            ->latest()->limit(20)->get();
+        return view('warehouse.material-stock', compact('rows', 'type', 'search', 'selectedItemId'));
+    }
 
-        return view('warehouse.material-stock', compact('rows', 'movements', 'type', 'search', 'selectedItemId'));
+    public function materialStockLotMovements(Request $request)
+    {
+        $this->ensureWarehouseViewAccess();
+
+        $validated = $request->validate([
+            'type' => ['required', 'in:raw_material,ingredient,accessory,excipient,packaging'],
+            'item_id' => ['required', 'integer', 'min:1'],
+            'batch_number' => ['nullable', 'string', 'max:255'],
+            'material_lot_id' => ['nullable', 'integer', 'min:1', 'required_if:legacy,0'],
+            'legacy' => ['required', 'boolean'],
+        ]);
+        $type = $validated['type'];
+        $itemId = (int) $validated['item_id'];
+
+        abort_unless(\App\Models\CatalogItem::findByType($type, $itemId), 404);
+
+        $query = \App\Models\MaterialStockMovement::query()
+            ->where('material_type', $type)
+            ->where('material_id', $itemId);
+
+        if ($type === 'raw_material') {
+            $batchNumber = (string) ($validated['batch_number'] ?? '');
+            $query->where(function ($query) use ($batchNumber) {
+                $query->where('batch_number', $batchNumber);
+                if ($batchNumber === '') {
+                    $query->orWhereNull('batch_number');
+                }
+            });
+        } elseif ((bool) $validated['legacy']) {
+            $query->whereNull('material_lot_id');
+        } else {
+            $query->where('material_lot_id', $validated['material_lot_id']);
+        }
+
+        $movements = $query->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        return view('warehouse.partials.material-stock-lot-movements', compact('movements'));
     }
 
     public function productionIssues()
@@ -835,14 +887,21 @@ class WarehouseController extends Controller
             ->paginate(20);
 
         $orders->getCollection()->each(function (Order $order) {
+            $remainingLots = [];
             foreach ($order->items as $item) {
-                $item->setAttribute('stock_balance', \App\Models\MaterialStockMovement::balance('raw_material', (int) $item->raw_material_id));
+                $materialId = (int) $item->raw_material_id;
+                if (! isset($remainingLots[$materialId])) {
+                    $remainingLots[$materialId] = \App\Models\MaterialStockMovement::saleableRawMaterialLots($materialId);
+                }
+                $item->setAttribute('stock_balance', round($remainingLots[$materialId]->sum('balance'), 4));
                 $remaining = (float) $item->quantity;
-                $lots = \App\Models\MaterialStockMovement::lotBalances('raw_material', (int) $item->raw_material_id)->map(function ($lot) use (&$remaining) {
-                    $lot->suggested = round(min($remaining, $lot->balance), 4);
-                    $remaining -= $lot->suggested;
+                $lots = $remainingLots[$materialId]->map(function ($lot) use (&$remaining) {
+                    $displayLot = clone $lot;
+                    $displayLot->suggested = round(min($remaining, $lot->balance), 4);
+                    $remaining = round($remaining - $displayLot->suggested, 4);
+                    $lot->balance = round($lot->balance - $displayLot->suggested, 4);
 
-                    return $lot;
+                    return $displayLot;
                 });
                 $item->setAttribute('lots', $lots);
             }
@@ -855,8 +914,15 @@ class WarehouseController extends Controller
 
     public function issueMaterialOrder(Request $request, Order $order)
     {
-        $picked = collect($request->input('lots', []));
         $this->ensureWarehouseAccess();
+        $validated = $request->validate([
+            'lots' => ['nullable', 'array'],
+            'lots.*' => ['nullable', 'array'],
+            'lots.*.*' => ['array'],
+            'lots.*.*.batch' => ['nullable', 'string', 'max:255'],
+            'lots.*.*.quantity' => ['nullable', 'numeric', 'min:0'],
+        ]);
+        $picked = collect($validated['lots'] ?? []);
 
         try {
             DB::transaction(function () use ($order, $picked) {
@@ -865,63 +931,108 @@ class WarehouseController extends Controller
                     throw new DomainException('Đơn không còn chờ xuất dược liệu thô.');
                 }
 
-                foreach ($locked->items()->with('rawMaterial')->get() as $item) {
-                    $balance = \App\Models\MaterialStockMovement::balance('raw_material', (int) $item->raw_material_id);
-                    if ((float) $item->quantity > $balance + 0.0001) {
-                        throw new DomainException('Không đủ tồn kho cho ' . ($item->rawMaterial->name ?? 'nguyên liệu') . " (cần {$item->quantity}, tồn {$balance}).");
-                    }
+                $items = $locked->items()->with('rawMaterial')->get();
+                if ($items->isEmpty() || $items->contains(fn ($item) => ! $item->raw_material_id)) {
+                    throw new DomainException('Đơn không có đủ thông tin dược liệu để xuất kho.');
+                }
+                $materialIds = $items->pluck('raw_material_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
+                $materials = \App\Models\RawMaterial::whereIn('id', $materialIds)->orderBy('id')->lockForUpdate()->get();
+                if ($materials->count() !== $materialIds->count()) {
+                    throw new DomainException('Dược liệu trong đơn không còn tồn tại.');
                 }
 
-                foreach ($locked->items as $item) {
-                    $needed = (float) $item->quantity;
+                $remainingLots = [];
+                foreach ($items as $item) {
+                    $needed = round((float) $item->quantity, 4);
+                    if ($needed <= 0) {
+                        throw new DomainException('Số lượng dược liệu cần xuất phải lớn hơn 0.');
+                    }
+                    $materialId = (int) $item->raw_material_id;
+                    if (! isset($remainingLots[$materialId])) {
+                        $remainingLots[$materialId] = \App\Models\MaterialStockMovement::saleableRawMaterialLots($materialId, true);
+                    }
+                    $eligibleLots = $remainingLots[$materialId];
                     $rows = collect($picked->get($item->id, []))
-                        ->map(fn ($r) => ['batch' => (string) ($r['batch'] ?? ''), 'quantity' => round((float) ($r['quantity'] ?? 0), 4)])
-                        ->filter(fn ($r) => $r['quantity'] > 0)->values();
-                    if ($rows->isNotEmpty()) {
-                        if (abs($rows->sum('quantity') - $needed) > 0.0001) {
-                            throw new DomainException('Tổng số lượng các lô đã chọn của ' . ($item->rawMaterial->name ?? 'nguyên liệu') . ' phải bằng số lượng cần xuất (' . $needed . ').');
-                        }
-                        $lotsToUse = $rows->map(function ($r) use ($item) {
-                            $balance = \App\Models\MaterialStockMovement::lotBalance('raw_material', (int) $item->raw_material_id, $r['batch']);
-                            if ($r['quantity'] > $balance + 0.0001) {
-                                throw new DomainException('Lô ' . ($r['batch'] ?: '---') . ' không đủ tồn (tồn ' . $balance . ').');
+                        ->map(function ($row) {
+                            $quantity = (float) ($row['quantity'] ?? 0);
+                            if (abs($quantity - round($quantity, 4)) > 0.0000001) {
+                                throw new DomainException('Số lượng xuất chỉ được tối đa 4 chữ số thập phân.');
                             }
 
-                            return (object) ['batch' => $r['batch'], 'balance' => $r['quantity']];
+                            return ['batch' => (string) ($row['batch'] ?? ''), 'quantity' => round($quantity, 4)];
+                        })
+                        ->filter(fn ($r) => $r['quantity'] > 0)
+                        ->groupBy('batch')
+                        ->map(fn ($group, $batch) => ['batch' => (string) $batch, 'quantity' => round($group->sum('quantity'), 4)])
+                        ->values();
+                    if ($rows->isNotEmpty()) {
+                        if (round($rows->sum('quantity') - $needed, 4) !== 0.0) {
+                            throw new DomainException('Tổng số lượng các lô đã chọn của ' . ($item->rawMaterial->name ?? 'nguyên liệu') . ' phải bằng số lượng cần xuất (' . $needed . ').');
+                        }
+                        $lotsToUse = $rows->map(function ($r) use ($eligibleLots) {
+                            $lot = $eligibleLots->first(fn ($lot) => $lot->batch === $r['batch']);
+                            if (! $lot || round($lot->balance - $r['quantity'], 4) < 0) {
+                                throw new DomainException('Lô ' . ($r['batch'] ?: '---') . ' đã hết hạn hoặc không đủ tồn khả dụng.');
+                            }
+
+                            return ['lot' => $lot, 'quantity' => $r['quantity']];
                         });
                     } else {
-                        $lotsToUse = \App\Models\MaterialStockMovement::lotBalances('raw_material', (int) $item->raw_material_id);
+                        $lotsToUse = $eligibleLots->map(fn ($lot) => ['lot' => $lot, 'quantity' => $lot->balance]);
                     }
-                    foreach ($lotsToUse as $lot) {
-                        if ($needed <= 0.0001) {
+                    $packedLots = [];
+                    foreach ($lotsToUse as $entry) {
+                        if ($needed <= 0) {
                             break;
                         }
-                        $take = min($needed, $lot->balance);
-                        \App\Models\MaterialStockMovement::create([
-                            'material_type' => 'raw_material',
-                            'material_id' => $item->raw_material_id,
-                            'movement_type' => 'ISSUE_SALE',
-                            'direction' => 'out',
-                            'quantity' => $take,
-                            'unit' => $item->rawMaterial->unit ?? null,
-                            'batch_number' => $lot->batch !== '' ? $lot->batch : null,
-                            'order_item_id' => $item->id,
-                            'user_id' => auth()->id(),
-                            'note' => 'Xuất bán theo đơn ' . $locked->order_code . ' (FIFO/FEFO)',
-                        ]);
-                        $needed -= $take;
+                        $lot = $entry['lot'];
+                        $take = min($needed, $entry['quantity']);
+                        if ($take <= 0) {
+                            continue;
+                        }
+                        $packedLots[] = ['batch' => $lot->batch, 'quantity' => $take];
+                        $lot->balance = round($lot->balance - $take, 4);
+                        $needed = round($needed - $take, 4);
                     }
-                    $item->update(['actual_quantity' => $item->quantity, 'packed_quantity' => $item->quantity]);
+                    if ($needed > 0) {
+                        throw new DomainException('Không đủ tồn dược liệu còn hạn cho ' . ($item->rawMaterial->name ?? 'nguyên liệu') . " (còn thiếu {$needed}).");
+                    }
+                    $item->update(['packed_quantity' => $item->quantity, 'raw_material_packed_lots' => $packedLots]);
                 }
 
-                $locked->update(['status' => 'completed']);
+                $locked->update(['status' => 'ready_to_ship', 'warehouse_packed_at' => now()]);
             });
         } catch (DomainException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return redirect()->route('warehouse.material-issues')->with('success', 'Đã xuất kho dược liệu thô và hoàn tất đơn.');
+        return redirect()->route('warehouse.material-issues')->with('success', 'Đã đóng hàng; Kế hoạch có thể phân bổ xe. Tồn sẽ được kiểm tra và trừ khi xác nhận gửi.');
     }
+
+    public function reopenMaterialOrderPacking(Order $order)
+    {
+        $this->ensureWarehouseAccess();
+
+        try {
+            DB::transaction(function () use ($order) {
+                $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if ($locked->order_type !== 'DLT' || $locked->status !== 'ready_to_ship'
+                    || ! $locked->warehouse_packed_at || $locked->warehouse_confirmed_at) {
+                    throw new DomainException('Đơn không còn ở trạng thái đã đóng chờ gửi.');
+                }
+                if ($locked->deliveryAssignments()->whereNull('shipped_at')->exists()) {
+                    throw new DomainException('Kế hoạch phải hủy xe chưa gửi trước khi Kho đóng lại hàng.');
+                }
+                $locked->items()->update(['packed_quantity' => 0, 'raw_material_packed_lots' => null]);
+                $locked->update(['status' => 'pending_material_issue', 'warehouse_packed_at' => null]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('warehouse.material-issues')->with('success', 'Đã mở lại đơn để chọn lô và đóng hàng.');
+    }
+
     public function stockOverview(Request $request)
     {
         $this->ensureWarehouseViewAccess();
@@ -961,7 +1072,6 @@ class WarehouseController extends Controller
 
         $stockByUnit = $stockRows->groupBy('product_unit')->map(fn ($rows) => $rows->sum('quantity'));
         $availableStockByUnit = $stockRows->groupBy('product_unit')->map(fn ($rows) => $rows->sum('available_quantity'));
-
         return view('warehouse.stock', [
             'products' => $products,
             'stockRows' => $stockRows,
@@ -976,18 +1086,69 @@ class WarehouseController extends Controller
         $this->ensureWarehouseViewAccess();
 
         $filters = $this->stockCheckFilters($request, ['exp_date', 'quantity', 'lot_code']);
+        $adjustedBatches = ['supplier' => [], 'internal' => []];
+        $losses = DB::table('warehouse_stock_adjustment_items as items')
+            ->join('warehouse_stock_adjustments as adjustments', 'adjustments.id', '=', 'items.warehouse_stock_adjustment_id')
+            ->where('items.product_id', $product->id)
+            ->whereNull('adjustments.cancelled_at')
+            ->select('items.supplier_batch_id', 'items.production_finished_batch_id')
+            ->selectRaw('SUM(items.quantity) as quantity')
+            ->groupBy('items.supplier_batch_id', 'items.production_finished_batch_id')
+            ->get();
+        foreach ($losses as $loss) {
+            if ($loss->supplier_batch_id !== null) {
+                $adjustedBatches['supplier'][$loss->supplier_batch_id] = (float) $loss->quantity;
+            } elseif ($loss->production_finished_batch_id !== null) {
+                $adjustedBatches['internal'][$loss->production_finished_batch_id] = (float) $loss->quantity;
+            }
+        }
         $stockRows = $this->getStockCheckRows(
             $filters['productQuery'],
             $filters['hsdFilter'],
             $filters['lotType'],
             $filters['sortBy'],
             $filters['sortDirection'],
-            $product->id
+            $product->id,
+            $adjustedBatches
         );
         $stockByUnit = $stockRows->groupBy('product_unit')->map(fn ($rows) => $rows->sum('quantity'));
         $availableStockByUnit = $stockRows->groupBy('product_unit')->map(fn ($rows) => $rows->sum('available_quantity'));
 
+        if ($request->boolean('modal')) {
+            return view('warehouse.partials.stock-product-details', compact('product', 'stockRows', 'stockByUnit', 'availableStockByUnit'));
+        }
+
         return view('warehouse.stock-product', compact('product', 'stockRows', 'stockByUnit', 'availableStockByUnit') + $filters);
+    }
+
+    public function stockProductLotMovements(Request $request)
+    {
+        $this->ensureWarehouseViewAccess();
+
+        $validated = $request->validate([
+            'product_id' => ['required', 'integer', 'min:1'],
+            'lot_type' => ['required', 'in:supplier,internal'],
+            'lot_id' => ['required', 'integer', 'min:1'],
+        ]);
+        $productId = (int) $validated['product_id'];
+        $lotId = (int) $validated['lot_id'];
+
+        $batchColumn = $validated['lot_type'] === 'supplier'
+            ? 'supplier_batch_id'
+            : 'production_finished_batch_id';
+        $batchModel = $validated['lot_type'] === 'supplier'
+            ? \App\Models\SupplierBatch::class
+            : \App\Models\ProductionFinishedBatch::class;
+        $batchModel::query()->where('product_id', $productId)->findOrFail($lotId);
+
+        $movements = \App\Models\InventoryMovement::query()
+            ->where('product_id', $productId)
+            ->where($batchColumn, $lotId)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return view('warehouse.partials.stock-product-lot-movements', compact('movements'));
     }
 
     private function stockCheckFilters(Request $request, array $allowedSorts): array
@@ -1012,10 +1173,16 @@ class WarehouseController extends Controller
         string $lotType,
         string $sortBy,
         string $sortDirection,
-        ?int $productId = null
+        ?int $productId = null,
+        array $adjustedBatches = []
     ) {
-        $applyFilters = function ($query) use ($productQuery, $hsdFilter, $productId) {
-            $query->where('current_quantity', '>', 0)
+        $applyFilters = function ($query, array $adjustments) use ($productQuery, $hsdFilter, $productId) {
+            $query->where(function ($query) use ($adjustments) {
+                $query->where('current_quantity', '>', 0);
+                if ($adjustments) {
+                    $query->orWhere(fn ($query) => $query->where('current_quantity', 0)->whereIn('id', array_keys($adjustments)));
+                }
+            })
                 ->when($productId !== null, fn ($query) => $query->where('product_id', $productId))
                 ->when($productQuery !== '', function ($query) use ($productQuery) {
                     $query->whereHas('product', function ($product) use ($productQuery) {
@@ -1038,13 +1205,15 @@ class WarehouseController extends Controller
             'internal' => $this->stockReservationQuantities('production_finished_batch_id', false),
         ];
         if ($lotType === 'all' || $lotType === 'supplier') {
-            foreach (SupplierBatch::with('product')->tap($applyFilters)->get() as $batch) {
-                $stockRows->push($this->stockCheckRow($batch, 'Lô NCC', $batch->batch_number, $batch->product->unit ?? '---', $reservations['supplier'][$batch->id] ?? 0));
+            $adjustments = $adjustedBatches['supplier'] ?? [];
+            foreach (SupplierBatch::with('product')->tap(fn ($query) => $applyFilters($query, $adjustments))->get() as $batch) {
+                $stockRows->push($this->stockCheckRow($batch, 'Lô NCC', $batch->batch_number, $batch->product->unit ?? '---', $reservations['supplier'][$batch->id] ?? 0, $adjustments[$batch->id] ?? 0));
             }
         }
         if ($lotType === 'all' || $lotType === 'internal') {
-            foreach (ProductionFinishedBatch::with('product')->tap($applyFilters)->get() as $batch) {
-                $stockRows->push($this->stockCheckRow($batch, 'Lô nội bộ', $batch->batch_number, $batch->unit ?: ($batch->product->unit ?? '---'), $reservations['internal'][$batch->id] ?? 0));
+            $adjustments = $adjustedBatches['internal'] ?? [];
+            foreach (ProductionFinishedBatch::with('product')->tap(fn ($query) => $applyFilters($query, $adjustments))->get() as $batch) {
+                $stockRows->push($this->stockCheckRow($batch, 'Lô nội bộ', $batch->batch_number, $batch->unit ?: ($batch->product->unit ?? '---'), $reservations['internal'][$batch->id] ?? 0, $adjustments[$batch->id] ?? 0));
             }
         }
 
@@ -1088,7 +1257,7 @@ class WarehouseController extends Controller
             ->all();
     }
 
-    private function stockCheckRow($batch, string $lotType, string $lotCode, string $unit, float $reservedQuantity): array
+    private function stockCheckRow($batch, string $lotType, string $lotCode, string $unit, float $reservedQuantity, float $adjustedQuantity): array
     {
         $expDate = $batch->exp_date ? date('Y-m-d', strtotime($batch->exp_date)) : null;
         $status = ! $expDate ? 'Chưa có HSD' : ($expDate < today()->toDateString()
@@ -1107,8 +1276,10 @@ class WarehouseController extends Controller
             'base_unit' => $batch->product->unit ?? $unit,
             'product_unit' => $unit,
             'lot_type' => $lotType,
+            'lot_id' => (int) $batch->id,
             'lot_code' => $lotCode,
             'quantity' => (float) $batch->current_quantity,
+            'adjusted_quantity' => $adjustedQuantity,
             'reserved_quantity' => $reservedQuantity,
             'available_quantity' => $availableQuantity,
             'qa_status' => $qaApproved ? 'Đã QA cho phép' : 'Chưa được QA cho phép',
@@ -1123,20 +1294,21 @@ class WarehouseController extends Controller
     {
         $this->ensureWarehouseViewAccess();
 
-        if ($order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at) {
+        if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at) || $order->warehouse_confirmed_at) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng không còn chờ Kho xác nhận.');
         }
         $order->load([
             'customer',
             'items.product',
+            'items.rawMaterial',
             'items.lotAllocations.supplierBatch',
             'items.lotAllocations.finishedBatch',
             'deliveryAssignments.driver',
         ]);
 
         $shipmentBlockers = [];
-        $openAssignment = $order->deliveryAssignments->whereNull('shipped_at')->sortBy('scheduled_date')->first();
-        if (! $openAssignment) {
+        $openAssignment = $order->deliveryAssignments->filter(fn ($assignment) => $assignment->belongsToCurrentPacking($order))->sortBy('scheduled_date')->first();
+        if ($order->warehouse_packed_at && ! $openAssignment) {
             $shipmentBlockers[] = 'Kế hoạch chưa phân bổ xe giao hàng cho đơn này.';
         }
         foreach ($order->items as $item) {
@@ -1158,15 +1330,17 @@ class WarehouseController extends Controller
         }
 
         $canManageWarehouse = $this->canManageWarehouse();
+        $reservationWarnings = app(\App\Services\StockAdjustmentReservationWarnings::class)->current()
+            ->filter(fn ($warning) => $warning['orders']->contains('id', $order->id));
 
-        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers', 'openAssignment'));
+        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers', 'openAssignment', 'reservationWarnings'));
     }
 
     public function confirmSalesOrder(Request $request, Order $order)
     {
         $this->ensureWarehouseAccess();
 
-        if ($order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at || $order->warehouse_packed_at) {
+        if ($order->order_type === 'DLT' || $order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at || $order->warehouse_packed_at) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng không còn chờ Kho xác nhận.');
         }
         $order->load('items');
@@ -1196,7 +1370,7 @@ class WarehouseController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at) {
+                if ($lockedOrder->order_type === 'DLT' || $lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at) {
                     throw new DomainException('Đơn hàng không còn chờ đóng hàng.');
                 }
 
@@ -1231,31 +1405,38 @@ class WarehouseController extends Controller
             return back()->withErrors(['items' => $exception->getMessage()])->withInput();
         }
 
-        return redirect()->route('warehouse.sales-orders')->with('success', 'Đã ghi nhận đóng hàng; tồn kho chưa thay đổi. Xác nhận gửi hàng để ghi nhận xuất kho.');
+        return redirect()->route('warehouse.sales-orders')->with('success', 'Đã ghi nhận đóng hàng; Kế hoạch có thể phân bổ xe. Tồn kho chỉ trừ khi xác nhận gửi.');
     }
 
     public function confirmSalesOrderShipment(Order $order, InventoryLedger $inventoryLedger)
     {
         $this->ensureWarehouseAccess();
 
-        if ($order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at || ! $order->warehouse_packed_at) {
+        if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at) || $order->warehouse_confirmed_at || ! $order->warehouse_packed_at) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
         }
 
         try {
             $orderCompleted = DB::transaction(function () use ($order, $inventoryLedger) {
-                $lockedOrder = Order::with(['items.product', 'items.lotAllocations'])
+                $lockedOrder = Order::with(['items.product', 'items.rawMaterial', 'items.lotAllocations'])
                     ->whereKey($order->id)
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || ! $lockedOrder->warehouse_packed_at) {
+                if ($lockedOrder->status !== 'ready_to_ship' || ($lockedOrder->order_type !== 'DLT' && ! $lockedOrder->qa_confirmed_at) || $lockedOrder->warehouse_confirmed_at || ! $lockedOrder->warehouse_packed_at) {
                     throw new DomainException('Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
                 }
 
-                $assignment = $lockedOrder->deliveryAssignments()->whereNull('shipped_at')->orderBy('scheduled_date')->lockForUpdate()->first();
+                $assignment = $lockedOrder->deliveryAssignments()->whereNull('shipped_at')
+                    ->where('created_at', '>=', $lockedOrder->warehouse_packed_at)
+                    ->orderBy('scheduled_date')->lockForUpdate()->first();
                 if (! $assignment) {
                     throw new DomainException('Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
+                }
+                if ($lockedOrder->order_type === 'DLT') {
+                    $this->shipPackedRawMaterialOrder($lockedOrder, $assignment);
+
+                    return true;
                 }
 
                 foreach ($lockedOrder->items as $item) {
@@ -1331,6 +1512,55 @@ class WarehouseController extends Controller
         return redirect()->route('warehouse.sales-orders')->with('success', $orderCompleted
             ? 'Đã xác nhận gửi đủ hàng, ghi nhận xuất kho và hoàn tất đơn.'
             : 'Đã xác nhận gửi hàng và ghi nhận xuất kho; đơn vẫn chờ giao phần còn lại.');
+    }
+
+    private function shipPackedRawMaterialOrder(Order $order, \App\Models\DeliveryAssignment $assignment): void
+    {
+        $items = $order->items;
+        if ($items->isEmpty() || $items->contains(fn ($item) => ! $item->raw_material_id)) {
+            throw new DomainException('Đơn không có đủ thông tin dược liệu để xuất kho.');
+        }
+        $materialIds = $items->pluck('raw_material_id')->map(fn ($id) => (int) $id)->unique()->sort()->values();
+        if (\App\Models\RawMaterial::whereIn('id', $materialIds)->orderBy('id')->lockForUpdate()->get()->count() !== $materialIds->count()) {
+            throw new DomainException('Dược liệu trong đơn không còn tồn tại.');
+        }
+
+        foreach ($items as $item) {
+            $lots = $item->raw_material_packed_lots;
+            if (! is_array($lots) || ! $lots || (float) $item->packed_quantity <= 0) {
+                throw new DomainException('Thiếu thông tin lô đã đóng; chưa thể xác nhận gửi.');
+            }
+            $total = 0;
+            foreach ($lots as $row) {
+                if (! is_array($row) || ! array_key_exists('batch', $row) || ! is_string($row['batch'])
+                    || ! isset($row['quantity']) || ! is_numeric($row['quantity']) || (float) $row['quantity'] <= 0
+                    || abs((float) $row['quantity'] - round((float) $row['quantity'], 4)) > 0.0000001) {
+                    throw new DomainException('Thông tin lô đã đóng không hợp lệ; chưa thể xác nhận gửi.');
+                }
+                $quantity = (float) $row['quantity'];
+                $lot = \App\Models\MaterialStockMovement::saleableRawMaterialLots((int) $item->raw_material_id, true)
+                    ->first(fn ($candidate) => $candidate->batch === $row['batch']);
+                if (! $lot || round($lot->balance - $quantity, 4) < 0) {
+                    throw new DomainException('Lô '.($row['batch'] ?: '---').' đã hết hạn hoặc không còn đủ tồn; chưa thể gửi.');
+                }
+                \App\Models\MaterialStockMovement::create([
+                    'material_type' => 'raw_material', 'material_id' => $item->raw_material_id,
+                    'movement_type' => 'ISSUE_SALE', 'direction' => 'out', 'quantity' => $quantity,
+                    'unit' => $item->rawMaterial->unit ?? null, 'batch_number' => $row['batch'] ?: null,
+                    'order_item_id' => $item->id, 'user_id' => auth()->id(),
+                    'note' => 'Xuất bán theo đơn '.$order->order_code.' (FIFO/FEFO)',
+                ]);
+                $total += $quantity;
+            }
+            if (round($total - (float) $item->packed_quantity, 4) !== 0.0
+                || round($total + (float) $item->actual_quantity - (float) $item->quantity, 4) !== 0.0) {
+                throw new DomainException('Số lượng lô đã đóng không khớp số lượng đơn; chưa thể gửi.');
+            }
+            $item->update(['actual_quantity' => (float) $item->actual_quantity + $total, 'packed_quantity' => 0]);
+        }
+
+        $assignment->update(['shipped_at' => now()]);
+        $order->update(['status' => 'completed', 'warehouse_confirmed_at' => now(), 'warehouse_packed_at' => null]);
     }
 
     private function decrementAllocatedLot(SalesOrderLotAllocation $allocation, float $quantity, int $productId, string $unit, Order $order, InventoryLedger $inventoryLedger): void

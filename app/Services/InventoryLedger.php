@@ -29,7 +29,7 @@ class InventoryLedger
 
         return DB::transaction(function () use ($batch, $movementType, $direction, $quantity, $unit, $referenceType, $referenceId, $createdBy, $notes) {
             $lockedBatch = $batch::query()->whereKey($batch->getKey())->lockForUpdate()->firstOrFail();
-            if ($direction === 'out' && (float) $lockedBatch->current_quantity + 0.0001 < $quantity) {
+            if ($direction === 'out' && round((float) $lockedBatch->current_quantity - $quantity, 4) < 0) {
                 throw new DomainException("Tồn lô không đủ để ghi giao dịch {$movementType}.");
             }
 

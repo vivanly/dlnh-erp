@@ -106,7 +106,7 @@
                                 </td>
                                 <td class="p-2.5">
                                     @if($canManageTraceability)
-                                        <form method="POST" action="{{ route('traceability.management.lot-code.delete', [$type, $lot->lot_id]) }}" onsubmit="return confirm('Xóa chuỗi truy xuất của lô này?')">
+                                        <form method="POST" action="{{ route('traceability.management.lot-code.delete', [$type, $lot->lot_id]) }}" data-confirm="{{ 'Xóa chuỗi truy xuất của lô này?' }}">
                                             @csrf
                                             @method('DELETE')
                                             <button type="submit" class="text-[10px] font-bold uppercase text-rose-700 hover:underline">Xóa chuỗi</button>

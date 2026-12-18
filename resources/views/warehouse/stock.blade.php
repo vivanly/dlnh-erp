@@ -3,7 +3,7 @@
         <div class="flex items-center justify-between gap-4">
             <div>
                 <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Kho vận</p>
-                <h1 class="mt-0.5 text-lg font-bold tracking-tight text-slate-900">Tồn kho tổng</h1>
+                <h1 class="mt-0.5 text-lg font-bold tracking-tight text-slate-900">Tồn kho bán thành phẩm / thành phẩm</h1>
             </div>
             <span class="hidden text-xs text-slate-500 sm:inline">Tổng hợp theo sản phẩm</span>
         </div>
@@ -122,10 +122,10 @@
                                     @endif
                                 </td>
                                 <td class="p-3 text-center">
-                                    <a href="{{ route('warehouse.stock.product', ['product' => $item['product_id']] + request()->query()) }}" class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
+                                    <button type="button" data-stock-product-details="{{ route('warehouse.stock.product', ['product' => $item['product_id']] + request()->query() + ['modal' => 1]) }}" aria-haspopup="dialog" aria-controls="stock-product-details-dialog" class="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
                                         Xem lô hàng
                                         <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"></path></svg>
-                                    </a>
+                                    </button>
                                 </td>
                             </tr>
                         @empty
@@ -134,6 +134,90 @@
                     </tbody>
                 </table>
             </div>
+
+            <dialog id="stock-product-details-dialog" class="erp-form-modal w-[min(90rem,calc(100%-2rem))] max-h-[90vh] p-0" aria-labelledby="stock-product-details-title">
+                <div class="flex items-center justify-between gap-4 border-b border-slate-300 bg-slate-100 px-4 py-3">
+                    <h2 id="stock-product-details-title" class="font-bold text-sm uppercase text-slate-800">Chi tiết tồn theo lô hàng</h2>
+                    <button type="button" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300" onclick="this.closest('dialog').close()">Đóng</button>
+                </div>
+                <div id="stock-product-details-content" class="p-4"></div>
+            </dialog>
         </div>
     </div>
+
+    @push('scripts')
+        <script>
+            const stockProductDetailsDialog = document.getElementById('stock-product-details-dialog');
+            const stockProductDetailsContent = document.getElementById('stock-product-details-content');
+
+            document.addEventListener('click', async function (event) {
+                if (!(event.target instanceof Element)) return;
+                const button = event.target.closest('[data-stock-product-details]');
+                if (!button) return;
+
+                stockProductDetailsDialog.showModal();
+                stockProductDetailsContent.textContent = 'Đang tải chi tiết lô hàng...';
+
+                try {
+                    const response = await fetch(button.dataset.stockProductDetails, {
+                        headers: { Accept: 'text/html' },
+                        cache: 'no-store',
+                    });
+                    if (!response.ok || response.redirected) {
+                        throw new Error('Không thể tải chi tiết lô hàng.');
+                    }
+
+                    stockProductDetailsContent.innerHTML = await response.text();
+                } catch (error) {
+                    stockProductDetailsContent.textContent = 'Tải chi tiết lô hàng thất bại. Vui lòng bấm lại để thử lại.';
+                    console.error(error);
+                }
+            });
+
+            document.addEventListener('click', async function (event) {
+                if (!(event.target instanceof Element)) return;
+                const button = event.target.closest('[data-product-lot-movements]');
+                if (!button) return;
+
+                const detailRow = button.closest('tr').nextElementSibling;
+                const detail = detailRow.querySelector('[data-product-lot-movement-content]');
+                if (button.getAttribute('aria-expanded') === 'true') {
+                    detailRow.classList.add('hidden');
+                    button.setAttribute('aria-expanded', 'false');
+                    return;
+                }
+
+                detailRow.classList.remove('hidden');
+                button.setAttribute('aria-expanded', 'true');
+                if (button.dataset.loaded === 'true') return;
+
+                detail.textContent = 'Đang tải quá trình thay đổi...';
+                const params = new URLSearchParams({
+                    product_id: button.dataset.productId,
+                    lot_type: button.dataset.lotType,
+                    lot_id: button.dataset.lotId,
+                });
+
+                try {
+                    const response = await fetch(button.dataset.movementsUrl + '?' + params.toString(), {
+                        headers: { Accept: 'text/html' },
+                        cache: 'no-store',
+                    });
+                    if (!response.ok || response.redirected) {
+                        throw new Error('Không thể tải quá trình thay đổi của lô.');
+                    }
+
+                    detail.innerHTML = await response.text();
+                    button.dataset.loaded = 'true';
+                } catch (error) {
+                    detail.textContent = 'Tải quá trình thay đổi thất bại. Vui lòng bấm lại mã lô để thử lại.';
+                    console.error(error);
+                }
+            });
+
+            stockProductDetailsDialog.addEventListener('click', function (event) {
+                if (event.target === this) this.close();
+            });
+        </script>
+    @endpush
 </x-app-layout>

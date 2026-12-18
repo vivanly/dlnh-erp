@@ -48,7 +48,7 @@
                                 <td class="p-2.5 text-right font-mono">{{ number_format((float) $batch->current_quantity, 4) }} {{ $batch->unit }}</td>
                                 <td class="p-2.5">
                                     @if($canReleaseBatches)
-                                        <form method="POST" action="{{ route('qa.production-batches.release', $batch) }}" onsubmit="return confirm('Xác nhận QA ban hành lô này? Sau khi ban hành, Kho có thể phân bổ lô vào đơn.');">
+                                        <form method="POST" action="{{ route('qa.production-batches.release', $batch) }}" data-confirm="{{ 'Xác nhận QA ban hành lô này? Sau khi ban hành, Kho có thể phân bổ lô vào đơn.' }}">
                                             @csrf
                                             <button class="whitespace-nowrap bg-emerald-800 px-3 py-2 text-[10px] font-bold uppercase text-white hover:bg-emerald-900">QA ban hành lô</button>
                                         </form>

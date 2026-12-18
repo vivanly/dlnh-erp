@@ -7,6 +7,7 @@ use App\Models\MaterialReceipt;
 use App\Models\MaterialStockMovement;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
+use App\Services\PurchaseOrderWorkflow;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ class MaterialReceiptController extends Controller
     private function authorizeWarehouse(): void
     {
         $user = auth()->user();
-        abort_unless($user && ($user->isWarehouseDepartment() || $user->isWarehouseManager() || $user->isITDepartment()), 403, 'Chỉ bộ phận Kho hoặc IT mới có quyền nhập kho nguyên liệu.');
+        abort_unless($user && ($user->isWarehouseDepartment() || $user->isWarehouseManager() || $user->isITDepartment()), 403, 'Chỉ bộ phận Kho hoặc IT mới có quyền lập phiếu nhập kho tạm.');
     }
 
     private function materialItems(PurchaseOrder $purchaseOrder)
@@ -40,12 +41,12 @@ class MaterialReceiptController extends Controller
         $this->authorizeWarehouse();
 
         if ($purchaseOrder->status !== 'delivered') {
-            return redirect()->route('warehouse.purchase-orders')->with('error', 'Kho cần xác nhận hàng đã đến trước khi nhập kho.');
+            return redirect()->route('warehouse.purchase-orders')->with('error', 'Kho cần xác nhận hàng đã đến trước khi lập phiếu nhập kho tạm.');
         }
 
         $items = $this->materialItems($purchaseOrder);
         if ($items->isEmpty()) {
-            return redirect()->route('warehouse.purchase-orders')->with('error', 'Đơn mua không có mặt hàng cần nhập kho nguyên liệu.');
+            return redirect()->route('warehouse.purchase-orders')->with('error', 'Đơn mua không có mặt hàng vật tư cần tiếp nhận tạm.');
         }
 
         return view('material-receipts.create', compact('purchaseOrder', 'items'));
@@ -59,6 +60,11 @@ class MaterialReceiptController extends Controller
             'items' => 'required|array',
             'items.*.received_quantity' => 'required|numeric|min:0',
             'items.*.returned_quantity' => 'required|numeric|min:0',
+            'items.*.lots' => 'nullable|array|min:1',
+            'items.*.lots.*.quantity' => 'required_with:items.*.lots|numeric|min:0|decimal:0,4',
+            'items.*.lots.*.batch_number' => 'nullable|string|max:255',
+            'items.*.lots.*.mfg_date' => 'nullable|date',
+            'items.*.lots.*.exp_date' => 'nullable|date',
             'items.*.temporary_location' => 'nullable|string|max:255',
             'items.*.note' => 'nullable|string|max:1000',
         ]);
@@ -67,7 +73,7 @@ class MaterialReceiptController extends Controller
             $receipt = DB::transaction(function () use ($purchaseOrder, $validated) {
                 $locked = PurchaseOrder::whereKey($purchaseOrder->id)->lockForUpdate()->firstOrFail();
                 if ($locked->status !== 'delivered') {
-                    throw new DomainException('Đơn mua không còn chờ nhập kho.');
+                    throw new DomainException('Đơn mua không còn chờ tiếp nhận kho tạm.');
                 }
 
                 $items = PurchaseOrderItem::where('purchase_order_id', $locked->id)->whereNotNull('material_type')->lockForUpdate()->get()->keyBy('id');
@@ -101,8 +107,9 @@ class MaterialReceiptController extends Controller
                         throw new DomainException('Tổng lượng đạt và trả của ' . ($item->catalog_item->name ?? 'dòng hàng') . " vượt lượng PO còn chưa xử lý ({$remaining}).");
                     }
 
+                    $materialType = \App\Models\CatalogItem::normalizeType($item->material_type);
                     $base = [
-                        'material_type' => \App\Models\CatalogItem::normalizeType($item->material_type),
+                        'material_type' => $materialType,
                         'material_id' => $item->material_id,
                         'unit' => $item->unit,
                         'purchase_order_item_id' => $item->id,
@@ -111,32 +118,51 @@ class MaterialReceiptController extends Controller
                         'note' => $data['note'] ?? null,
                     ];
                     if ($received > 0) {
-                        MaterialLot::create([
-                            'purchase_order_item_id' => $item->id,
-                            'material_receipt_id' => $receipt->id,
-                            'material_type' => \App\Models\CatalogItem::normalizeType($item->material_type),
-                            'material_id' => $item->material_id,
-                            'quantity' => $received,
-                            'unit' => $item->unit,
-                            'status' => 'temporary_stored',
-                            'temporary_location_code' => $data['temporary_location'] ?? null,
-                            'temporary_stored_at' => now(),
-                            'temporary_stored_by' => auth()->id(),
-                            'received_by' => auth()->id(),
-                        ]);
+                        $lotDetails = $materialType === 'raw_material'
+                            ? array_values(array_filter($data['lots'] ?? [], fn (array $lot) => (float) $lot['quantity'] > 0))
+                            : [['quantity' => $received]];
+                        if ($materialType === 'raw_material' && $received > 0 && empty($lotDetails)) {
+                            throw new DomainException('Vui lòng thêm ít nhất một lô DLT với số lô, ngày sản xuất và hạn sử dụng.');
+                        }
+                        if (abs(array_sum(array_map(fn (array $lot) => (float) $lot['quantity'], $lotDetails)) - $received) > 0.0001) {
+                            throw new DomainException('Tổng số lượng các lô phải bằng số lượng DLT tiếp nhận.');
+                        }
+
+                        foreach ($lotDetails as $lotDetail) {
+                            $batchNumber = trim((string) ($lotDetail['batch_number'] ?? ''));
+                            $mfgDate = $lotDetail['mfg_date'] ?? null;
+                            $expDate = $lotDetail['exp_date'] ?? null;
+                            if ($materialType === 'raw_material'
+                                && ($batchNumber === '' || ! $mfgDate || ! $expDate
+                                    || \Illuminate\Support\Carbon::parse($mfgDate)->gt(\Illuminate\Support\Carbon::parse($expDate)))) {
+                                throw new DomainException('Mỗi lô DLT bắt buộc có số lô, ngày sản xuất và hạn sử dụng hợp lệ.');
+                            }
+
+                            MaterialLot::create([
+                                'purchase_order_item_id' => $item->id,
+                                'material_receipt_id' => $receipt->id,
+                                'material_type' => $materialType,
+                                'material_id' => $item->material_id,
+                                'batch_number' => $materialType === 'raw_material' ? $batchNumber : null,
+                                'mfg_date' => $materialType === 'raw_material' ? $mfgDate : null,
+                                'exp_date' => $materialType === 'raw_material' ? $expDate : null,
+                                'quantity' => (float) $lotDetail['quantity'],
+                                'unit' => $item->unit,
+                                'status' => 'pending_sensory_inspection',
+                                'received_by' => auth()->id(),
+                            ]);
+                        }
                     }
                     if ($returned > 0) {
                         MaterialStockMovement::create($base + [
-                            'movement_type' => 'REJECT_PURCHASE',
+                            'movement_type' => MaterialStockMovement::REJECT_PURCHASE_REPLACE,
                             'direction' => 'none',
                             'quantity' => $returned,
                         ]);
                     }
                 }
 
-                $resolved = PurchaseOrderItem::where('purchase_order_id', $locked->id)->get()
-                    ->every(fn ($poItem) => $poItem->processedQuantity() + 0.0001 >= (float) $poItem->quantity);
-                $locked->update(['status' => $resolved ? 'completed' : 'approved']);
+                app(PurchaseOrderWorkflow::class)->sync($locked, true);
 
                 return $receipt;
             });
@@ -145,20 +171,12 @@ class MaterialReceiptController extends Controller
         }
 
         return redirect()->route('material-receipts.show', $receipt)
-            ->with('success', 'Đã lập phiếu tiếp nhận tạm. Kho nhập số lô, ngày và COA của dược liệu thô; QC kiểm nghiệm trước, sau đó QA đối soát và ban hành lô trước khi Kho nhập chính thức.');
+            ->with('success', 'Đã lập phiếu nhập tạm. Các lô tiếp nhận chuyển sang QC; hàng không tiếp nhận được ghi nhận trả ngay và chờ giao bổ sung.');
     }
 
     public function show(MaterialReceipt $materialReceipt)
     {
-        $user = auth()->user();
-        abort_unless($user && (
-            $user->isWarehouseDepartment()
-            || $user->isWarehouseManager()
-            || $user->isQADepartment()
-            || $user->isQCDepartment()
-            || $user->isExecutiveBoardMember()
-            || $user->isITDepartment()
-        ), 403);
+        abort_unless(auth()->check(), 403);
 
         $materialReceipt->load([
             'purchaseOrder.supplier',
@@ -168,7 +186,7 @@ class MaterialReceiptController extends Controller
         ]);
         $lotGroups = $materialReceipt->lots->groupBy('purchase_order_item_id');
         $returnGroups = $materialReceipt->movements
-            ->where('movement_type', 'REJECT_PURCHASE')
+            ->whereIn('movement_type', ['REJECT_PURCHASE', MaterialStockMovement::REJECT_PURCHASE_REPLACE])
             ->groupBy('purchase_order_item_id');
         $itemIds = $lotGroups->keys()->merge($returnGroups->keys())->unique()->values();
         $items = PurchaseOrderItem::with([
@@ -186,6 +204,7 @@ class MaterialReceiptController extends Controller
 
             return (object) [
                 'item' => $item,
+                'lots' => $lotGroups->get($itemId, collect()),
                 'received_quantity' => (float) ($lotGroups->get($itemId)?->sum('quantity') ?? 0),
                 'returned_quantity' => (float) ($returnGroups->get($itemId)?->sum('quantity') ?? 0),
             ];

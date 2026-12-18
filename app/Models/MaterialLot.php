@@ -15,7 +15,6 @@ class MaterialLot extends Model
         'exp_date' => 'date',
         'stock_received_at' => 'datetime',
         'temporary_stored_at' => 'datetime',
-        'qa_reviewed_at' => 'datetime',
     ];
 
     public function purchaseOrderItem()
@@ -26,6 +25,11 @@ class MaterialLot extends Model
     public function materialReceipt()
     {
         return $this->belongsTo(MaterialReceipt::class);
+    }
+
+    public function stockReceipt()
+    {
+        return $this->belongsTo(MaterialStockReceipt::class, 'material_stock_receipt_id');
     }
 
     public function inspections()
@@ -43,11 +47,6 @@ class MaterialLot extends Model
         return $this->belongsTo(User::class, 'qc_by');
     }
 
-    public function qaReviewedBy()
-    {
-        return $this->belongsTo(User::class, 'qa_reviewed_by');
-    }
-
     public function temporaryStoredBy()
     {
         return $this->belongsTo(User::class, 'temporary_stored_by');
@@ -56,12 +55,6 @@ class MaterialLot extends Model
     public function stockReceiver()
     {
         return $this->belongsTo(User::class, 'stock_received_by');
-    }
-
-    public function needsQa(): bool
-    {
-        return $this->material_type === 'raw_material'
-            && (! $this->coa_file || ! $this->batch_number || ! $this->mfg_date || ! $this->exp_date);
     }
 
     public function getCatalogItemAttribute()
@@ -73,15 +66,19 @@ class MaterialLot extends Model
     {
         return match ($this->status) {
             'temporary_stored' => 'Đã nhập kho tạm',
-            'pending_qa' => $this->material_type === 'raw_material' ? 'Chờ Kho nhập lô / COA' : 'Chờ QC xác nhận',
-            'qa_release_pending' => 'QC đạt · Chờ QA đối soát và ban hành lô',
-            'qa_review_pending' => 'Chờ QA thẩm tra COA',
-            'qa_reviewed' => 'QA đã cập nhật, chờ QC',
-            'pending_qc_inspection' => 'Chờ QC kiểm tra',
-            'qc_passed_pending_receipt' => 'QC đạt - chờ Kho nhập chính thức',
-            'active' => 'QC đạt - đã vào tồn',
-            'pending_reinspection' => 'Chờ QC kiểm tra lại',
-            'rejected' => 'QC không đạt',
+            'pending_qa' => 'Luồng Kho/COA cũ đã ngừng',
+            'qa_release_pending' => $this->material_type === 'raw_material'
+                ? 'Luồng Kho/QA cũ đã ngừng'
+                : 'Luồng QA cũ đã ngừng',
+            'qa_review_pending', 'qa_reviewed' => 'Luồng QA/COA cũ đã ngừng',
+            'pending_qc_inspection' => 'Luồng QC cũ đã ngừng',
+            'pending_sensory_inspection' => 'Chờ QC kiểm tra cảm quan',
+            'pending_lab_inspection' => 'Cảm quan đạt · Chờ QC kiểm nghiệm',
+            'qc_passed_pending_receipt' => 'QC đạt · Chờ Kho nhập chính thức',
+            'active' => 'Đã nhập kho chính thức',
+            'pending_purchase_decision' => 'QC có hàng không đạt · Chờ Kinh doanh quyết định',
+            'pending_supplier_return', 'rejected' => 'QC không đạt · Chờ trả nhà cung cấp',
+            'returned_supplier' => 'Đã giao trả nhà cung cấp',
             default => 'Chờ xử lý',
         };
     }

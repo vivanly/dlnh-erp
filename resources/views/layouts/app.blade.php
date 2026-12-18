@@ -45,16 +45,47 @@
             .menu-guide-content ul { list-style: disc; }
             .menu-guide-content li + li { margin-top: .3rem; }
             .menu-guide-content a { color: #1d4ed8; text-decoration: underline; }
+            .page-notification-region { position: fixed; top: 1rem; right: 1rem; z-index: 100; display: flex; width: min(24rem, calc(100vw - 2rem)); flex-direction: column; gap: .5rem; }
+            .page-notification { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; border: 1px solid #bfdbfe; background: #eff6ff; padding: .8rem 1rem; color: #1e3a8a; box-shadow: 0 8px 24px rgb(15 23 42 / 15%); }
+            .page-notification-close { flex: none; border: 0; background: transparent; color: inherit; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+            .page-dialog { width: min(28rem, calc(100% - 2rem)); max-width: none; border: 0; padding: 0; background: transparent; color: inherit; }
+            .page-dialog::backdrop { background: rgb(15 23 42 / 55%); }
+            .page-dialog-card { border: 1px solid #cbd5e1; background: #fff; padding: 1.25rem; box-shadow: 0 20px 50px rgb(15 23 42 / 25%); }
+            .page-dialog-card h2 { margin: 0; font-size: .9rem; font-weight: 700; color: #0f172a; }
+            .page-dialog-card p { margin: .75rem 0 0; white-space: pre-wrap; font-size: .8rem; color: #334155; }
+            .page-dialog-input { width: 100%; margin-top: .75rem; border: 1px solid #cbd5e1; padding: .5rem .6rem; font-size: .8rem; }
+            .page-dialog-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.25rem; }
+            .page-dialog-actions button { border: 1px solid #cbd5e1; padding: .45rem .8rem; font-size: .75rem; font-weight: 700; cursor: pointer; }
+            .page-dialog-cancel { background: #fff; color: #334155; }
+            .page-dialog-accept { border-color: #1d4ed8 !important; background: #1d4ed8; color: #fff; }
+            body.erp-shell.inline-form-page { height: auto; min-height: 100vh; min-width: 0; overflow-x: hidden; overflow-y: auto; background: #fff; }
+            .inline-form-page main { min-height: 100vh; overflow: visible; padding: 0; background: #fff; }
+            .erp-inline-form-panel { margin: 0; border: 1px solid #bfdbfe; background: #fff; box-shadow: 0 4px 12px rgb(15 23 42 / 10%); }
+            .erp-inline-form-panel-header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid #e2e8f0; padding: .6rem .8rem; background: #eff6ff; }
+            .erp-inline-form-panel-title { margin: 0; font-size: .8rem; font-weight: 700; color: #1e3a8a; }
+            .erp-inline-form-panel-close { border: 1px solid #cbd5e1; background: #fff; padding: .35rem .65rem; font-size: .7rem; font-weight: 700; color: #334155; cursor: pointer; }
+            .erp-inline-form-loading { margin: 0; padding: .75rem; color: #475569; font-size: .75rem; }
+            .erp-inline-form-frame { display: block; width: 100%; min-height: 20rem; border: 0; background: #fff; }
+            .erp-inline-form-modal { width: min(90rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100vh - 2rem); margin: auto; padding: 0; overflow: hidden; box-shadow: 0 20px 50px rgb(15 23 42 / 25%); }
+            .erp-inline-form-modal::backdrop { background: rgb(15 23 42 / 55%); }
+            .erp-inline-form-modal .erp-inline-form-frame { height: min(20rem, calc(100vh - 6rem)); min-height: 0; max-height: calc(100vh - 6rem); }
+            @media (max-width: 640px) {
+                .erp-inline-form-panel-header { padding: .55rem; }
+            }
             body.director-read-only form[method="POST"]:not(.director-approval-action):not([action$="/logout"]),
             body.director-read-only form[method="post"]:not(.director-approval-action):not([action$="/logout"]) { pointer-events: none; opacity: .6; }
         </style>
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-        <script src="{{ asset('js/ajax-autocomplete.js') }}"></script>
+        <script src="{{ asset('js/ajax-autocomplete.js') }}?v={{ filemtime(public_path('js/ajax-autocomplete.js')) }}"></script>
+        <script src="{{ asset('js/page-dialogs.js') }}?v={{ filemtime(public_path('js/page-dialogs.js')) }}" defer></script>
+        @unless(request()->boolean('inline-form'))
+            <script src="{{ asset('js/inline-forms.js') }}?v={{ filemtime(public_path('js/inline-forms.js')) }}" defer></script>
+        @endunless
 
         <!-- Điểm đón các file CSS từ trang con -->
         @stack('styles')
     </head>
-    <body class="erp-shell font-sans antialiased bg-slate-100 text-slate-800 text-sm m-0 p-0 {{ auth()->user()?->isExecutiveBoardMember() ? 'director-read-only' : '' }} {{ request()->routeIs('production-labels.*') ? 'production-labels-page' : '' }}">
+    <body class="erp-shell font-sans antialiased bg-slate-100 text-slate-800 text-sm m-0 p-0 {{ auth()->user()?->isExecutiveBoardMember() ? 'director-read-only' : '' }} {{ request()->routeIs('production-labels.*') ? 'production-labels-page' : '' }} {{ request()->boolean('inline-form') ? 'inline-form-page' : '' }}">
         @php
             $workspaceLabel = match (true) {
                 request()->routeIs('dashboard') => __('Tổng quan'),
@@ -68,6 +99,34 @@
                 default => __('Không gian làm việc'),
             };
         @endphp
+        @if(request()->boolean('inline-form'))
+            @isset($header)
+                <header class="border-b border-slate-200 bg-slate-50 px-3 py-2">{{ $header }}</header>
+            @endisset
+            <main id="inline-form-content" class="erp-main-content">
+                {{ $slot ?? '' }}
+                @yield('content')
+            </main>
+            <script>
+                (function () {
+                    function reportSize() {
+                        window.parent.postMessage({
+                            type: 'erp-inline-form-resize',
+                            height: document.documentElement.scrollHeight,
+                        }, location.origin);
+                    }
+
+                    if ('ResizeObserver' in window) {
+                        new ResizeObserver(reportSize).observe(document.documentElement);
+                    }
+                    window.addEventListener('load', reportSize);
+                    document.addEventListener('submit', function (event) {
+                        if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) return;
+                        window.parent.postMessage({ type: 'erp-inline-form-submit' }, location.origin);
+                    });
+                })();
+            </script>
+        @else
         <div class="erp-app-frame flex m-0 p-0">
             <input id="erp-mobile-nav" class="erp-mobile-nav-state" type="checkbox" aria-label="Mở menu điều hướng">
             <label for="erp-mobile-nav" class="erp-mobile-nav-overlay" aria-label="Đóng menu điều hướng"></label>
@@ -310,6 +369,19 @@
                 breadcrumb.appendChild(item);
             })();
         </script>
+        <div id="page-notification-region" class="page-notification-region" role="region" aria-label="Thông báo" aria-live="polite" aria-relevant="additions"></div>
+        <dialog id="page-dialog" class="page-dialog" aria-labelledby="page-dialog-title" aria-describedby="page-dialog-message">
+            <form method="dialog" class="page-dialog-card">
+                <h2 id="page-dialog-title"></h2>
+                <p id="page-dialog-message"></p>
+                <input id="page-dialog-input" class="page-dialog-input" type="text" autocomplete="off" hidden>
+                <div class="page-dialog-actions">
+                    <button id="page-dialog-cancel" class="page-dialog-cancel" type="submit" value="cancel">Hủy</button>
+                    <button id="page-dialog-accept" class="page-dialog-accept" type="submit" value="accept">Đồng ý</button>
+                </div>
+            </form>
+        </dialog>
+        @endif
         @stack('scripts')
     </body>
 </html>

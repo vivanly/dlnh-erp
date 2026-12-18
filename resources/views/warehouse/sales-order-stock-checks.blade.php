@@ -46,7 +46,7 @@
                                 </td>
                                 <td class="p-2.5">
                                     @if($canManageWarehouse)
-                                    <form id="stock-check-{{ $order->id }}" method="POST" action="{{ route('warehouse.sales-order-stock-checks.confirm', $order) }}" onsubmit="return confirm('Lưu số lượng Kho xác nhận và giữ hàng theo FEFO nếu có?');">
+                                    <form id="stock-check-{{ $order->id }}" method="POST" action="{{ route('warehouse.sales-order-stock-checks.confirm', $order) }}" data-confirm="{{ 'Lưu số lượng Kho xác nhận và giữ hàng theo FEFO nếu có?' }}">
                                         @csrf
                                     </form>
                                     @else

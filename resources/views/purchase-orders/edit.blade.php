@@ -154,10 +154,14 @@
                         </div>
 
                         <div class="flex justify-between items-center text-slate-700">
-                            <span>Tiền thuế (VAT / Khác):</span>
+                            <label for="tax-rate-input">Thuế VAT (%):</label>
                             <div class="w-32">
-                                <input type="number" name="tax_amount" id="tax-amount-input" class="w-full text-xs border-slate-300 rounded-none focus:border-blue-600 focus:ring-0 shadow-none py-1 text-right font-mono" value="{{ $purchaseOrder->tax_amount }}" min="0" step="1000">
+                                <input type="number" name="tax_rate" id="tax-rate-input" class="w-full text-xs border-slate-300 rounded-none focus:border-blue-600 focus:ring-0 shadow-none py-1 text-right font-mono" value="{{ old('tax_rate', $purchaseOrder->tax_rate) }}" min="0" max="100" step="0.01" required>
                             </div>
+                        </div>
+                        <div class="flex justify-between items-center text-slate-700">
+                            <span>Tiền thuế VAT:</span>
+                            <span id="tax-amount-text" class="font-mono font-bold">{{ number_format($purchaseOrder->tax_amount, 2, ',', '.') }} đ</span>
                         </div>
 
                         <div class="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
@@ -314,7 +318,7 @@
             calculateRowTotal(row);
         });
 
-        $(document).on('input', '#tax-amount-input', function() {
+        $(document).on('input', '#tax-rate-input', function() {
             calculateGrandTotal();
         });
 
@@ -336,16 +340,24 @@
                 subtotal += (qty * price);
             });
 
-            let tax = parseFloat($('#tax-amount-input').val()) || 0;
-            let grandTotal = subtotal + tax;
-
+            subtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
             $('#subtotal-text').text(formatNumber(subtotal) + ' đ');
+            let rateInput = $('#tax-rate-input')[0];
+            if (!rateInput.value || !rateInput.validity.valid) {
+                $('#tax-amount-text, #grand-total-text').text('—');
+                return;
+            }
+            let tax = Math.round((subtotal * Number(rateInput.value) / 100 + Number.EPSILON) * 100) / 100;
+            let grandTotal = subtotal + tax;
+            $('#tax-amount-text').text(formatNumber(tax) + ' đ');
             $('#grand-total-text').text(formatNumber(grandTotal) + ' đ');
         }
 
         function formatNumber(num) {
             return num.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
         }
+
+        calculateGrandTotal();
     });
     </script>
 </x-app-layout>

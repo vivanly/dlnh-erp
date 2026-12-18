@@ -1,5 +1,7 @@
 # Tóm Tắt Công Việc - Quy Trình Nhập Kho & Kiểm QC
 
+> Tài liệu lịch sử. Luồng QA/COA và QC kết hợp cho `MaterialLot` được thay thế; tham khảo [docs/user-guide.md](docs/user-guide.md) để xem quy trình hiện hành.
+
 ## 🎯 Mục Tiêu Hoàn Thành
 
 Triển khai toàn bộ quy trình nhập kho cho hệ thống ERP của Công Ty Dược Liệu Ninh Hiệp (DLNH):

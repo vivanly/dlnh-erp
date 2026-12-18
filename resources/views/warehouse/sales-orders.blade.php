@@ -49,7 +49,10 @@
                                 <td class="p-2.5 border-r text-center font-mono">{{ $order->items->count() }}</td>
                                 <td class="p-2.5 text-center">
                                     @if($canManageWarehouse)
-                                        <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $order->warehouse_packed_at ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ $order->warehouse_packed_at ? 'Xác nhận đã gửi' : 'Đóng hàng' }}</a>
+                                        @php
+                                            $hasVehicle = $order->deliveryAssignments->contains(fn ($assignment) => $assignment->belongsToCurrentPacking($order));
+                                        @endphp
+                                        <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $order->warehouse_packed_at ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ !$order->warehouse_packed_at ? 'Đóng hàng' : ($hasVehicle ? 'Xác nhận đã gửi' : 'Chờ điều xe') }}</a>
                                     @else
                                         <span class="text-slate-400">Chỉ xem</span>
                                     @endif

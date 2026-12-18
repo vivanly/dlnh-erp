@@ -55,8 +55,9 @@
                 @endif
             </section>
 
-            <form method="POST" action="{{ route('production-orders.report-output', $productionOrder) }}" class="space-y-3 border border-slate-300 bg-white p-4" onsubmit="return confirm('Xác nhận sản lượng thực tế và nguyên liệu dự kiến trả kho?');">
+            <form method="POST" action="{{ route('production-orders.report-output', $productionOrder) }}" class="space-y-3 border border-slate-300 bg-white p-4" data-confirm="{{ 'Xác nhận sản lượng thực tế và nguyên liệu dự kiến trả kho?' }}">
                 @csrf
+                <input type="hidden" name="issued_lot_snapshot_present" value="1">
                 <div class="border-b border-slate-200 bg-emerald-50 p-3">
                     <h3 class="text-xs font-bold uppercase text-emerald-900">Sản xuất xác nhận sản lượng hoàn thành</h3>
                     <p class="mt-1 text-xs text-emerald-800">Nhập sản lượng thực tế và lượng nguyên liệu chưa sử dụng dự kiến trả kho. Kho sẽ kiểm tra lượng trả thực tế trước khi hoàn tất lệnh.</p>
@@ -64,9 +65,6 @@
                 <div class="grid grid-cols-1 gap-3 p-3 sm:grid-cols-2">
                     <label class="text-xs font-semibold">Sản lượng thực tế <span class="text-rose-600">*</span>
                         <input type="number" name="actual_quantity" min="0.0001" step="0.0001" value="{{ old('actual_quantity', $productionOrder->planned_quantity) }}" required class="mt-1 w-full border-slate-300 text-right font-mono text-sm">
-                    </label>
-                    <label class="text-xs font-semibold">Ngày sản xuất
-                        <input type="date" name="mfg_date" value="{{ old('mfg_date', today()->toDateString()) }}" class="mt-1 w-full border-slate-300 text-sm">
                     </label>
                     <label class="text-xs font-semibold">Hao hụt đóng gói <span class="font-normal text-slate-500">({{ $productionOrder->unit }})</span>
                         <input type="number" name="packaging_loss_quantity" min="0" step="0.0001" value="{{ old('packaging_loss_quantity', 0) }}" class="mt-1 w-full border-slate-300 text-right font-mono text-sm">
@@ -83,6 +81,7 @@
                             @foreach($material->lots as $allocation)
                                 @if((float) $allocation->issued_quantity > 0)
                                     @php $sourceLotCode = $allocation->supplierBatch?->batch_number ?? $allocation->batch_number ?? 'Lô nhà cung cấp'; @endphp
+                                    <input type="hidden" name="issued_lot_ids[]" value="{{ $allocation->id }}">
                                     <label class="flex items-center justify-between gap-3 border border-slate-200 p-2 text-xs">
                                         <span>{{ $material->display_name }} <span class="font-mono text-blue-700">· Mã SP: {{ $material->product?->sku ?? $material->catalog_item?->sku ?? '---' }}</span> - {{ $sourceLotCode }}<span class="block text-[10px] text-slate-500">Đã xuất {{ number_format((float) $allocation->issued_quantity, 4) }} {{ $material->unit }}</span></span>
                                         <input type="number" name="reported_returned_materials[{{ $allocation->id }}]" value="{{ old('reported_returned_materials.'.$allocation->id, 0) }}" min="0" max="{{ $allocation->issued_quantity }}" step="0.0001" class="w-32 border-slate-300 text-right font-mono text-xs" aria-label="Lượng dự kiến trả của lô {{ $sourceLotCode }}">

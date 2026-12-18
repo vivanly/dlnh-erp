@@ -3,7 +3,7 @@
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h2 class="text-sm font-bold uppercase tracking-wide text-slate-800">Lệnh sản xuất · chờ đóng gói nhãn</h2>
-                <p class="mt-1 text-xs text-slate-500">Chỉ hiện lệnh đã in và cấp đủ nhãn. Xác nhận đủ nhãn trước khi báo sản lượng.</p>
+                <p class="mt-1 text-xs text-slate-500">Theo dõi tiến độ từng lệnh; chỉ xác nhận số lượng nhãn đã cấp còn lại. Số thiếu vẫn hiển thị cho đến khi hoàn tất.</p>
             </div>
             <span class="border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">{{ $productionOrders->total() }} lệnh</span>
         </div>
@@ -34,52 +34,79 @@
 
             <div class="space-y-3">
                 @forelse ($productionOrders as $productionOrder)
-                    <section class="overflow-hidden border border-slate-300 bg-white">
-                        <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 p-3">
-                            <div class="min-w-0">
-                                <a href="{{ route('production.work-orders.show', $productionOrder) }}" class="font-mono font-bold text-blue-700 hover:underline">{{ $productionOrder->production_code }}</a>
-                                <span class="ml-2 text-xs font-semibold text-slate-800">{{ $productionOrder->product->name }}</span>
-                                @if ($productionOrder->order)
-                                    <span class="ml-2 text-[10px] text-slate-500">Đơn {{ $productionOrder->order->order_code }}</span>
-                                @endif
+                    @php
+                        $progress = $productionOrder->packaging_progress;
+                        $requestedKg = $progress['requested_weight'] / 1000000000;
+                        $packagedKg = $progress['packaged_weight'] / 1000000000;
+                        $specCount = $productionOrder->labelRequests->sum(fn ($labelRequest) => $labelRequest->lines->count());
+                    @endphp
+                    <details class="group overflow-hidden border border-slate-300 bg-white">
+                        <summary class="list-none cursor-pointer bg-slate-50 px-3 py-1.5 hover:bg-slate-100">
+                            <div class="flex items-center gap-2">
+                                <svg class="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-90" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                                    <path d="m7 4 6 6-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                </svg>
+                                <div class="min-w-0 flex-1 truncate">
+                                    <a href="{{ route('production.work-orders.show', $productionOrder) }}" class="font-mono text-xs font-bold text-blue-700 hover:underline">{{ $productionOrder->production_code }}</a>
+                                    <span class="ml-1 text-xs font-semibold text-slate-800">{{ $productionOrder->product->name }}</span>
+                                </div>
+                                <span class="hidden shrink-0 whitespace-nowrap text-xs text-slate-500 sm:inline">KH {{ number_format($productionOrder->planned_quantity, 3) }} {{ $productionOrder->unit }}</span>
+                                <span class="shrink-0 whitespace-nowrap bg-blue-50 px-2 py-0.5 text-xs leading-4 font-medium text-blue-700">{{ $specCount }} QCĐG</span>
+                                <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">{{ $progress['percentage'] }}%</span>
                             </div>
-                            <span class="text-[10px] text-slate-500">KH {{ number_format($productionOrder->planned_quantity, 3) }} {{ $productionOrder->unit }}</span>
-                        </header>
+                        </summary>
 
-                        <div class="space-y-3 p-3">
+                        <div class="border-t border-slate-200">
+                            <div class="border-b border-slate-200 px-3 py-1.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                    <span class="font-semibold text-slate-700">Tiến độ đóng gói theo khối lượng</span>
+                                    <span class="font-mono">{{ number_format($packagedKg, 3) }} / {{ number_format($requestedKg, 3) }} kg · {{ $progress['percentage'] }}%</span>
+                                </div>
+                                <div class="mt-1 h-1.5 overflow-hidden bg-slate-200" role="progressbar" aria-label="Tiến độ đóng gói {{ $productionOrder->production_code }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress['percentage'] }}">
+                                    <div class="h-full bg-emerald-600" style="width: {{ $progress['percentage'] }}%"></div>
+                                </div>
+                            </div>
+
+                            <div class="space-y-2 p-2">
                             @if ($canWorkInProduction)
-                                <form method="POST" action="{{ route('production.packaging.confirm', $productionOrder) }}" onsubmit="return confirm(@js('Xác nhận số nhãn đã đóng gói cho lệnh ' . $productionOrder->production_code . '?'));">
+                                <form method="POST" action="{{ route('production.packaging.confirm', $productionOrder) }}" data-confirm="{{ 'Xác nhận số nhãn đã đóng gói cho lệnh ' . $productionOrder->production_code . '?' }}">
                                     @csrf
-                                    <div class="space-y-3">
+                                    <div class="space-y-2">
                                         @foreach ($productionOrder->labelRequests as $labelRequest)
                                             <div class="overflow-x-auto">
-                                                <table class="w-full min-w-[620px] border-collapse text-xs">
+                                                <table class="w-full min-w-[900px] border-collapse text-xs">
                                                     <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
                                                         <tr>
-                                                            <th class="p-2 text-left">Sản phẩm · QCĐG</th>
-                                                            <th class="p-2 text-right">Yêu cầu</th>
-                                                            <th class="p-2 text-right">Đã in</th>
-                                                            <th class="p-2 text-right">Đã cấp</th>
-                                                            <th class="p-2 text-right">Đã đóng gói</th>
-                                                            <th class="p-2 text-right">Còn đóng gói</th>
-                                                            <th class="p-2 text-right">Xác nhận thêm</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-left">Sản phẩm · QCĐG</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Yêu cầu</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Đã in</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Đã cấp</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Đã đóng gói</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Còn phải in</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Còn phải cấp</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right">Có thể đóng gói</th>
+                                                            <th class="whitespace-nowrap px-2 py-1 text-right" title="Số lượng nhãn được đóng gói trong đợt này">Đóng gói đợt này</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody class="divide-y divide-slate-200">
                                                         @foreach ($labelRequest->lines as $line)
                                                             @php
                                                                 $stats = $line->label_stats;
-                                                                $remaining = max(0, $stats['issued'] - $stats['packaged']);
+                                                                $remainingToPrint = max(0, (int) $line->labels_requested - $stats['printed']);
+                                                                $remainingToIssue = max(0, (int) $line->labels_requested - $stats['issued']);
+                                                                $availableToPackage = max(0, $stats['issued'] - $stats['packaged']);
                                                             @endphp
                                                             <tr>
-                                                                <td class="p-2 font-medium text-slate-800">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
-                                                                <td class="p-2 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
-                                                                <td class="p-2 text-right font-mono">{{ number_format($stats['printed']) }}</td>
-                                                                <td class="p-2 text-right font-mono">{{ number_format($stats['issued']) }}</td>
-                                                                <td class="p-2 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
-                                                                <td class="p-2 text-right font-mono font-semibold text-amber-700">{{ number_format($remaining) }}</td>
-                                                                <td class="p-2 text-right">
-                                                                    <input type="number" name="counts[{{ $line->id }}]" value="0" min="0" max="{{ $remaining }}" class="w-24 border-slate-300 text-right font-mono text-xs" aria-label="Số nhãn QCĐG {{ $line->pack_spec }} đóng gói bổ sung">
+                                                                <td class="whitespace-nowrap px-2 py-1 font-medium text-slate-800">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed']) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued']) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-amber-700">{{ number_format($remainingToIssue) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-emerald-700">{{ number_format($availableToPackage) }}</td>
+                                                                <td class="px-2 py-1 text-right">
+                                                                    <input type="number" name="counts[{{ $line->id }}]" value="0" min="0" max="{{ $availableToPackage }}" @disabled($availableToPackage === 0) class="h-7 w-20 border-slate-300 px-1 py-0 text-right font-mono text-xs" aria-label="Số nhãn QCĐG {{ $line->pack_spec }} đóng gói đợt này">
                                                                 </td>
                                                             </tr>
                                                         @endforeach
@@ -88,33 +115,47 @@
                                             </div>
                                         @endforeach
                                     </div>
-                                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+                                    @unless ($productionOrder->can_confirm_packaging)
+                                        <p class="mt-1 text-xs text-amber-700">Chưa có nhãn đã cấp còn lại để đóng gói. Phần thiếu nhãn vẫn được theo dõi ở trên.</p>
+                                    @endunless
+                                    <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
                                         <a href="{{ route('production.work-orders.show', $productionOrder) }}" class="text-xs font-medium text-blue-700 hover:underline">Mở chi tiết lệnh</a>
-                                        <button type="submit" class="bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Ghi nhận đóng gói nhãn</button>
+                                        <button type="submit" @disabled(!$productionOrder->can_confirm_packaging) class="bg-emerald-700 px-3 py-1.5 text-xs font-bold uppercase text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-300">Ghi nhận đóng gói</button>
                                     </div>
                                 </form>
                             @else
                                 @foreach ($productionOrder->labelRequests as $labelRequest)
                                     <div class="overflow-x-auto">
-                                        <table class="w-full min-w-[560px] border-collapse text-xs">
+                                        <table class="w-full min-w-[800px] border-collapse text-xs">
                                             <thead class="bg-slate-100 text-[10px] uppercase text-slate-600">
                                                 <tr>
-                                                    <th class="p-2 text-left">Sản phẩm · QCĐG</th>
-                                                    <th class="p-2 text-right">Yêu cầu</th>
-                                                    <th class="p-2 text-right">Đã in</th>
-                                                    <th class="p-2 text-right">Đã cấp</th>
-                                                    <th class="p-2 text-right">Đã đóng gói</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-left">Sản phẩm · QCĐG</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Yêu cầu</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Đã in</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Đã cấp</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Đã đóng gói</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Còn phải in</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Còn phải cấp</th>
+                                                    <th class="whitespace-nowrap px-2 py-1 text-right">Có thể đóng gói</th>
                                                 </tr>
                                             </thead>
                                             <tbody class="divide-y divide-slate-200">
                                                 @foreach ($labelRequest->lines as $line)
-                                                    @php($stats = $line->label_stats)
+                                                    @php
+                                                        $stats = $line->label_stats;
+                                                        $remainingToPrint = max(0, (int) $line->labels_requested - $stats['printed']);
+                                                        $remainingToIssue = max(0, (int) $line->labels_requested - $stats['issued']);
+                                                        $availableToPackage = max(0, $stats['issued'] - $stats['packaged']);
+                                                    @endphp
                                                     <tr>
-                                                        <td class="p-2 font-medium">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
-                                                        <td class="p-2 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
-                                                        <td class="p-2 text-right font-mono">{{ number_format($stats['printed']) }}</td>
-                                                        <td class="p-2 text-right font-mono">{{ number_format($stats['issued']) }}</td>
-                                                        <td class="p-2 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
+                                                        <td class="whitespace-nowrap px-2 py-1 font-medium">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed']) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued']) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToIssue) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($availableToPackage) }}</td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>
@@ -123,10 +164,11 @@
                                 @endforeach
                                 <span class="text-xs text-slate-400">Chỉ xem</span>
                             @endif
+                            </div>
                         </div>
-                    </section>
+                    </details>
                 @empty
-                    <div class="border border-slate-300 bg-white p-8 text-center text-xs text-slate-500">Chưa có lệnh nào đủ nhãn đã in và cấp phát để xác nhận đóng gói.</div>
+                    <div class="border border-slate-300 bg-white p-8 text-center text-xs text-slate-500">Chưa có lệnh nào còn số lượng nhãn cần đóng gói.</div>
                 @endforelse
             </div>
 

@@ -16,7 +16,7 @@ Tài liệu định hướng khi chỉnh sửa hệ thống DLNH ERP. Được t
 | Đơn mua | `purchase-orders.*` / `PurchaseOrderController` / `purchase-orders` | `purchase_orders` → `purchase_order_items`; liên quan `suppliers`, `users`, `goods_receipts`, `supplier_return_orders`, `material_lots` |
 | Nhận hàng | `goods-receipts.*` / `GoodsReceiptController` / `goods-receipts` | `goods_receipts` → `goods_receipt_items` → `purchase_order_items`; tồn dược liệu còn ghi `inventory_movements` |
 | Lô nhà cung cấp / QC-QA | `qc.supplier-batches.*`, `qa.coas.*`, `supplier-batches.*` / `SupplierBatchController` / `qc`, `qa`, `warehouse` | `supplier_batches`; Kho nhập số lô/COA, QC kiểm nghiệm, QA đối soát COA và ban hành lô |
-| Lô nguyên liệu / QA | `material-lots.*` / `MaterialLotController` / `material-lots` | `material_lots` → `purchase_order_items`; trạng thái nhận/QC và người thao tác trên lô |
+| Lô nguyên liệu / QC-kho | `material-lots.*`, `qc.material-lots.*` / `MaterialLotController` / `material-lots` | `material_lots` → `purchase_order_items`; tách DLT theo lô NSX, QC cảm quan/kiểm nghiệm và Kho nhập tồn |
 | Trả nhà cung cấp | `supplier-returns.*` / `SupplierReturnController` | `supplier_return_orders`; liên kết item đơn mua hoặc catalog nguyên liệu (xem migration mở rộng) |
 | Khách hàng | `customers.*` / `CustomerController` / `customers` | `customers` |
 | Đơn bán | `orders.*`, approval queues / `OrderController`, `OrderItemController` / `orders` | `orders` → `order_items`; liên quan `customers`, `products`, `ppcb`, phân bổ lô `sales_order_lot_allocations`, in nhãn `sales_order_label_prints`, xuất vật tư `material_stock_movements` |
@@ -71,7 +71,7 @@ Tài liệu định hướng khi chỉnh sửa hệ thống DLNH ERP. Được t
 ## Điểm vào trong code
 
 - Routes: `routes/web.php`, `routes/auth.php`
-- Schema lịch sử: `database/migrations/`
+- Schema nền: `database/schema/`; migration hiện hành: `database/migrations/`; lịch sử: `database/legacy-migrations/`
 - Models: `app/Models/`
 - Controllers: `app/Http/Controllers/`
 - Giao diện: `resources/views/`

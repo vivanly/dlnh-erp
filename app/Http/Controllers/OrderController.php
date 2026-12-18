@@ -445,14 +445,24 @@ class OrderController extends Controller
 
             DB::commit();
 
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                return response()->json(['message' => 'Đã lưu đơn ở trạng thái Nháp. Kiểm tra đơn rồi bấm Gửi duyệt trong danh sách.'], 201);
+            }
             return redirect()->route('orders.index')->with('success', 'Đã lưu đơn ở trạng thái Nháp. Kiểm tra đơn rồi bấm Gửi duyệt trong danh sách.');
         } catch (DomainException $e) {
             DB::rollBack();
 
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                return response()->json(['message' => $e->getMessage()], 422);
+            }
             return back()->withInput()->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
 
+            if ($request->boolean('_modal_create') && $request->expectsJson()) {
+                report($e);
+                return response()->json(['message' => 'Không thể tạo đơn bán hàng. Vui lòng thử lại.'], 500);
+            }
             return back()->withInput()->with('error', 'Có lỗi xảy ra khi tạo đơn hàng: '.$e->getMessage());
         }
     }
@@ -468,11 +478,15 @@ class OrderController extends Controller
             'items.ppcb',
             'items.lotAllocations.supplierBatch',
             'items.lotAllocations.finishedBatch',
+            'items.makeupPlanDemands.line.plan.approver',
+            'items.makeupPlanDemands.line.productionOrder.finishedBatches',
+            'items.saleMovements',
             'customer',
             'salesApprovedBy',
             'productionPlanApprovedBy',
             'warehouseStockCheckedBy',
-            'deliveryAssignments',
+            'deliveryAssignments.assignedBy',
+            'deliveryAssignments.driver',
             'deliveryConfirmedBy',
             'lockedBy',
             'productionOrders.finishedBatches',

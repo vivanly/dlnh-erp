@@ -136,7 +136,7 @@
                                         {{-- HIỂN THỊ NÚT SỬA VÀ XÓA NẾU CÓ QUYỀN QUẢN LÝ --}}
                                         @if($canManage)
                                             <button type="button" onclick="document.getElementById('supplier-edit-modal-{{ $supplier->id }}').showModal()" class="erp-action-text text-blue-600 hover:text-blue-900 font-bold">Sửa</button>
-                                            <form action="{{ route('suppliers.status.toggle', $supplier) }}" method="POST" class="inline-block" onsubmit="return confirm('{{ $supplier->is_active ? 'Đánh dấu nhà cung cấp này không hoạt động?' : 'Kích hoạt lại nhà cung cấp này?' }}');">
+                                            <form action="{{ route('suppliers.status.toggle', $supplier) }}" method="POST" class="inline-block" data-confirm="{{ $supplier->is_active ? 'Đánh dấu nhà cung cấp này không hoạt động?' : 'Kích hoạt lại nhà cung cấp này?' }}">
                                                 @csrf
                                                 @method('PATCH')
                                                 <button type="submit" class="erp-action-text font-bold cursor-pointer {{ $supplier->is_active ? 'text-amber-700 hover:text-amber-900' : 'text-emerald-700 hover:text-emerald-900' }}">{{ $supplier->is_active ? 'Ngưng dùng' : 'Kích hoạt' }}</button>
@@ -163,7 +163,7 @@
 
                 @if($canManage)
                     <dialog id="supplier-create-modal" class="erp-form-modal w-[min(42rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                        <div class="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3"><h3 class="text-sm font-bold text-slate-800">Thêm nhà cung cấp</h3><button type="button" aria-label="Close" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">×</button></div>
+                        <div class="flex items-center justify-between gap-3 border-b border-slate-300 bg-slate-100 px-4 py-3"><h3 class="text-sm font-bold text-slate-800">Thêm nhà cung cấp</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                         <form action="{{ route('suppliers.store') }}" method="POST" class="space-y-4 p-4">
                             @csrf
                             <input type="hidden" name="_supplier_modal" value="create">
@@ -176,7 +176,7 @@
                     </dialog>
                     @foreach($suppliers as $supplier)
                         <dialog id="supplier-edit-modal-{{ $supplier->id }}" class="erp-form-modal w-[min(42rem,calc(100%-2rem))] max-h-[90vh] p-0">
-                            <div class="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-4 py-3"><h3 class="text-sm font-bold text-slate-800">Sửa nhà cung cấp: {{ $supplier->name }}</h3><button type="button" aria-label="Close" onclick="this.closest('dialog').close()" class="border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-100">×</button></div>
+                            <div class="flex items-center justify-between gap-3 border-b border-slate-300 bg-slate-100 px-4 py-3"><h3 class="text-sm font-bold text-slate-800">Sửa nhà cung cấp: {{ $supplier->name }}</h3><button type="button" onclick="this.closest('dialog').close()" class="shrink-0 border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100">Đóng</button></div>
                             <form action="{{ route('suppliers.update', $supplier) }}" method="POST" class="space-y-4 p-4">
                                 @csrf
                                 @method('PUT')

@@ -7,11 +7,13 @@
                 </h2>
                 @php
                     $orderStatusLabel = [
+                        'draft' => 'Nháp · chờ gửi duyệt',
                         'pending_sales_approval' => 'Chờ GĐ Kinh doanh duyệt',
                         'sales_rejected' => 'Kinh doanh từ chối',
                         'pending_warehouse_check' => 'Chờ Kho kiểm tồn',
                         'pending_material_issue' => 'Chờ Kho xuất nguyên liệu',
                         'pending_planning' => 'Chờ Kế hoạch',
+                        'pending_production_approval' => 'Chờ duyệt kế hoạch sản xuất',
                         'waiting_finished_goods_receipt' => 'Chờ Kho nhập / QC duyệt PKN / QA ban hành lô',
                         'waiting_production' => 'Chờ sản xuất',
                         'processing' => 'Đang sản xuất',
@@ -21,6 +23,7 @@
                     ][$order->status] ?? $order->status;
                 @endphp
                 <span class="px-2.5 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 rounded-none text-xs font-semibold uppercase">{{ $orderStatusLabel }}</span>
+                @if($order->order_type !== 'DLT')
                 @php
                     $lotStatus = $order->lot_assignment_status;
                     $lotStatusClass = $lotStatus === 'Đã phân lô'
@@ -32,20 +35,16 @@
                 <span class="px-2.5 py-0.5 border rounded-none text-xs font-semibold {{ $lotStatusClass }}">
                     {{ $lotStatus }}
                 </span>
+                @endif
             </div>
             <div class="flex items-center gap-2">
-                @if(!$order->isEditLockedAfterProgress() && (!in_array($order->status, ['pending_sales_approval', 'pending_warehouse_check', 'pending_planning', 'waiting_finished_goods_receipt', 'waiting_production', 'processing', 'ready_to_ship', 'completed'], true) || $canManageLockedOrders))
-                                        <div>
-                                            <span class="text-slate-500 text-[10px] font-bold block">Giám đốc Kinh doanh duyệt:</span>
-                                            <span class="font-medium text-slate-800">{{ $order->salesApprovedBy->name ?? ($order->sales_approved_at ? 'Đã duyệt' : 'Chưa duyệt') }}</span>
-                                            @if($order->sales_approved_at)<span class="block text-[10px] text-slate-500">{{ $order->sales_approved_at->format('d/m/Y H:i') }}</span>@endif
-                                        </div>
-                                        @if($order->sales_rejection_reason)
-                                            <div class="col-span-2 sm:col-span-4 border-l-2 border-rose-500 pl-2">
-                                                <span class="text-rose-700 text-[10px] font-bold block">Lý do từ chối của Giám đốc Kinh doanh:</span>
-                                                <span class="font-medium text-rose-800">{{ $order->sales_rejection_reason }}</span>
-                                            </div>
-                                        @endif
+                @if(auth()->user()?->canSubmitOrders() && in_array($order->status, ['draft', 'sales_rejected'], true))
+                    <form action="{{ route('orders.submit-sales', $order) }}" method="POST" data-confirm="Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?">
+                        @csrf
+                        <button type="submit" class="px-3 py-1.5 bg-amber-600 text-white text-xs uppercase font-bold">Gửi duyệt</button>
+                    </form>
+                @endif
+                @if($order->order_type !== 'DLT' && !$order->isEditLockedAfterProgress() && ($canManageLockedOrders || (auth()->user()?->isSalesDepartment() && in_array($order->status, ['draft', 'sales_rejected'], true))))
                     <a href="{{ route('orders.edit', $order->id) }}" class="erp-action-edit-button text-xs uppercase">
                         Sửa Đơn Hàng
                     </a>
@@ -70,14 +69,14 @@
             @endif
             @if($order->status === 'waiting_finished_goods_receipt')
                 <div class="border-l-4 border-amber-500 bg-amber-50 p-3 text-xs text-amber-900">
-                    Đơn chờ Kho nhập đủ số lượng lô thành phẩm trước khi đóng gói.
+                    Đơn chờ xử lý thành phẩm: Kho nhập, QC duyệt phiếu kiểm nghiệm và QA ban hành lô trước khi Kho chọn hàng đủ điều kiện.
                 </div>
             @endif
 
             <section class="border border-slate-300 bg-white p-4">
                 <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                     <h3 class="font-bold text-xs uppercase tracking-wider text-slate-700">Tiến độ xử lý đơn hàng</h3>
-                    <span class="text-[10px] text-slate-500">Cập nhật theo dữ liệu từng công đoạn</span>
+                    <span class="text-[10px] text-slate-500">Theo chứng từ liên quan; lô sản xuất bù không mặc nhiên là lô giao</span>
                 </div>
                 <ol class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
                     @foreach($orderProgress as $stage)
@@ -159,6 +158,17 @@
                         <span class="text-slate-500 text-[10px] font-bold block">Ghi Chú:</span>
                         <span class="font-medium text-slate-800">{{ $order->notes ?? '-' }}</span>
                     </div>
+                    <div>
+                        <span class="text-slate-500 text-[10px] font-bold block">Giám đốc Kinh doanh duyệt:</span>
+                        <span class="font-medium text-slate-800">{{ $order->salesApprovedBy->name ?? ($order->sales_approved_at ? 'Đã duyệt' : 'Chưa duyệt') }}</span>
+                        @if($order->sales_approved_at)<span class="block text-[10px] text-slate-500">{{ $order->sales_approved_at->format('d/m/Y H:i') }}</span>@endif
+                    </div>
+                    @if($order->sales_rejection_reason)
+                        <div class="col-span-2 sm:col-span-4 border-l-2 border-rose-500 pl-2">
+                            <span class="text-rose-700 text-[10px] font-bold block">Lý do từ chối của Giám đốc Kinh doanh:</span>
+                            <span class="font-medium text-rose-800">{{ $order->sales_rejection_reason }}</span>
+                        </div>
+                    @endif
                     @if($order->warehouse_stock_checked_at)
                         <div>
                             <span class="text-slate-500 text-[10px] font-bold block">Kho xác nhận tồn:</span>
@@ -187,12 +197,16 @@
                                 <th class="py-2.5 px-3 border-r border-slate-300">DL / VT</th>
                                 <th class="py-2.5 px-3 border-r border-slate-300">Nguồn Gốc</th>
                                 <th class="py-2.5 px-3 border-r border-slate-300 text-center">Số Lượng</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300 text-center">QCĐG</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300 text-center">Thành Phẩm</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300">Yêu Cầu Bào Chế</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300">Mã PPCB</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300">Số Lô</th>
-                                <th class="py-2.5 px-3 border-r border-slate-300">Kho xác nhận tồn</th>
+                                @if($order->order_type !== 'DLT')
+                                    <th class="py-2.5 px-3 border-r border-slate-300 text-center">QCĐG</th>
+                                    <th class="py-2.5 px-3 border-r border-slate-300 text-center">Thành Phẩm</th>
+                                    <th class="py-2.5 px-3 border-r border-slate-300">Yêu Cầu Bào Chế</th>
+                                    <th class="py-2.5 px-3 border-r border-slate-300">Mã PPCB</th>
+                                @endif
+                                <th class="py-2.5 px-3 border-r border-slate-300">{{ $order->order_type === 'DLT' ? 'Lô NCC đã xuất' : 'Lô Kho chọn' }}</th>
+                                @if($order->order_type !== 'DLT')
+                                    <th class="py-2.5 px-3 border-r border-slate-300">Kho xác nhận tồn</th>
+                                @endif
                                 <th class="py-2.5 px-3 border-r border-slate-300">Ghi Chú</th>
                                 <th class="py-2.5 px-3 text-center">Thao Tác</th>
                             </tr>
@@ -219,6 +233,7 @@
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono font-bold">
                                         {{ $item->quantity ?? 0 }}
                                     </td>
+                                    @if($order->order_type !== 'DLT')
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono">
                                         {{ $item->packaging_spec ?? 0 }}
                                     </td>
@@ -231,16 +246,29 @@
                                     <td class="py-2.5 px-3 border-r border-slate-200 font-mono">
                                         {{ optional($item->ppcb)->ma ?? $item->ppcb_ma ?? '-' }}
                                     </td>
+                                    @endif
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-xs">
-                                        @php($lotAllocations = $item->lotAllocations->whereIn('status', ['reserved', 'shipped']))
+                                        @if($order->order_type === 'DLT')
+                                            @forelse($item->saleMovements as $movement)
+                                                <div><span class="font-mono font-semibold text-emerald-700">{{ $movement->batch_number ?: '---' }}</span> · {{ number_format((float) $movement->quantity, 4) }} {{ $movement->unit }}</div>
+                                            @empty
+                                                <span class="text-slate-400">Chưa xuất kho</span>
+                                            @endforelse
+                                        @else
+                                        @php
+                                            $lotAllocations = $item->lotAllocations->whereIn('status', ['reserved', 'shipped']);
+                                        @endphp
                                         @forelse($lotAllocations as $allocation)
-                                            @php($lot = $allocation->supplierBatch ?? $allocation->finishedBatch)
+                                            @php
+                                                $lot = $allocation->supplierBatch ?? $allocation->finishedBatch;
+                                            @endphp
                                             <div class="space-y-1">
                                                 <div>
                                                     <span class="text-slate-500 font-bold text-[10px]">{{ $allocation->supplier_batch_id ? 'Lô NCC' : 'Lô nội bộ' }}:</span>
                                                     <span class="font-mono font-semibold text-emerald-700">{{ $lot->batch_number ?? '---' }}</span>
                                                     <span class="text-[10px] text-slate-500">· {{ number_format($allocation->reserved_quantity, 4) }} {{ optional($item->product)->unit ?? '' }}</span>
                                                 </div>
+                                                <span class="block text-[10px] text-slate-500">Đã gửi {{ number_format((float) $allocation->shipped_quantity, 4) }} · Đang giữ {{ number_format($allocation->status === 'reserved' ? max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity) : 0, 4) }}</span>
                                                 @if($allocation->fefo_override_reason)
                                                     <span class="block text-[10px] text-amber-700">Ngoại lệ FEFO: {{ $allocation->fefo_override_reason }}</span>
                                                 @endif
@@ -251,23 +279,30 @@
                                         @empty
                                             <span class="text-slate-400">Chưa phân lô</span>
                                         @endforelse
+                                        @endif
                                     </td>
+                                    @if($order->order_type !== 'DLT')
                                     <td class="py-2.5 px-3 border-r border-slate-200">
                                         @if($item->warehouse_stock_confirmed_quantity !== null)
-                                            @php($stockShortage = max(0, (float) $item->quantity - (float) $item->warehouse_stock_confirmed_quantity))
+                                            @php
+                                                $reservedQuantity = $item->lotAllocations->where('status', 'reserved')->sum(fn ($allocation) => max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity));
+                                                $stockShortage = max(0, (float) $item->quantity - (float) $item->actual_quantity - $reservedQuantity);
+                                            @endphp
                                             <span class="block font-semibold {{ $stockShortage > 0 ? 'text-amber-700' : 'text-emerald-700' }}">
                                                 {{ $stockShortage > 0 ? 'Thiếu ' . number_format($stockShortage, 4) : 'Đủ hàng' }}
                                             </span>
                                             <span class="block text-[10px] text-slate-500">Kho xác nhận {{ number_format((float) $item->warehouse_stock_confirmed_quantity, 4) }} / cần {{ number_format((float) $item->quantity, 4) }} {{ optional($item->product)->unit ?? '' }}</span>
-                                            <span class="block text-[10px] text-slate-500">Tồn hệ thống lúc kiểm: {{ number_format((float) $item->warehouse_stock_available_quantity, 4) }}</span>
+                                            <span class="block text-[10px] text-slate-500">Lần kiểm gần nhất · Tồn hệ thống lúc kiểm: {{ $item->warehouse_stock_available_quantity !== null ? number_format((float) $item->warehouse_stock_available_quantity, 4) : '---' }}</span>
+                                            <span class="block text-[10px] text-slate-500">Hiện giữ {{ number_format((float) $reservedQuantity, 4) }} · Đã gửi {{ number_format((float) $item->actual_quantity, 4) }}</span>
                                         @else
                                             <span class="text-slate-400">Chưa xác nhận</span>
                                         @endif
                                     </td>
+                                    @endif
                                     <td class="py-2.5 px-3 border-r border-slate-200">{{ $item->notes ?? '-' }}</td>
                                     <td class="py-2.5 px-3 text-center">
-                                        @if(!$order->isApproved() && ($canManageLockedOrders || !in_array($order->status, ['pending_sales_approval', 'pending_warehouse_check', 'pending_planning', 'waiting_finished_goods_receipt', 'waiting_production', 'processing', 'ready_to_ship', 'completed'], true)))
-                                            <form action="{{ route('order-items.destroy', $item->id) }}" method="POST" onsubmit="return confirm('Bạn có chắc chắn muốn xóa vị thuốc này?');">
+                                        @if(!$order->sales_approved_at && !$order->isApproved() && ($canManageLockedOrders || (auth()->user()?->isSalesDepartment() && in_array($order->status, ['draft', 'sales_rejected'], true))))
+                                            <form action="{{ route('order-items.destroy', $item->id) }}" method="POST" data-confirm="{{ 'Bạn có chắc chắn muốn xóa vị thuốc này?' }}">
                                                 @csrf
                                                 @method('DELETE')
                                                 <button type="submit" class="text-rose-600 hover:text-rose-800 font-semibold">Xóa</button>
@@ -279,7 +314,7 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="15" class="py-6 text-center text-slate-500">Đơn hàng chưa có sản phẩm.</td>
+                                    <td colspan="{{ $order->order_type === 'DLT' ? 10 : 15 }}" class="py-6 text-center text-slate-500">Đơn hàng chưa có sản phẩm.</td>
                                 </tr>
                             @endforelse
                         </tbody>
@@ -289,4 +324,4 @@
 
         </div>
     </div>
-</x-app-layout>p-layout>
+</x-app-layout>

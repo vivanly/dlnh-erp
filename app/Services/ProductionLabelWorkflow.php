@@ -66,6 +66,35 @@ class ProductionLabelWorkflow
         );
     }
 
+    public static function hasPendingPackaging(ProductionOrder $productionOrder): bool
+    {
+        return $productionOrder->labelRequests
+            ->flatMap(fn ($request) => $request->lines)
+            ->contains(fn (ProductionLabelRequestLine $line) => self::lineStats($line)['packaged'] < (int) $line->labels_requested);
+    }
+
+    public static function packagingProgress(ProductionOrder $productionOrder): array
+    {
+        $requestedWeight = 0;
+        $packagedWeight = 0;
+        $lines = $productionOrder->labelRequests->flatMap(fn ($request) => $request->lines);
+
+        foreach ($lines as $line) {
+            $weight = ManualLabelOrders::weight($line->pack_spec) ?? 0;
+            $stats = self::lineStats($line);
+            $requestedWeight += $weight * (int) $line->labels_requested;
+            $packagedWeight += $weight * $stats['packaged'];
+        }
+
+        return [
+            'requested_weight' => $requestedWeight,
+            'packaged_weight' => $packagedWeight,
+            'percentage' => $requestedWeight > 0
+                ? min(100, (int) round($packagedWeight / $requestedWeight * 100))
+                : 0,
+        ];
+    }
+
     public static function lineStats(ProductionLabelRequestLine $line): array
     {
         $prints = $line->relationLoaded('prints')
@@ -112,25 +141,18 @@ class ProductionLabelWorkflow
             return false;
         }
 
-        $hasUnpackagedLabels = false;
-        foreach ($lines as $line) {
+        return $lines->contains(function (ProductionLabelRequestLine $line): bool {
             $stats = self::lineStats($line);
-            if ($stats['printed'] < (int) $line->labels_requested
-                || $stats['issued'] < (int) $line->labels_requested) {
-                return false;
-            }
-            $hasUnpackagedLabels = $hasUnpackagedLabels
-                || $stats['packaged'] < (int) $line->labels_requested;
-        }
 
-        return $hasUnpackagedLabels;
+            return $stats['issued'] > $stats['packaged'];
+        });
     }
 
     public static function readyForOutputReport(ProductionOrder $productionOrder): bool
     {
         $lines = $productionOrder->labelRequests->flatMap(fn ($request) => $request->lines);
         if ($lines->isEmpty()) {
-            return self::packagingSpecs($productionOrder) === [];
+            return ! self::requiresLabelRequest($productionOrder);
         }
 
         foreach ($lines as $line) {
@@ -143,6 +165,12 @@ class ProductionLabelWorkflow
         }
 
         return true;
+    }
+
+    private static function requiresLabelRequest(ProductionOrder $productionOrder): bool
+    {
+        return $productionOrder->production_monthly_plan_line_id !== null
+            || self::packagingSpecs($productionOrder) !== [];
     }
 
     public static function printStock(ProductionLabelPrint $print): array
@@ -176,7 +204,7 @@ class ProductionLabelWorkflow
             ->get();
         $lines = $requests->flatMap(fn ($request) => $request->lines);
         if ($lines->isEmpty()) {
-            if (self::packagingSpecs($productionOrder) !== []) {
+            if (self::requiresLabelRequest($productionOrder)) {
                 throw new DomainException('Cần tạo yêu cầu nhãn và xác nhận đóng gói trước khi kết thúc lệnh.');
             }
 

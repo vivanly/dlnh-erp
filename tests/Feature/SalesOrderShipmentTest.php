@@ -115,14 +115,13 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSee('value="VT"', false)
             ->assertSee('data-classification="VT"', false)
             ->assertDontSee('name="production_order_id"', false)
-            ->assertSee('Số lượng dự kiến có thể phân bổ / nhập kho')
-            ->assertSee('Hồ sơ COA');
+            ->assertSee('Số lượng dự kiến có thể phân bổ / nhập kho');
         $qcUser = User::factory()->create(['role' => 'qc']);
         $this->actingAs($qcUser)
             ->get(route('qc.production-batches.index'))
             ->assertOk()
             ->assertSee('QC')
-            ->assertSee('Phiếu kiểm nghiệm (PKN)')
+            ->assertSee('chờ ghi nhận PKN hoặc QC duyệt phiếu')
             ->assertDontSee('Cập nhật COA');
 
         $batch = ProductionFinishedBatch::create([
@@ -302,6 +301,8 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'active',
             'qc_test_report_file' => 'qc-reports/lot-capacity-flow.pdf',
             'qc_result' => 'passed',
+            'qc_approved_at' => now(),
+            'qa_approved_at' => now(),
         ]);
         ProductionOrderBatchAllocation::create([
             'production_order_id' => $productionOrder->id,
@@ -693,7 +694,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame(0, InventoryMovement::where('reference_id', $order->id)->count());
     }
 
-    public function test_finished_lot_without_pkn_can_be_received_and_packed_but_not_shipped(): void
+    public function test_finished_lot_must_be_released_by_qa_before_the_order_can_be_packed_and_shipped(): void
     {
         Storage::fake('local');
         $qcUser = User::factory()->create(['role' => 'qc']);
@@ -787,19 +788,18 @@ class SalesOrderShipmentTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
         $this->assertEquals(5, $batch->fresh()->current_quantity);
-        $this->assertSame('ready_to_ship', $order->fresh()->status);
+        $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
-        $allocation = SalesOrderLotAllocation::sole();
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
-            ->assertRedirect(route('warehouse.sales-orders'));
+            ->assertRedirect(route('warehouse.sales-orders'))
+            ->assertSessionHas('error');
+        $this->assertNull($order->fresh()->warehouse_packed_at);
 
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.sales-orders.confirm-form', $order))
-            ->assertOk()
-            ->assertSee('Chưa thể xác nhận gửi hàng')
-            ->assertSee('Lô nội bộ PKN-GATE-LOT-1: chưa có PKN đạt.')
-            ->assertSee('disabled', false);
+            ->assertRedirect(route('warehouse.sales-orders'))
+            ->assertSessionHas('error');
 
         $this->actingAs($qcUser)
             ->get(route('qc.production-batches.index'))
@@ -820,11 +820,10 @@ class SalesOrderShipmentTest extends TestCase
         $this->actingAs($qcUser)
             ->get(route('qa.production-batch-releases.index'))
             ->assertForbidden();
-        $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))
-            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertRedirect(route('warehouse.sales-orders'))
             ->assertSessionHas('error');
         $this->assertEquals(5, $batch->fresh()->current_quantity);
         $this->assertSame(0, InventoryMovement::where('movement_type', 'SALE_SHIPMENT')->count());
@@ -841,7 +840,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))
-            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertRedirect(route('warehouse.sales-orders'))
             ->assertSessionHas('error');
 
         $this->actingAs($qcUser)
@@ -856,7 +855,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))
-            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
+            ->assertRedirect(route('warehouse.sales-orders'))
             ->assertSessionHas('error');
 
         $this->actingAs($qaUser)
@@ -879,8 +878,9 @@ class SalesOrderShipmentTest extends TestCase
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))
-            ->assertRedirect(route('warehouse.sales-orders.confirm-form', $order))
-            ->assertSessionHas('error', 'Lô nội bộ PKN-GATE-LOT-1: chờ QA ban hành lô.');
+            ->assertRedirect(route('warehouse.sales-orders'))
+            ->assertSessionHas('error');
+        $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
         $this->actingAs($qaUser)
             ->get(route('qa.production-batch-releases.index'))
@@ -893,7 +893,18 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSessionHas('success');
         $this->assertNotNull($batch->fresh()->qa_approved_at);
         $this->assertSame($qaUser->id, $batch->fresh()->qa_approved_by);
+        $this->assertSame('ready_to_ship', $order->fresh()->status);
 
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
+            ->assertRedirect(route('warehouse.sales-orders'))
+            ->assertSessionHas('success');
+        $this->assertNotNull($order->fresh()->warehouse_packed_at);
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-orders.ship', $order))
+            ->assertSessionHas('error', 'Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
+        $this->assertEquals(5, $batch->fresh()->current_quantity);
+        $this->assignVehicle($order->fresh());
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertRedirect(route('warehouse.sales-orders'))
@@ -1002,6 +1013,15 @@ class SalesOrderShipmentTest extends TestCase
 
         $this->actingAs($qcUser)
             ->post(route('qc.production-batches.approve', $batch))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.sales-orders.ship', $order))
+            ->assertSessionHas('error', 'Lô WIP-PKN-LOT-1 chưa được QA ban hành lô; chưa thể xác nhận xuất hàng.');
+
+        $this->actingAs($qaUser)
+            ->post(route('qa.production-batches.release', $batch))
             ->assertRedirect()
             ->assertSessionHas('success');
 

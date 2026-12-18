@@ -22,11 +22,15 @@ class SupplierReturnOrder extends Model
         'qc_date',
         'status',
         'created_by',
+        'resolution',
+        'resolved_by',
+        'resolved_at',
     ];
 
     protected $casts = [
         'quantity' => 'decimal:4',
         'qc_date' => 'date',
+        'resolved_at' => 'datetime',
     ];
 
     public function supplier()
@@ -41,7 +45,9 @@ class SupplierReturnOrder extends Model
 
     public function getCatalogItemAttribute()
     {
-        return CatalogItem::findByType($this->material_type, (int) $this->material_id);
+        return $this->material_type
+            ? CatalogItem::findByType($this->material_type, (int) $this->material_id)
+            : null;
     }
 
     public function supplierBatch()

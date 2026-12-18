@@ -17,6 +17,16 @@
                 </div>
             @endif
 
+            @if($reservationWarnings->isNotEmpty())
+                <div class="p-3 bg-amber-50 border-l-4 border-amber-500 text-amber-900 text-xs" role="alert">
+                    <p class="font-bold">Cảnh báo: đơn có lô đã điều chỉnh hao hụt và không đủ tồn cho toàn bộ lượng đang giữ.</p>
+                    @foreach($reservationWarnings as $warning)
+                        <p>{{ $warning['product_name'] }} · Lô {{ $warning['batch_number'] }} · thiếu tổng cộng {{ number_format($warning['shortage'], 4, ',', '.') }} {{ $warning['unit'] }}.</p>
+                    @endforeach
+                    <p>Kiểm tra các đơn cùng giữ lô trước khi đóng hoặc gửi hàng.</p>
+                </div>
+            @endif
+
             <div class="bg-white border border-slate-300 p-3 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
                 <div><span class="block text-[10px] uppercase text-slate-500">Ngày đặt</span>{{ $order->order_date ? date('d/m/Y', strtotime($order->order_date)) : '---' }}</div>
                 <div><span class="block text-[10px] uppercase text-slate-500">Hẹn giao</span>{{ $order->delivery_date ? date('d/m/Y', strtotime($order->delivery_date)) : '---' }}</div>
@@ -31,7 +41,7 @@
                     · Lái xe: {{ $openAssignment->driver_label }}{{ $openAssignment->driver_phone ? ' · '.$openAssignment->driver_phone : '' }}
                     · Ngày giao: {{ $openAssignment->scheduled_date->format('d/m/Y') }}
                 @else
-                    <span class="font-semibold text-rose-700">Chưa phân bổ xe</span>
+                    <span class="font-semibold text-rose-700">{{ $order->warehouse_packed_at ? 'Chưa phân bổ xe sau lần đóng hàng này' : 'Kế hoạch điều xe sau khi Kho đóng hàng' }}</span>
                 @endif
             </div>
 
@@ -56,15 +66,31 @@
                             <thead><tr class="bg-slate-200/80 border-b border-slate-300 text-[10px] uppercase text-slate-700"><th class="p-2.5">Sản phẩm</th><th class="p-2.5 text-right">Số lượng đã đóng</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                                 @foreach($order->items as $item)
-                                    <tr><td class="p-2.5">{{ $item->product->name ?? 'Sản phẩm' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $item->packed_quantity, 2) }} {{ $item->product->unit ?? '' }}</td></tr>
+                                    <tr>
+                                        <td class="p-2.5">
+                                            {{ $item->catalog_item->name ?? 'Sản phẩm' }}
+                                            @if($order->order_type === 'DLT')
+                                                @foreach($item->raw_material_packed_lots ?? [] as $lot)
+                                                    <span class="block text-slate-500">Lô {{ $lot['batch'] ?: '---' }} · {{ number_format((float) $lot['quantity'], 4) }}</span>
+                                                @endforeach
+                                            @endif
+                                        </td>
+                                        <td class="p-2.5 text-right font-mono">{{ number_format((float) $item->packed_quantity, 2) }} {{ $item->catalog_item->unit ?? '' }}</td>
+                                    </tr>
                                 @endforeach
                             </tbody>
                         </table>
                     </div>
                     @if($canManageWarehouse)
+                    @if($order->order_type === 'DLT')
+                    <form method="POST" action="{{ route('warehouse.material-issues.reopen-packing', $order) }}" class="px-3 pt-3" data-confirm="Mở lại đơn để chọn lô và đóng hàng?">
+                        @csrf
+                        <button type="submit" class="px-3 py-1.5 border border-slate-300 text-xs font-bold">Đóng lại hàng</button>
+                    </form>
+                    @endif
                     <form method="POST" action="{{ route('warehouse.sales-orders.ship', $order) }}" class="p-3 border-t border-slate-200 flex justify-end">
                         @csrf
-                        <button type="submit" @disabled($shipmentBlockers) class="px-4 py-2 bg-emerald-600 text-white text-xs font-bold uppercase hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-400" onclick="return confirm('Xác nhận đơn hàng đã gửi đi? Hệ thống sẽ trừ tồn kho.');">Xác nhận đã gửi hàng</button>
+                        <button type="submit" @disabled($shipmentBlockers) class="px-4 py-2 bg-emerald-600 text-white text-xs font-bold uppercase hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-400" data-confirm="{{ 'Xác nhận đơn hàng đã gửi đi? Hệ thống sẽ trừ tồn kho.' }}">Xác nhận đã gửi hàng</button>
                     </form>
                     @endif
                 </div>
@@ -113,7 +139,7 @@
                     </table>
                 </div>
                 <div class="p-3 border-t border-slate-200 flex justify-end">
-                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white text-xs font-bold uppercase hover:bg-blue-700" onclick="return confirm('Ghi nhận đóng hàng? Tồn kho chỉ được trừ sau khi xác nhận đã gửi.');">Xác nhận đóng hàng</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white text-xs font-bold uppercase hover:bg-blue-700" data-confirm="{{ 'Ghi nhận đóng hàng? Tồn kho chỉ được trừ sau khi xác nhận đã gửi.' }}">Xác nhận đóng hàng</button>
                 </div>
             </form>
             @else
