@@ -27,10 +27,9 @@ class MenuGuide
             }
             if ($routeName === 'qc.material-lots.index') {
                 $guide['title'] = $request->query('type', 'raw_material') === 'raw_material'
-                    ? 'Kiểm nghiệm dược liệu thô'
-                    : 'Kiểm nghiệm nguyên liệu, phụ liệu, tá dược và bao bì';
+                    ? 'Kiểm tra dược liệu thô (cảm quan, kiểm nghiệm nếu cần)'
+                    : 'Kiểm tra nguyên liệu, phụ liệu, tá dược và bao bì';
             }
-
             $path = base_path('docs/user-guide.md');
             if (! File::isFile($path)) {
                 Log::error('Không tìm thấy tài liệu hướng dẫn menu.', ['path' => $path]);

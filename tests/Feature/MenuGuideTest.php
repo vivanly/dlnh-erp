@@ -77,8 +77,8 @@ class MenuGuideTest extends TestCase
         $rawMaterial = $service->forRequest($this->requestFor('qc.material-lots.index', '?type=raw_material'));
         $ingredient = $service->forRequest($this->requestFor('qc.material-lots.index', '?type=ingredient'));
 
-        $this->assertSame('Kiểm nghiệm dược liệu thô', $rawMaterial['title']);
-        $this->assertSame('Kiểm nghiệm nguyên liệu, phụ liệu, tá dược và bao bì', $ingredient['title']);
+        $this->assertSame('Kiểm tra dược liệu thô (cảm quan, kiểm nghiệm nếu cần)', $rawMaterial['title']);
+        $this->assertSame('Kiểm tra nguyên liệu, phụ liệu, tá dược và bao bì', $ingredient['title']);
     }
 
     public function test_dashboard_and_guide_page_do_not_get_contextual_guides(): void
