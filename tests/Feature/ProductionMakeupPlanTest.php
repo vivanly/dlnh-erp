@@ -11,6 +11,7 @@ use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionMakeupPlan;
 use App\Models\ProductionMakeupPlanDemand;
 use App\Models\ProductionMakeupPlanLine;
+use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionOrder;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +20,42 @@ use Tests\TestCase;
 class ProductionMakeupPlanTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_history_filters_makeup_and_monthly_plans_by_type_and_status(): void
+    {
+        $planner = User::factory()->create(['role' => 'production_planner']);
+        ProductionMakeupPlan::create([
+            'plan_code' => 'MPB-HISTORY',
+            'status' => 'approved',
+            'created_by' => $planner->id,
+        ]);
+        ProductionMonthlyPlan::create([
+            'plan_month' => '2026-03-01',
+            'status' => 'draft',
+            'created_by' => $planner->id,
+        ]);
+
+        $this->actingAs($planner)->get(route('production-planning.history'))
+            ->assertOk()
+            ->assertSee('MPB-HISTORY')
+            ->assertSee('03/2026')
+            ->assertDontSee('Kế hoạch theo đơn hàng');
+
+        $this->get(route('production-planning.history', ['plan_type' => 'makeup', 'status' => 'approved']))
+            ->assertOk()
+            ->assertSee('MPB-HISTORY')
+            ->assertDontSee('03/2026')
+            ->assertViewHas('monthlyPlans', null);
+
+        $this->get(route('production-planning.history', ['plan_type' => 'monthly', 'status' => 'draft', 'month' => '2026-03']))
+            ->assertOk()
+            ->assertSee('03/2026')
+            ->assertDontSee('MPB-HISTORY')
+            ->assertViewHas('makeupPlans', null);
+
+        $this->get(route('production-planning.history', ['plan_type' => 'invalid']))
+            ->assertSessionHasErrors('plan_type');
+    }
 
     public function test_planner_can_create_makeup_plan_with_an_additional_product_when_no_shortage_exists(): void
     {

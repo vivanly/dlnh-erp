@@ -188,37 +188,28 @@ class OrderController extends Controller
         $validated = $request->validate([
             'month' => ['nullable', 'date_format:Y-m'],
             'status' => ['nullable', 'string', 'max:50'],
+            'plan_type' => ['nullable', 'in:makeup,monthly'],
         ]);
         $month = $validated['month'] ?? null;
         $status = $validated['status'] ?? null;
+        $planType = $validated['plan_type'] ?? null;
         $start = $month ? Carbon::createFromFormat('Y-m-d', $month.'-01')->startOfDay() : null;
 
-        $orders = Order::with(['customer', 'productionOrders.product.ppcb', 'productionOrders.orderItem.ppcb'])
-            ->whereHas('productionOrders', function ($query) use ($start) {
-                if ($start) {
-                    $query->whereBetween('created_at', [$start, $start->copy()->endOfMonth()]);
-                }
-            })
-            ->when($status, fn ($query) => $query->where('status', $status))
-            ->latest()
-            ->paginate($this->perPage($request), ['*'], 'orders_page')
-            ->withQueryString();
-
-        $monthlyPlans = ProductionMonthlyPlan::with(['lines.product.ppcb', 'lines.ppcb'])
+        $monthlyPlans = $planType !== 'makeup' ? ProductionMonthlyPlan::with(['lines.product.ppcb', 'lines.ppcb'])
             ->when($start, fn ($query) => $query->whereDate('plan_month', $start->toDateString()))
             ->when($status, fn ($query) => $query->where('status', $status))
             ->latest('plan_month')
             ->paginate(20, ['*'], 'monthly_page')
-            ->withQueryString();
+            ->withQueryString() : null;
 
-        $makeupPlans = ProductionMakeupPlan::with(['lines.product', 'lines.ppcb', 'lines.demands.orderItem.order'])
+        $makeupPlans = $planType !== 'monthly' ? ProductionMakeupPlan::with(['lines.product', 'lines.ppcb', 'lines.demands.orderItem.order'])
             ->when($start, fn ($query) => $query->whereBetween('created_at', [$start, $start->copy()->endOfMonth()]))
             ->when($status, fn ($query) => $query->where('status', $status))
             ->latest()
             ->paginate(20, ['*'], 'makeup_page')
-            ->withQueryString();
+            ->withQueryString() : null;
 
-        return view('production-planning.history', compact('orders', 'monthlyPlans', 'makeupPlans', 'month', 'status'));
+        return view('production-planning.history', compact('monthlyPlans', 'makeupPlans', 'month', 'status', 'planType'));
     }
 
     private function canApproveProductionPlan($user): bool

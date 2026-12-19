@@ -278,6 +278,7 @@ Chỉ người được giao quản lý dữ liệu chuẩn mới nên tạo ho�
 5. QA gán số lô thành phẩm cho lệnh đã duyệt trước khi Kho xuất nguyên liệu. Kho xuất theo lô nguyên liệu được phép dùng, nhận lại nguyên liệu dư và nhập thành phẩm theo số lượng thực tế.
 6. Sau khi nhập kho, QC ghi PKN đạt và duyệt phiếu; QA rà soát rồi ban hành lô. Đơn thiếu trở lại danh sách Kho xác nhận tồn sau khi lô được ban hành. Kho phân bổ lượng thiếu theo gợi ý FEFO; lượng dư không gắn nhu cầu vẫn nằm trong tồn kho để phục vụ đơn sau.
 7. **Kế hoạch sản xuất tháng** vẫn là luồng riêng, độc lập với đơn bán và kế hoạch bù. Không gộp hoặc thay thế hai loại kế hoạch này.
+8. Để tra cứu, mở **Kế hoạch → Lịch sử kế hoạch**, chọn loại kế hoạch bù hoặc tháng, kết hợp tháng và trạng thái nếu cần rồi chọn **Lọc**.
 
 ### 7.5. Kế hoạch sản xuất theo tháng
 
