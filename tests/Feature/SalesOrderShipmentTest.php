@@ -11,6 +11,7 @@ use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionOrder;
 use App\Models\ProductionOrderBatchAllocation;
+use App\Models\ProductionStockReceipt;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
 use App\Models\User;
@@ -545,6 +546,11 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(4, $item->fresh()->actual_quantity);
         $this->assertSame('ready_to_ship', $order->fresh()->status);
         $this->assertSame(1, InventoryMovement::where('movement_type', 'SALE_SHIPMENT')->count());
+        $firstIssue = $order->stockIssues()->with('items')->sole();
+        $this->assertEquals(4, $firstIssue->items->sole()->quantity);
+        $this->actingAs($warehouseUser)->get(route('warehouse.stock-issues.print', $firstIssue))
+            ->assertOk()->assertSee('PHIẾU XUẤT KHO BÁN THÀNH PHẨM / THÀNH PHẨM')
+            ->assertSee('SO-SHIP-TEST')->assertSee('SHIP-LOT-1')->assertSee('4,0000');
 
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.delivered-sales-orders'))
@@ -563,6 +569,10 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(6, $item->fresh()->actual_quantity);
         $this->assertSame('completed', $order->fresh()->status);
         $this->assertSame(2, InventoryMovement::where('movement_type', 'SALE_SHIPMENT')->count());
+        $secondIssue = $order->stockIssues()->with('items')->latest('id')->firstOrFail();
+        $this->assertSame(2, $order->stockIssues()->count());
+        $this->assertEquals(2, $secondIssue->items->sole()->quantity);
+        $this->assertNotSame($firstIssue->document_number, $secondIssue->document_number);
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.delivered-sales-orders', ['search' => 'SO-SHIP-TEST']))
             ->assertOk()
@@ -781,12 +791,32 @@ class SalesOrderShipmentTest extends TestCase
             ->post(route('warehouse.production-batches.receive', $batch), ['received_quantity' => 2])
             ->assertRedirect()
             ->assertSessionHas('success');
+        $firstReceipt = ProductionStockReceipt::sole();
+        $this->assertEquals(2, $firstReceipt->quantity);
+        $this->assertDatabaseHas('inventory_movements', [
+            'id' => $firstReceipt->inventory_movement_id,
+            'movement_type' => 'RECEIVE_PRODUCTION',
+            'quantity' => 2,
+        ]);
+        $this->actingAs($warehouseUser)
+            ->post(route('warehouse.production-batches.receive', $batch), ['received_quantity' => 4])
+            ->assertSessionHas('error');
+        $this->assertSame(1, ProductionStockReceipt::count());
         $this->assertEquals(2, $batch->fresh()->current_quantity);
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.production-batches.receive', $batch), ['received_quantity' => 3])
             ->assertRedirect()
             ->assertSessionHas('success');
+        $secondReceipt = ProductionStockReceipt::orderBy('id')->get()->last();
+        $this->assertSame(2, ProductionStockReceipt::count());
+        $this->assertEquals(3, $secondReceipt->quantity);
+        $this->assertNotSame($firstReceipt->document_number, $secondReceipt->document_number);
+        $this->actingAs($warehouseUser)->get(route('warehouse.production-stock-receipts.index'))
+            ->assertOk()->assertSee($firstReceipt->document_number)->assertSee($secondReceipt->document_number);
+        $this->actingAs($warehouseUser)->get(route('warehouse.production-stock-receipts.print', $firstReceipt))
+            ->assertOk()->assertSee('PHIẾU NHẬP KHO BÁN THÀNH PHẨM / THÀNH PHẨM')
+            ->assertSee('MO-PKN-GATE-TEST')->assertSee('PKN-GATE-LOT-1')->assertSee('2,0000');
         $this->assertEquals(5, $batch->fresh()->current_quantity);
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 

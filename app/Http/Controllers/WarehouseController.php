@@ -15,6 +15,8 @@ use App\Models\ProductionOrderBatchAllocation;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
+use App\Models\WarehouseStockIssue;
+use App\Models\ProductionStockReceipt;
 use App\Services\InventoryLedger;
 use App\Services\SalesOrderPlanner;
 use DomainException;
@@ -43,6 +45,39 @@ class WarehouseController extends Controller
     {
         abort_unless(auth()->check(), 403);
     }
+
+    public function printStockIssue(WarehouseStockIssue $issue)
+    {
+        $this->ensureWarehouseViewAccess();
+        $issue->load(['items', 'issuer']);
+
+        return view('warehouse.stock-issue-print', compact('issue'));
+    }
+
+    public function stockIssues()
+    {
+        $this->ensureWarehouseViewAccess();
+        $issues = WarehouseStockIssue::with('issuer')->latest('id')->paginate(20);
+
+        return view('warehouse.stock-issues', compact('issues'));
+    }
+
+    public function productionStockReceipts()
+    {
+        $this->ensureWarehouseViewAccess();
+        $receipts = ProductionStockReceipt::with('receiver')->latest('id')->paginate(20);
+
+        return view('warehouse.production-stock-receipts', compact('receipts'));
+    }
+
+    public function printProductionStockReceipt(ProductionStockReceipt $receipt)
+    {
+        $this->ensureWarehouseViewAccess();
+        $receipt->load('receiver');
+
+        return view('warehouse.production-stock-receipt-print', compact('receipt'));
+    }
+
     public function purchaseOrders(Request $request)
     {
         $this->ensureWarehouseViewAccess();
@@ -596,7 +631,7 @@ class WarehouseController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($productionFinishedBatch, $inventoryLedger, $validated) {
+            $receipt = DB::transaction(function () use ($productionFinishedBatch, $inventoryLedger, $validated) {
                 $batch = ProductionFinishedBatch::whereKey($productionFinishedBatch->id)
                     ->lockForUpdate()
                     ->firstOrFail();
@@ -686,7 +721,7 @@ class WarehouseController extends Controller
                 if ($plannedCapacity <= 0 || $quantity > $maximumReceivableQuantity + 0.000001) {
                     throw new DomainException("Số lượng nhập vượt sức chứa còn được phép của lô ({$maximumReceivableQuantity} {$batch->unit}).");
                 }
-                $inventoryLedger->post(
+                $movement = $inventoryLedger->post(
                     $batch,
                     'RECEIVE_PRODUCTION',
                     'in',
@@ -696,6 +731,22 @@ class WarehouseController extends Controller
                     $batch->id,
                     auth()->id(),
                 );
+                $batch->loadMissing('product');
+                $receipt = ProductionStockReceipt::create([
+                    'inventory_movement_id' => $movement->id,
+                    'production_finished_batch_id' => $batch->id,
+                    'production_order_id' => $productionOrder->id,
+                    'received_by' => auth()->id(),
+                    'production_code' => $productionOrder->production_code,
+                    'item_name' => $batch->product->name,
+                    'item_sku' => $batch->product->sku,
+                    'classification' => $batch->product->classification_label,
+                    'batch_number' => $batch->batch_number,
+                    'mfg_date' => $batch->mfg_date,
+                    'exp_date' => $batch->exp_date,
+                    'unit' => $batch->unit,
+                    'quantity' => $quantity,
+                ]);
                 if ($productionOrder) {
                     $isFinalReceipt = $quantity >= $orderRemainingQuantity - 0.000001;
                     foreach ((! $hasMatchingAllocation || $extendableReceiptAllocation)
@@ -766,12 +817,15 @@ class WarehouseController extends Controller
                 ]);
 
                 $this->releaseOrdersWaitingForFinishedGoodsReceipt($batch);
+
+                return $receipt;
             });
         } catch (DomainException $exception) {
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã ghi nhận số lượng thực nhập; phần còn lại tiếp tục chờ Kho nhập. PKN chỉ bắt buộc trước khi xác nhận xuất hàng.');
+        return back()->with('success', 'Đã ghi nhận số lượng thực nhập; phần còn lại tiếp tục chờ Kho nhập. PKN chỉ bắt buộc trước khi xác nhận xuất hàng.')
+            ->with('production_stock_receipt_id', $receipt->id);
     }
 
     private function releaseOrdersWaitingForFinishedGoodsReceipt(ProductionFinishedBatch $receivedBatch): void
@@ -1433,8 +1487,17 @@ class WarehouseController extends Controller
                 if (! $assignment) {
                     throw new DomainException('Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
                 }
+                $lockedOrder->loadMissing('customer');
+                $issue = \App\Models\WarehouseStockIssue::create([
+                    'type' => 'sales',
+                    'order_id' => $lockedOrder->id,
+                    'delivery_assignment_id' => $assignment->id,
+                    'issued_by' => auth()->id(),
+                    'reference_code' => $lockedOrder->order_code,
+                    'recipient' => $lockedOrder->customer->name ?? '---',
+                ]);
                 if ($lockedOrder->order_type === 'DLT') {
-                    $this->shipPackedRawMaterialOrder($lockedOrder, $assignment);
+                    $this->shipPackedRawMaterialOrder($lockedOrder, $assignment, $issue);
 
                     return true;
                 }
@@ -1476,6 +1539,16 @@ class WarehouseController extends Controller
                         $shipQuantity = min($remainingToShip, $allocationRemaining);
                         if ($shipQuantity > 0) {
                             $this->decrementAllocatedLot($allocation, $shipQuantity, $item->product_id, $item->product->unit, $lockedOrder, $inventoryLedger);
+                            $batch = $allocation->supplierBatch ?? $allocation->finishedBatch;
+                            $issue->items()->create([
+                                'item_name' => $item->product->name,
+                                'item_sku' => $item->product->sku,
+                                'lot_label' => $batch->batch_number,
+                                'unit' => $item->product->unit,
+                                'quantity' => $shipQuantity,
+                                'source_type' => SalesOrderLotAllocation::class,
+                                'source_id' => $allocation->id,
+                            ]);
                             $allocation->shipped_quantity = (float) $allocation->shipped_quantity + $shipQuantity;
                             $remainingToShip -= $shipQuantity;
                         }
@@ -1514,7 +1587,7 @@ class WarehouseController extends Controller
             : 'Đã xác nhận gửi hàng và ghi nhận xuất kho; đơn vẫn chờ giao phần còn lại.');
     }
 
-    private function shipPackedRawMaterialOrder(Order $order, \App\Models\DeliveryAssignment $assignment): void
+    private function shipPackedRawMaterialOrder(Order $order, \App\Models\DeliveryAssignment $assignment, \App\Models\WarehouseStockIssue $issue): void
     {
         $items = $order->items;
         if ($items->isEmpty() || $items->contains(fn ($item) => ! $item->raw_material_id)) {
@@ -1543,12 +1616,21 @@ class WarehouseController extends Controller
                 if (! $lot || round($lot->balance - $quantity, 4) < 0) {
                     throw new DomainException('Lô '.($row['batch'] ?: '---').' đã hết hạn hoặc không còn đủ tồn; chưa thể gửi.');
                 }
-                \App\Models\MaterialStockMovement::create([
+                $movement = \App\Models\MaterialStockMovement::create([
                     'material_type' => 'raw_material', 'material_id' => $item->raw_material_id,
                     'movement_type' => 'ISSUE_SALE', 'direction' => 'out', 'quantity' => $quantity,
                     'unit' => $item->rawMaterial->unit ?? null, 'batch_number' => $row['batch'] ?: null,
                     'order_item_id' => $item->id, 'user_id' => auth()->id(),
                     'note' => 'Xuất bán theo đơn '.$order->order_code.' (FIFO/FEFO)',
+                ]);
+                $issue->items()->create([
+                    'item_name' => $item->rawMaterial->name,
+                    'item_sku' => $item->rawMaterial->sku,
+                    'lot_label' => $row['batch'] ?: null,
+                    'unit' => $item->rawMaterial->unit,
+                    'quantity' => $quantity,
+                    'source_type' => \App\Models\MaterialStockMovement::class,
+                    'source_id' => $movement->id,
                 ]);
                 $total += $quantity;
             }

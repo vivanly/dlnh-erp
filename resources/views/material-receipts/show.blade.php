@@ -51,15 +51,36 @@
             </table>
         </section>
         <p class="text-xs text-amber-800">Đây là phiếu nhập tạm; từng lô đang chờ QC kiểm tra cảm quan, sau đó kiểm nghiệm khi được yêu cầu. Chỉ lô QC đạt mới được Kho nhập tồn chính thức.</p>
+        <div class="receipt-print-signatures">
+            <div><strong>Người giao</strong><span>(Ký, ghi rõ họ tên)</span></div>
+            <div><strong>Thủ kho</strong><span>(Ký, ghi rõ họ tên)</span></div>
+            <div><strong>Người lập phiếu</strong><span>(Ký, ghi rõ họ tên)</span></div>
+        </div>
     </div>
 
     <style>
         .receipt-print-heading { display: none; }
+        .receipt-print-signatures { display: none; }
+        @page { size: A4; margin: 12mm; }
         @media print {
             nav, aside, header button { display: none !important; }
             body.erp-shell, .erp-app-frame, .erp-main-column, .erp-main-content { height: auto; min-height: 0; overflow: visible; }
             body { background: white !important; }
-            .receipt-print-heading { display: block; text-align: center; font-size: 1.125rem; font-weight: bold; text-transform: uppercase; }
+            .receipt-print-heading { display: block; text-align: center; font-size: 16pt; font-weight: bold; text-transform: uppercase; }
+            .erp-main-content section, .erp-main-content p, .erp-main-content table td { font-size: 10pt; }
+            .erp-main-content table { table-layout: fixed; }
+            .erp-main-content table thead th { font-size: 9pt; }
+            .erp-main-content table th:nth-child(1) { width: 32%; }
+            .erp-main-content table th:nth-child(2) { width: 37%; }
+            .erp-main-content table th:nth-child(3) { width: 18%; }
+            .erp-main-content table th:nth-child(4) { width: 13%; }
+            .erp-main-content table td { overflow-wrap: anywhere; }
+            .erp-main-content table tbody td:nth-child(2) span { font-size: 9pt; }
+            .erp-main-content table thead { display: table-header-group; }
+            .erp-main-content table tr { break-inside: avoid; page-break-inside: avoid; }
+            .receipt-print-signatures { display: flex; margin-top: 20px; text-align: center; break-inside: avoid; }
+            .receipt-print-signatures div { flex: 1; min-height: 85px; font-size: 10pt; }
+            .receipt-print-signatures span { display: block; font-size: 9pt; font-style: italic; }
         }
     </style>
 </x-app-layout>

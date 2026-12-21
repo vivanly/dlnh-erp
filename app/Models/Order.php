@@ -75,6 +75,11 @@ class Order extends Model
         return $this->hasMany(ProductionOrder::class, 'order_id');
     }
 
+    public function stockIssues()
+    {
+        return $this->hasMany(WarehouseStockIssue::class);
+    }
+
     public function returns()
     {
         return $this->hasMany(SalesOrderReturn::class, 'order_id');

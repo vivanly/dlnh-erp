@@ -251,4 +251,11 @@ class GoodsReceiptController extends Controller
         $goodsReceipt->load(['purchaseOrder.supplier', 'items.herb', 'items.supplierBatches.events.user', 'items.supplierBatches.coaReviewer', 'receiver']);
         return view('goods-receipts.show', compact('goodsReceipt'));
     }
+
+    public function print(GoodsReceipt $goodsReceipt)
+    {
+        $goodsReceipt->load(['purchaseOrder.supplier', 'items.herb', 'items.purchaseOrderItem', 'items.supplierBatches', 'receiver']);
+
+        return view('goods-receipts.print', compact('goodsReceipt'));
+    }
 }

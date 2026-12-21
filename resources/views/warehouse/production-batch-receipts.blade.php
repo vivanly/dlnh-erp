@@ -5,13 +5,23 @@
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">BTP dược liệu / TP vị thuốc chờ nhập kho</h2>
                 <p class="mt-1 text-xs text-slate-500">Nhập số lượng thực nhận vào lô QA đã tạo. QC sẽ kiểm nghiệm sau khi Kho nhập; chỉ lô có PKN đạt và được QC duyệt mới được phân bổ vào đơn bán.</p>
             </div>
-            <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">{{ $batches->total() }} lô chờ nhập</span>
+            <div class="flex items-center gap-2">
+                <a href="{{ route('warehouse.production-stock-receipts.index') }}" class="border border-blue-300 px-2.5 py-1 text-xs font-semibold text-blue-700">Lịch sử phiếu nhập BTP / TP</a>
+                <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">{{ $batches->total() }} lô chờ nhập</span>
+            </div>
         </div>
     </x-slot>
 
     <div class="py-2">
         <div class="max-w-none px-2 space-y-3">
-            @if(session('success'))<div class="p-3 bg-emerald-50 border-l-4 border-emerald-600 text-xs text-emerald-900">{{ session('success') }}</div>@endif
+            @if(session('success'))
+                <div class="p-3 bg-emerald-50 border-l-4 border-emerald-600 text-xs text-emerald-900">
+                    {{ session('success') }}
+                    @if(session('production_stock_receipt_id'))
+                        <a href="{{ route('warehouse.production-stock-receipts.print', session('production_stock_receipt_id')) }}" target="_blank" rel="noopener" class="ml-2 font-semibold underline">Xem / in phiếu nhập</a>
+                    @endif
+                </div>
+            @endif
             @if(session('error'))<div class="p-3 bg-rose-50 border-l-4 border-rose-600 text-xs text-rose-900">{{ session('error') }}</div>@endif
             <form method="GET" class="bg-white border border-slate-300 p-3 flex gap-2">
                 <input type="search" name="search" value="{{ request('search') }}" placeholder="Tìm mã lô, lệnh hoặc sản phẩm" class="w-full sm:max-w-md text-xs border-slate-300 rounded-none py-1.5">

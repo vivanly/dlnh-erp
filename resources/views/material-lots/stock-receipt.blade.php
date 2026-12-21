@@ -269,12 +269,32 @@
             .stock-receipt-document { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
             .stock-receipt-document-head { grid-template-columns: 1fr 1.15fr 1fr; padding-bottom: 14px; }
             .stock-receipt-title { grid-column: auto; grid-row: auto; padding: 0; }
-            .stock-receipt-title h1 { font-size: 19px; }
+            .stock-receipt-company { font-size: 10pt; }
+            .stock-receipt-company p, .stock-receipt-title p, .stock-receipt-title > span,
+            .stock-receipt-number span, .stock-receipt-notice, .stock-receipt-section-heading > span,
+            .stock-receipt-step, .stock-receipt-info dt, .stock-receipt-subline,
+            .stock-receipt-table-note, .stock-receipt-signatures span, .stock-receipt-footer { font-size: 9pt; }
+            .stock-receipt-title h1 { font-size: 16pt; }
+            .stock-receipt-number strong, .stock-receipt-number b,
+            .stock-receipt-section-heading h2, .stock-receipt-info dd,
+            .stock-receipt-signatures { font-size: 10pt; }
             .stock-receipt-section { margin-top: 12px; }
             .stock-receipt-info { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .stock-receipt-info { padding: 10px; }
             .stock-receipt-table-wrap { overflow: visible; border-radius: 0; }
-            .erp-main-content .stock-receipt-table { min-width: 0; font-size: 10px; }
+            .erp-main-content .stock-receipt-table { min-width: 0; table-layout: fixed; font-size: 10pt; }
+            .erp-main-content .stock-receipt-table thead th { font-size: 9pt; overflow-wrap: anywhere; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(1) { width: 5%; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(2) { width: 27%; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(3) { width: 23%; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(4) { width: 20%; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(5) { width: 7%; }
+            .stock-receipt-table:not(.stock-receipt-trace-table) th:nth-child(6) { width: 18%; }
+            .stock-receipt-trace-table th:nth-child(1) { width: 10%; }
+            .stock-receipt-trace-table th:nth-child(2) { width: 25%; }
+            .stock-receipt-trace-table th:nth-child(3) { width: 25%; }
+            .stock-receipt-trace-table th:nth-child(4) { width: 40%; }
+            .stock-receipt-quantity { white-space: normal; }
             .stock-receipt-table thead { display: table-header-group; }
             .stock-receipt-table tr, .stock-receipt-signatures { break-inside: avoid; }
             .stock-receipt-table th, .stock-receipt-table td { padding: 5px; }

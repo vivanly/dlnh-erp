@@ -458,6 +458,13 @@ class OrderController extends Controller
         }
     }
 
+    public function print(Order $order)
+    {
+        $order->load(['customer', 'items.product', 'items.rawMaterial', 'items.ppcb']);
+
+        return view('orders.print', ['document' => $order, 'isPurchase' => false]);
+    }
+
     /**
      * Display the specified resource.
      */
@@ -478,6 +485,7 @@ class OrderController extends Controller
             'warehouseStockCheckedBy',
             'deliveryAssignments.assignedBy',
             'deliveryAssignments.driver',
+            'stockIssues',
             'deliveryConfirmedBy',
             'lockedBy',
             'productionOrders.finishedBatches',
@@ -485,7 +493,9 @@ class OrderController extends Controller
         $canManageLockedOrders = $this->isItOrAdmin(auth()->user());
         $orderProgress = $progressTimeline->build($order);
 
-        return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress'));
+        $stockIssues = $order->stockIssues;
+
+        return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress', 'stockIssues'));
     }
 
     /**

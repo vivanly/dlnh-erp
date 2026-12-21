@@ -39,6 +39,9 @@
                         $requestedKg = $progress['requested_weight'] / 1000000000;
                         $packagedKg = $progress['packaged_weight'] / 1000000000;
                         $specCount = $productionOrder->labelRequests->sum(fn ($labelRequest) => $labelRequest->lines->count());
+                        $issuedLabelCount = $productionOrder->labelRequests->sum(
+                            fn ($labelRequest) => $labelRequest->lines->sum(fn ($line) => $line->label_stats['issued']),
+                        );
                     @endphp
                     <details class="group overflow-hidden border border-slate-300 bg-white">
                         <summary class="list-none cursor-pointer bg-slate-50 px-3 py-1.5 hover:bg-slate-100">
@@ -52,6 +55,7 @@
                                 </div>
                                 <span class="hidden shrink-0 whitespace-nowrap text-xs text-slate-500 sm:inline">KH {{ number_format($productionOrder->planned_quantity, 3) }} {{ $productionOrder->unit }}</span>
                                 <span class="shrink-0 whitespace-nowrap bg-blue-50 px-2 py-0.5 text-xs leading-4 font-medium text-blue-700">{{ $specCount }} QCĐG</span>
+                                <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">{{ number_format($issuedLabelCount) }} nhãn đã cấp</span>
                                 <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">{{ $progress['percentage'] }}%</span>
                             </div>
                         </summary>

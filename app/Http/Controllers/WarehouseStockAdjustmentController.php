@@ -45,6 +45,14 @@ class WarehouseStockAdjustmentController extends Controller
         return view('warehouse.stock-adjustments', compact('stockOptions', 'adjustments', 'canManageWarehouse', 'reservationWarnings'));
     }
 
+    public function print(WarehouseStockAdjustment $adjustment)
+    {
+        abort_unless(auth()->check(), 403);
+        $adjustment->load(['user', 'items', 'cancelledBy']);
+
+        return view('warehouse.stock-adjustment-print', compact('adjustment'));
+    }
+
     public function store(Request $request)
     {
         abort_unless($this->canManageWarehouse(), 403);

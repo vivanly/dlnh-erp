@@ -159,8 +159,11 @@ class WarehouseStockAdjustmentTest extends TestCase
         ]);
         $adjustment = WarehouseStockAdjustment::firstOrFail();
         $this->assertSame(7, $adjustment->items()->count());
+        $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.print', $adjustment))
+            ->assertOk()->assertSee($adjustment->adjustment_number)->assertSee('Dược liệu điều chỉnh')
+            ->assertSee('DLT-ADJ-LOT')->assertSee('1,5000')->assertDontSee('PHIẾU ĐÃ HỦY');
         $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.index'))
-            ->assertOk()->assertSee('Xác nhận hủy');
+            ->assertOk()->assertSee('Xác nhận hủy')->assertSee(route('warehouse.stock-adjustments.print', $adjustment));
 
         $this->actingAs($warehouse)->post(route('warehouse.stock-adjustments.cancel', $adjustment), [
             'cancellation_reason' => 'Lập nhầm phiếu, hoàn lại tồn',
@@ -170,6 +173,8 @@ class WarehouseStockAdjustmentTest extends TestCase
         $this->assertSame($warehouse->id, (int) $adjustment->cancelled_by);
         $this->assertSame('Lập nhầm phiếu, hoàn lại tồn', $adjustment->cancellation_reason);
         $this->assertNotNull($adjustment->cancelled_at);
+        $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.print', $adjustment))
+            ->assertOk()->assertSee('PHIẾU ĐÃ HỦY')->assertSee('Lập nhầm phiếu, hoàn lại tồn');
         $this->assertSame(10.0, (float) $supplierBatch->fresh()->current_quantity);
         $this->assertSame(5.0, (float) $finishedBatch->fresh()->current_quantity);
         $this->assertSame(8.0, MaterialStockMovement::lotBalance('raw_material', $rawMaterial->id, 'DLT-ADJ-LOT'));

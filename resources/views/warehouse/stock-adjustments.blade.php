@@ -172,6 +172,7 @@
                                 @endforeach
                             </td>
                             <td class="min-w-52 p-2">
+                                <a href="{{ route('warehouse.stock-adjustments.print', $adjustment) }}" target="_blank" rel="noopener" class="mr-2 inline-block border border-blue-200 bg-white px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-50">In phiếu</a>
                                 @if($adjustment->cancelled_at)
                                     <span class="font-bold text-rose-700">Đã hủy</span>
                                     <span class="block text-[10px] text-slate-500">

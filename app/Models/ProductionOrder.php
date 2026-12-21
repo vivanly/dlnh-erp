@@ -101,6 +101,11 @@ class ProductionOrder extends Model
         return $this->hasMany(ProductionOrderMaterial::class);
     }
 
+    public function stockIssues()
+    {
+        return $this->hasMany(WarehouseStockIssue::class);
+    }
+
     public function finishedBatches()
     {
         return $this->hasMany(ProductionFinishedBatch::class);

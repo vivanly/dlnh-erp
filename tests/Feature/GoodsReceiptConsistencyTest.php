@@ -74,6 +74,10 @@ class GoodsReceiptConsistencyTest extends TestCase
         $this->assertSame('pending_qa', $batch->status);
         $this->assertSame('pending', GoodsReceipt::sole()->qc_status);
         $this->assertEquals(8, InventoryMovement::where('movement_type', 'RECEIVE_PURCHASE')->sum('quantity'));
+        $this->actingAs($warehouseUser)->get(route('goods-receipts.print', GoodsReceipt::sole()))
+            ->assertOk()->assertSee('PHIẾU NHẬP KHO SẢN PHẨM MUA NGOÀI')
+            ->assertSee('GRN-GR-CHECK-1')->assertSee('GR-CHECK-LOT-1')
+            ->assertSee('8,0000')->assertSee('2,0000');
 
         Storage::fake('local');
         $qaUser = User::factory()->create(['role' => 'qa']);

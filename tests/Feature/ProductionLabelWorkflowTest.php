@@ -50,6 +50,7 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertSee($productionOrder->production_code)
             ->assertSee('Tiến độ đóng gói theo khối lượng')
             ->assertSee('Còn phải cấp')
+            ->assertSee('0 nhãn đã cấp')
             ->assertSee('Chưa có nhãn đã cấp còn lại để đóng gói');
 
         $requestLine = ProductionLabelRequest::with('lines')->firstOrFail()->lines->first();
@@ -116,6 +117,9 @@ class ProductionLabelWorkflowTest extends TestCase
             'quantity' => 4,
             'received_by' => 'Sản xuất',
         ])->assertRedirect()->assertSessionHas('success');
+        $this->get(route('production.packaging.index'))
+            ->assertOk()
+            ->assertSee('4 nhãn đã cấp');
 
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 2],

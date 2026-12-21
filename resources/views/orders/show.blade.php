@@ -38,6 +38,7 @@
                 @endif
             </div>
             <div class="flex items-center gap-2">
+                <a href="{{ route('orders.print', $order) }}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs uppercase font-bold transition">In đơn bán</a>
                 @if(auth()->user()?->canSubmitOrders() && in_array($order->status, ['draft', 'sales_rejected'], true))
                     <form action="{{ route('orders.submit-sales', $order) }}" method="POST" data-confirm="Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?">
                         @csrf
@@ -73,12 +74,23 @@
                 </div>
             @endif
 
-            <section class="border border-slate-300 bg-white p-4">
-                <div class="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+            @if(isset($stockIssues) && $stockIssues->isNotEmpty())
+                <section class="border border-slate-300 bg-white p-3 text-xs">
+                    <h3 class="font-bold uppercase text-slate-700">Phiếu xuất kho</h3>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        @foreach($stockIssues as $issue)
+                            <a href="{{ route('warehouse.stock-issues.print', $issue) }}" target="_blank" rel="noopener" class="border border-blue-300 px-3 py-2 text-blue-800 hover:bg-blue-50">{{ $issue->document_number }} · {{ $issue->created_at->format('d/m/Y H:i') }}</a>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
+            <section class="border border-slate-300 bg-white p-3">
+                <div class="mb-2 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
                     <h3 class="font-bold text-xs uppercase tracking-wider text-slate-700">Tiến độ xử lý đơn hàng</h3>
                     <span class="text-[10px] text-slate-500">Theo chứng từ liên quan; lô sản xuất bù không mặc nhiên là lô giao</span>
                 </div>
-                <ol class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                <ol class="grid grid-cols-1 gap-1 sm:grid-cols-2 xl:grid-cols-4">
                     @foreach($orderProgress as $stage)
                         @php
                             [$stageLabel, $stageClasses] = match($stage['state']) {
@@ -89,16 +101,17 @@
                                 default => ['Đang chờ', 'border-slate-300 bg-white text-slate-500'],
                             };
                         @endphp
-                        <li class="min-h-20 border-l-4 {{ $stageClasses }} p-2.5">
+                        <li class="border-l-4 {{ $stageClasses }} px-2 py-1.5">
                             <div class="flex items-start justify-between gap-2">
                                 <h4 class="text-xs font-bold text-slate-800">{{ $stage['title'] }}</h4>
                                 <span class="shrink-0 text-[9px] font-bold uppercase">{{ $stageLabel }}</span>
                             </div>
-                            @if($stage['at'])
-                                <p class="mt-1 text-[10px] text-slate-600">{{ $stage['at']->format('d/m/Y H:i') }}</p>
-                            @endif
-                            @if($stage['by'])
-                                <p class="mt-1 text-[10px] text-slate-600">Người thực hiện: {{ $stage['by'] }}</p>
+                            @if($stage['at'] || $stage['by'])
+                                <p class="mt-1 text-[10px] text-slate-600">
+                                    @if($stage['at']){{ $stage['at']->format('d/m/Y H:i') }}@endif
+                                    @if($stage['at'] && $stage['by']) · @endif
+                                    @if($stage['by'])Người thực hiện: {{ $stage['by'] }}@endif
+                                </p>
                             @endif
                             @if($stage['detail'])
                                 <p class="mt-1 text-[10px] text-slate-600">{{ $stage['detail'] }}</p>

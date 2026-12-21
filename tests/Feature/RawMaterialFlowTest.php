@@ -1310,6 +1310,7 @@ class RawMaterialFlowTest extends TestCase
             ['type' => 'raw_material', 'id' => $raw->id, 'batch' => 'NCC-A', 'quantity' => 11],
         ]])->assertSessionHas('error');
         $this->assertSame(10.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'NCC-A'));
+        $this->assertSame(0, $mo->stockIssues()->count());
 
         $this->actingAs($user)->post(route('production-orders.issue-materials', $mo), ['material_lots' => [
             ['type' => 'raw_material', 'id' => $raw->id, 'batch' => 'NCC-A', 'quantity' => 6],
@@ -1320,6 +1321,10 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(2.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'NCC-B'));
         $this->assertSame(16.0, MaterialStockMovement::lotBalance('accessory', $acc->id, ''));
         $this->assertSame('materials_issued', $mo->fresh()->status);
+        $firstIssue = $mo->stockIssues()->with('items')->sole();
+        $this->assertCount(3, $firstIssue->items);
+        $this->actingAs($user)->get(route('warehouse.stock-issues.print', $firstIssue))
+            ->assertOk()->assertSee('MO-NL-6')->assertSee('NCC-A')->assertSee('6,0000')->assertSee('PL600');
         $firstIssuedAt = $mo->fresh()->materials_issued_at->toDateTimeString();
         $this->actingAs($user)->get(route('warehouse.production-issues.show', $mo))
             ->assertOk()->assertSee('Xuất bổ sung và trừ kho')->assertSee('Chỉ nhập lượng xuất thêm');
@@ -1327,6 +1332,11 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($user)->post(route('production-orders.issue-materials', $mo), ['material_lots' => [
             ['type' => 'raw_material', 'id' => $raw->id, 'batch' => 'NCC-A', 'quantity' => 1],
         ]])->assertSessionHas('success', 'Đã xuất bổ sung nguyên liệu theo lô và trừ kho.');
+        $this->assertSame(2, $mo->stockIssues()->count());
+        $secondIssue = $mo->stockIssues()->with('items')->latest('id')->firstOrFail();
+        $this->assertCount(1, $secondIssue->items);
+        $this->assertEquals(1, $secondIssue->items->first()->quantity);
+        $this->assertNotSame($firstIssue->document_number, $secondIssue->document_number);
         $this->assertSame($firstIssuedAt, $mo->fresh()->materials_issued_at->toDateTimeString());
         $this->assertSame(3.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'NCC-A'));
         $this->assertEquals(8, $mo->materials()->where('material_type', 'raw_material')->firstOrFail()->issued_quantity);
@@ -1408,6 +1418,10 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($user)->post(route('warehouse.material-issues.issue', $order), ['lots' => [$itemId => [['batch' => 'LOT-Y', 'quantity' => 3]]]])->assertSessionHas('error');
         $this->actingAs($user)->post(route('warehouse.material-issues.issue', $order), ['lots' => [$itemId => [['batch' => 'LOT-Y', 'quantity' => 4]]]])->assertSessionHas('success');
         $this->assignAndShipRawOrder($user, $order);
+        $issue = $order->stockIssues()->with('items')->sole();
+        $this->assertEquals(4, $issue->items->sole()->quantity);
+        $this->actingAs($user)->get(route('warehouse.stock-issues.print', $issue))
+            ->assertOk()->assertSee('LOT-Y')->assertSee('NL700')->assertSee('4,0000');
         $this->assertSame(5.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'LOT-X'));
         $this->assertSame(1.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'LOT-Y'));
 

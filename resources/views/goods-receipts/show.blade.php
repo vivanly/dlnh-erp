@@ -5,6 +5,7 @@
                 Chi Tiết Phiếu Nhập & Kiểm Định COA: <span class="text-blue-600 font-mono">{{ $goodsReceipt->receipt_code }}</span>
             </h2>
             <div class="flex items-center gap-2">
+                <a href="{{ route('goods-receipts.print', $goodsReceipt) }}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-blue-700 font-bold text-xs text-white uppercase hover:bg-blue-800">In phiếu</a>
                 <a href="{{ route('qa.coas.index') }}" class="px-3 py-1.5 bg-slate-200 border border-slate-300 font-bold text-xs text-slate-700 uppercase hover:bg-slate-300 transition">
                     Quay lại danh sách
                 </a>

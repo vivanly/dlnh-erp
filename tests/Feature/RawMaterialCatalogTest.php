@@ -30,6 +30,56 @@ class RawMaterialCatalogTest extends TestCase
         return User::factory()->create(['department_id' => $department->id, 'role' => 'it']);
     }
 
+    public function test_purchase_order_print_includes_catalog_items_and_stored_totals(): void
+    {
+        $user = $this->itUser();
+        $supplier = Supplier::create(['name' => 'Nhà cung cấp dược liệu', 'code' => 'PRINT-SUP']);
+        $material = RawMaterial::create(['sku' => 'PRINT-RAW', 'name' => 'Hoàng kỳ', 'slug' => 'print-raw', 'unit' => 'kg']);
+        $order = PurchaseOrder::create([
+            'po_number' => 'PO-PRINT', 'supplier_id' => $supplier->id, 'user_id' => $user->id,
+            'order_date' => '2026-01-03', 'status' => 'draft', 'subtotal' => 25,
+            'tax_rate' => 5, 'tax_amount' => 1.25, 'grand_total' => 26.25,
+        ]);
+        $order->items()->create(['material_type' => 'DLT', 'material_id' => $material->id, 'quantity' => 2.5, 'unit' => 'kg', 'unit_price' => 10, 'total_price' => 25]);
+
+        $this->get(route('purchase-orders.print', $order))->assertRedirect(route('login'));
+        $this->actingAs($user)->get(route('purchase-orders.print', $order))
+            ->assertOk()->assertSee('ĐƠN MUA Dược liệu thô')->assertSee('PO-PRINT')->assertSee('Nhà cung cấp dược liệu')
+            ->assertSee('Số 34-35 Lô E Baza Long Vĩ')->assertSee('duoclieuninhhiep.com')
+            ->assertSee('Hoàng kỳ')->assertSee('PRINT-RAW')->assertSee('2,5')->assertSee('26,25')->assertDontSee('Trạng thái');
+        $this->get(route('purchase-orders.show', $order))->assertSee(route('purchase-orders.print', $order));
+        $accessory = Accessory::create(['sku' => 'PRINT-ACC', 'name' => 'Phụ liệu in', 'slug' => 'print-acc', 'unit' => 'kg']);
+        $order->items()->create(['material_type' => 'PL', 'material_id' => $accessory->id, 'quantity' => 1, 'unit' => 'kg', 'unit_price' => 1, 'total_price' => 1]);
+        $this->get(route('purchase-orders.print', $order))->assertOk()->assertSee('ĐƠN MUA Dược liệu thô / Phụ liệu');
+        $ingredient = Ingredient::create(['sku' => 'PRINT-ING', 'name' => 'Nguyên liệu in', 'slug' => 'print-ing', 'unit' => 'kg']);
+        $order->items()->create(['material_type' => 'NL', 'material_id' => $ingredient->id, 'quantity' => 1, 'unit' => 'kg', 'unit_price' => 1, 'total_price' => 1]);
+        $this->get(route('purchase-orders.print', $order))->assertOk()->assertSee('ĐƠN MUA Dược liệu thô / Phụ liệu / Nguyên liệu');
+    }
+
+    public function test_sales_order_print_supports_raw_material_and_product_without_prices_or_status(): void
+    {
+        $user = $this->itUser();
+        $customer = Customer::create(['code' => 'PRINT-CUS', 'name' => 'Khách hàng dược liệu', 'type' => 'Retail']);
+        $raw = RawMaterial::create(['sku' => 'PRINT-RAW-SALE', 'name' => 'Raw sale', 'slug' => 'print-raw-sale', 'unit' => 'kg']);
+        $product = Product::create(['sku' => 'PRINT-PRODUCT', 'name' => 'Finished sale', 'slug' => 'print-product', 'unit' => 'kg', 'classification' => 'VT']);
+        $order = Order::create([
+            'order_code' => 'SO-PRINT', 'customer_id' => $customer->id, 'order_type' => 'DLT',
+            'order_date' => '2026-01-03', 'delivery_date' => '2026-01-05', 'province_city' => 'HN', 'status' => 'draft',
+        ]);
+        $order->items()->create(['raw_material_id' => $raw->id, 'quantity' => 2.5]);
+        $order->items()->create(['product_id' => $product->id, 'quantity' => 3]);
+
+        $this->get(route('orders.print', $order))->assertRedirect(route('login'));
+        $this->actingAs($user)->get(route('orders.print', $order))
+            ->assertOk()->assertSee('ĐƠN BÁN HÀNG Dược liệu thô')->assertSee('SO-PRINT')->assertSee('Khách hàng dược liệu')
+            ->assertSee('Lô E4 CCN Đa nghề Đông Thọ')->assertSee('duoclieuninhhiep@gmail.com')
+            ->assertSee('PRINT-RAW-SALE')->assertSee('PRINT-PRODUCT')->assertSee('2,5')
+            ->assertDontSee('Đơn giá')->assertDontSee('Thành tiền')->assertDontSee('Trạng thái');
+        $this->get(route('orders.show', $order))->assertSee(route('orders.print', $order));
+        $order->update(['order_type' => 'VTCT']);
+        $this->get(route('orders.print', $order))->assertOk()->assertSee('ĐƠN BÁN HÀNG Vị thuốc cổ truyền');
+    }
+
     public function test_it_can_create_separate_ingredient_and_accessory_catalogs(): void
     {
         $user = $this->itUser();

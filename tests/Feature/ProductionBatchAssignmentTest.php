@@ -16,6 +16,43 @@ class ProductionBatchAssignmentTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_qa_can_open_the_batch_assignment_form_from_the_queue(): void
+    {
+        $qa = User::factory()->create(['role' => 'qa']);
+        $product = Product::create([
+            'name' => 'Batch modal test product',
+            'slug' => 'batch-modal-test-product',
+            'sku' => 'BATCH-MODAL-TEST',
+            'unit' => 'kg',
+            'classification' => 'VT',
+        ]);
+        $order = ProductionOrder::create([
+            'production_code' => 'MO-BATCH-MODAL-TEST',
+            'product_id' => $product->id,
+            'planned_quantity' => 10,
+            'unit' => 'kg',
+            'yield_rate' => 1,
+            'status' => 'released',
+        ]);
+
+        $this->actingAs($qa)->get(route('qa.production-batch-assignments.index'))
+            ->assertOk()
+            ->assertSee('assign-production-batch-'.$order->id, false)
+            ->assertSee(route('production-orders.assign-batch-number', $order), false)
+            ->assertSee('name="batch_number"', false)
+            ->assertSee('name="return_to_queue"', false);
+
+        $this->actingAs($qa)->post(route('production-orders.assign-batch-number', $order), [
+            'batch_number' => 'BATCH-MODAL-TEST-LOT',
+            'return_to_queue' => '1',
+        ])->assertRedirect(route('qa.production-batch-assignments.index'))
+            ->assertSessionHas('success', 'Đã gán số lô trước sản xuất. Lô chỉ được nhập kho sau khi lệnh hoàn tất và vẫn phải qua QC.');
+
+        $this->actingAs($qa)->get(route('qa.production-batch-assignments.index'))
+            ->assertOk()
+            ->assertSee('Đã gán số lô trước sản xuất. Lô chỉ được nhập kho sau khi lệnh hoàn tất và vẫn phải qua QC.');
+    }
+
     public function test_department_menus_show_only_their_own_actions_and_warehouse_can_find_returns(): void
     {
         $it = User::factory()->create(['role' => 'it']);

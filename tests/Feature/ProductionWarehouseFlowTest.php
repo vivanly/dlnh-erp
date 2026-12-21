@@ -28,6 +28,39 @@ class ProductionWarehouseFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_production_issue_slip_records_each_supplier_lot_once(): void
+    {
+        $user = User::factory()->create(['role' => 'warehouse']);
+        $finished = Product::create(['name' => 'Finished', 'slug' => 'slip-finished', 'sku' => 'SLIP-FIN', 'unit' => 'kg', 'classification' => 'VT']);
+        $raw = Product::create(['name' => 'Raw', 'slug' => 'slip-raw', 'sku' => 'SLIP-RAW', 'unit' => 'kg', 'classification' => 'DL']);
+        $order = ProductionOrder::create([
+            'production_code' => 'MO-SLIP', 'product_id' => $finished->id, 'planned_quantity' => 3,
+            'unit' => 'kg', 'yield_rate' => 1, 'status' => 'released', 'provisional_batch_number' => 'FIN-SLIP',
+        ]);
+        ProductionFinishedBatch::create([
+            'production_order_id' => $order->id, 'product_id' => $finished->id, 'batch_number' => 'FIN-SLIP',
+            'planned_quantity' => 3, 'initial_quantity' => 0, 'current_quantity' => 0,
+            'pending_warehouse_quantity' => 0, 'unit' => 'kg', 'status' => 'planned',
+        ]);
+        $batch = SupplierBatch::create([
+            'goods_receipt_item_id' => 1, 'product_id' => $raw->id, 'batch_number' => 'RAW-SLIP',
+            'initial_quantity' => 5, 'current_quantity' => 5, 'status' => 'active',
+        ]);
+
+        $this->actingAs($user)->post(route('production-orders.issue-materials', $order), [
+            'lots' => [$batch->id => 3],
+        ])->assertSessionHas('success');
+        $issue = $order->stockIssues()->with('items')->sole();
+        $this->assertSame('RAW-SLIP', $issue->items->sole()->lot_label);
+        $this->assertEquals(3, $issue->items->sole()->quantity);
+        $this->get(route('warehouse.stock-issues.print', $issue))
+            ->assertOk()->assertSee('MO-SLIP')->assertSee('SLIP-RAW')->assertSee('RAW-SLIP');
+        $this->get(route('warehouse.stock-issues.index'))
+            ->assertOk()->assertSee($issue->document_number)->assertSee(route('warehouse.stock-issues.print', $issue));
+        $this->get(route('warehouse.production-issues.show', $order))
+            ->assertOk()->assertSee(route('warehouse.stock-issues.print', $issue));
+    }
+
     public function test_production_order_search_matches_material_products_and_lots_can_be_searched_by_product(): void
     {
         $warehouseUser = User::factory()->create(['role' => 'warehouse']);

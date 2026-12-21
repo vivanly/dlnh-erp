@@ -29,6 +29,17 @@
             @if(session('error'))<div class="p-3 bg-rose-50 border-l-4 border-rose-600 text-xs text-rose-900">{{ session('error') }}</div>@endif
             @if($errors->any())<div class="p-3 bg-rose-50 border-l-4 border-rose-600 text-xs text-rose-900"><ul class="list-disc pl-4">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 
+            @if(isset($stockIssues) && $stockIssues->isNotEmpty())
+                <section class="border border-slate-300 bg-white p-3 text-xs">
+                    <h3 class="font-bold uppercase text-slate-700">Phiếu xuất kho</h3>
+                    <div class="mt-2 flex flex-wrap gap-2">
+                        @foreach($stockIssues as $issue)
+                            <a href="{{ route('warehouse.stock-issues.print', $issue) }}" target="_blank" rel="noopener" class="border border-blue-300 px-3 py-2 text-blue-800 hover:bg-blue-50">{{ $issue->document_number }} · {{ $issue->created_at->format('d/m/Y H:i') }}</a>
+                        @endforeach
+                    </div>
+                </section>
+            @endif
+
             <div class="border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">
                 {{ match ($workArea) {
                     'qa' => 'QA · Gán số lô cho lệnh sản xuất',

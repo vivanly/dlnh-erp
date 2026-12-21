@@ -293,6 +293,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/purchase-orders/{purchaseOrder}/edit', [PurchaseOrderController::class, 'edit'])->name('purchase-orders.edit');
     Route::put('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'update'])->name('purchase-orders.update');
     Route::delete('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'destroy'])->name('purchase-orders.destroy');
+    Route::get('/purchase-orders/{purchaseOrder}/print', [PurchaseOrderController::class, 'print'])->name('purchase-orders.print');
     Route::get('/purchase-orders/{purchaseOrder}', [PurchaseOrderController::class, 'show'])->name('purchase-orders.show');
     
     // Luồng quy trình duyệt & giao hàng PO
@@ -308,6 +309,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/goods-receipts/create/{purchaseOrder}', [GoodsReceiptController::class, 'create'])->name('goods-receipts.create');
     Route::post('/goods-receipts/store/{purchaseOrder}', [GoodsReceiptController::class, 'store'])->name('goods-receipts.store');
     Route::get('/goods-receipts/{goodsReceipt}', [GoodsReceiptController::class, 'show'])->name('goods-receipts.show');
+    Route::get('/goods-receipts/{goodsReceipt}/print', [GoodsReceiptController::class, 'print'])->name('goods-receipts.print');
 
     // ==========================================
     // MODULE: XÁC NHẬN KHO
@@ -317,6 +319,11 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse/material-stock', [WarehouseController::class, 'materialStock'])->name('warehouse.material-stock');
     Route::get('/warehouse/material-stock/lot-movements', [WarehouseController::class, 'materialStockLotMovements'])->name('warehouse.material-stock.lot-movements');
     Route::get('/warehouse/stock-adjustments', [WarehouseStockAdjustmentController::class, 'index'])->name('warehouse.stock-adjustments.index');
+    Route::get('/warehouse/stock-adjustments/{adjustment}/print', [WarehouseStockAdjustmentController::class, 'print'])->name('warehouse.stock-adjustments.print');
+    Route::get('/warehouse/stock-issues', [WarehouseController::class, 'stockIssues'])->name('warehouse.stock-issues.index');
+    Route::get('/warehouse/stock-issues/{issue}/print', [WarehouseController::class, 'printStockIssue'])->name('warehouse.stock-issues.print');
+    Route::get('/warehouse/production-stock-receipts', [WarehouseController::class, 'productionStockReceipts'])->name('warehouse.production-stock-receipts.index');
+    Route::get('/warehouse/production-stock-receipts/{receipt}/print', [WarehouseController::class, 'printProductionStockReceipt'])->name('warehouse.production-stock-receipts.print');
     Route::post('/warehouse/stock-adjustments', [WarehouseStockAdjustmentController::class, 'store'])->name('warehouse.stock-adjustments.store');
     Route::post('/warehouse/stock-adjustments/{adjustment}/cancel', [WarehouseStockAdjustmentController::class, 'cancel'])->name('warehouse.stock-adjustments.cancel');
     Route::get('/warehouse/material-lots/ready-for-receipt', [\App\Http\Controllers\MaterialLotController::class, 'readyForStockReceipt'])->name('warehouse.material-lots.ready');
@@ -414,6 +421,7 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::post('/production-makeup-plans', [ProductionMakeupPlanController::class, 'store'])->name('production-makeup-plans.store');
     Route::get('/production-planning/history', [OrderController::class, 'productionPlanningHistory'])->name('production-planning.history');
     Route::get('/orders/suggested-code', [OrderController::class, 'suggestedCode'])->name('orders.suggested-code');
+    Route::get('/orders/{order}/print', [OrderController::class, 'print'])->name('orders.print');
 
     // Kế hoạch phân bổ xe giao hàng; Kinh doanh/Thầu xác nhận giao, theo dõi và khóa đơn
     Route::get('/delivery-planning', [DeliveryController::class, 'planning'])->name('delivery-planning.index');

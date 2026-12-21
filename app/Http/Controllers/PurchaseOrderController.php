@@ -535,6 +535,13 @@ class PurchaseOrderController extends Controller
         }
     }
 
+    public function print(PurchaseOrder $purchaseOrder)
+    {
+        $purchaseOrder->load(['supplier', 'items.product']);
+
+        return view('orders.print', ['document' => $purchaseOrder, 'isPurchase' => true]);
+    }
+
     // 13. Xem chi tiết đơn mua hàng (Đã tối ưu thêm relation goodsReceipts để thống kê kho/QC)
     public function show($id)
     {
