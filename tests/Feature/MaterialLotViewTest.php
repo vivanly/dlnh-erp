@@ -56,18 +56,20 @@ class MaterialLotViewTest extends TestCase
             'stage' => 'qc', 'canQc' => true, 'errors' => new ViewErrorBag,
         ];
         $html = view('material-lots.index', $viewData)->render();
-        $this->assertStringContainsString('2 lô phù hợp', $html);
+        $this->assertStringContainsString('Cách xem:', $html);
+        $this->assertStringContainsString('2 lô trong phiếu này', $html);
         $this->assertStringContainsString('aria-controls="lot-group-row-1 lot-group-row-2"', $html);
+        $this->assertStringContainsString('Mở chi tiết 2 lô', $html);
         $this->assertStringContainsString('LOT-1', $html);
         $this->assertStringContainsString('LOT-2', $html);
-        $this->assertSame(1, substr_count($html, 'Phiếu nhập NK-07'));
+        $this->assertSame(1, substr_count($html, 'Xem phiếu nhập kho: NK-07'));
 
         $request = Request::create('/qc/material-lots');
         $request->setLaravelSession($this->app['session.store']);
         $this->app->instance('request', $request);
         $viewData['lots'] = new LengthAwarePaginator(collect([$first, $second]), 2, 30);
         $html = view('material-lots.index', $viewData)->render();
-        $this->assertStringNotContainsString('2 lô phù hợp', $html);
+        $this->assertStringNotContainsString('2 lô trong phiếu này', $html);
         $this->assertStringContainsString('LOT-1', $html);
         $this->assertStringContainsString('LOT-2', $html);
     }

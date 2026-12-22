@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\Order;
+use App\Models\SalesOrderChangeRequest;
 use App\Models\Product;
 use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
@@ -381,7 +382,7 @@ class AuthorizationEdgeCasesTest extends TestCase
         $this->assertSame('waiting_production', $productionPlan->fresh()->status);
     }
 
-    public function test_warehouse_cannot_pack_more_than_the_reserved_quantity(): void
+    public function test_production_cannot_pack_more_than_the_reserved_quantity(): void
     {
         $warehouse = User::factory()->create(['role' => 'warehouse']);
         $customer = Customer::create([
@@ -428,13 +429,16 @@ class AuthorizationEdgeCasesTest extends TestCase
             'status' => 'reserved',
         ]);
 
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.sales-orders.confirm', $order), [
+        $production = User::factory()->create(['role' => 'production']);
+        $this->actingAs($production)
+            ->from(route('production.sales-orders.packing'))
+            ->post(route('production.sales-orders.packing.confirm', $order), [
                 'items' => [$item->id => 6],
             ])
             ->assertSessionHasErrors('items');
 
         $this->assertNull($order->fresh()->warehouse_packed_at);
+        $this->assertNull($order->fresh()->production_packaged_at);
         $this->assertEquals(0, $item->fresh()->packed_quantity);
         $this->assertEquals(5, $batch->fresh()->current_quantity);
     }
@@ -603,5 +607,93 @@ class AuthorizationEdgeCasesTest extends TestCase
 
         $this->assertNull($order->fresh()->warehouse_confirmed_at);
         $this->assertEquals(5, $batch->fresh()->current_quantity);
+    }
+
+    public function test_sales_can_request_cancel_after_approval_and_director_can_apply_it(): void
+    {
+        $sales = User::factory()->create(['role' => 'sales_staff']);
+        $director = User::factory()->create(['role' => 'sales_director']);
+        $customer = Customer::create(['code' => 'CHANGE-CANCEL-CUSTOMER', 'name' => 'Change cancel customer', 'type' => 'Retail']);
+        $order = Order::create([
+            'order_code' => 'SO-CHANGE-CANCEL',
+            'customer_id' => $customer->id,
+            'sales_approver_id' => $director->id,
+            'order_type' => 'DL',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+            'sales_approved_by' => $director->id,
+        ]);
+
+        $this->actingAs($sales)
+            ->post(route('orders.change-request.store', $order), [
+                'request_type' => 'cancel',
+                'reason' => 'Khách hàng đã xác nhận hủy toàn bộ đơn.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $changeRequest = SalesOrderChangeRequest::where('order_id', $order->id)->firstOrFail();
+
+        $this->actingAs($director)
+            ->post(route('orders.change-request.approve', $changeRequest))
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $this->assertSame('cancelled', $order->fresh()->status);
+        $this->assertSame('approved', $changeRequest->fresh()->status);
+    }
+
+    public function test_sales_adjustment_requires_director_approval_and_updates_quantity(): void
+    {
+        $sales = User::factory()->create(['role' => 'sales_staff']);
+        $director = User::factory()->create(['role' => 'sales_director']);
+        $customer = Customer::create(['code' => 'CHANGE-QTY-CUSTOMER', 'name' => 'Change quantity customer', 'type' => 'Retail']);
+        $product = Product::create([
+            'name' => 'Change quantity product',
+            'slug' => 'change-quantity-product',
+            'sku' => 'CHANGE-QTY-PRODUCT',
+            'unit' => 'kg',
+            'classification' => 'DL',
+        ]);
+        $order = Order::create([
+            'order_code' => 'SO-CHANGE-QTY',
+            'customer_id' => $customer->id,
+            'sales_approver_id' => $director->id,
+            'order_type' => 'DL',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+            'sales_approved_by' => $director->id,
+        ]);
+        $item = $order->items()->create([
+            'product_id' => $product->id,
+            'quantity' => 10,
+            'packaging_spec' => '1',
+            'finished_quantity' => 10,
+        ]);
+
+        $this->actingAs($sales)->post(route('orders.change-request.store', $order), [
+            'request_type' => 'adjust',
+            'reason' => 'Khách hàng thay đổi số lượng đặt hàng.',
+            'delivery_date' => today()->addDays(5)->toDateString(),
+            'province_city' => 'Hải Phòng',
+            'notes' => 'Giao địa chỉ mới',
+            'quantities' => [(string) $item->id => 8],
+        ])->assertSessionHas('success');
+
+        $this->assertSame('10.00', $item->fresh()->quantity);
+        $changeRequest = SalesOrderChangeRequest::where('order_id', $order->id)->firstOrFail();
+
+        $this->actingAs($director)
+            ->post(route('orders.change-request.approve', $changeRequest))
+            ->assertSessionHas('success');
+
+        $this->assertSame('8.00', $item->fresh()->quantity);
+        $this->assertSame('Hải Phòng', $order->fresh()->province_city);
     }
 }

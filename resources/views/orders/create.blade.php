@@ -11,29 +11,29 @@
         </div>
     </x-slot>
 
-    <div class="py-3">
+    <div class="py-2">
         <div class="w-full px-2 sm:px-3 lg:px-4">
-            <form action="{{ route('orders.store') }}" method="POST" class="space-y-3">
+            <form action="{{ route('orders.store') }}" method="POST" class="space-y-2">
                 @csrf
 
                 <!-- 1. THÔNG TIN CHUNG ĐƠN HÀNG -->
-                <div class="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-                    <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-100">
+                <div class="bg-white border border-slate-200 rounded-lg p-2.5 shadow-sm">
+                    <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
                         <h3 class="font-bold text-xs text-slate-900 flex items-center gap-2">
                             <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
                             1. Thông tin chung đơn hàng
                         </h3>
                     </div>
                     
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-2.5 gap-y-2">
                         <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Mã Đơn Hàng <span class="text-rose-500">*</span></label>
-                            <input type="text" id="order_code" name="order_code" value="{{ old('order_code', $suggestedCode ?? '') }}" required class="w-full text-xs border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 font-mono font-bold bg-slate-50 text-slate-900">
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Mã Đơn Hàng <span class="text-rose-500">*</span></label>
+                            <input type="text" id="order_code" name="order_code" value="{{ old('order_code', $suggestedCode ?? '') }}" required class="w-full text-xs border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 font-mono font-bold bg-slate-50 text-slate-900">
                             @error('order_code') <span class="text-rose-500 text-[11px] mt-0.5 block">{{ $message }}</span> @enderror
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Khách Hàng <span class="text-rose-500">*</span></label>
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Khách Hàng <span class="text-rose-500">*</span></label>
                             <select name="customer_id" id="customer_select" required class="w-full text-xs">
                                 <option value="">-- Chọn hoặc tìm khách hàng --</option>
                             </select>
@@ -41,55 +41,79 @@
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Mã Khách Hàng</label>
-                            <input type="text" id="customer_code" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded-md py-1.5 px-2.5 font-mono">
-                        </div>
-
-                        <div class="sm:col-span-3">
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Địa Chỉ Khách Hàng</label>
-                            <input type="text" name="customer_address" id="customer_address" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-medium rounded-md py-1.5 px-2.5">
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Mã Khách Hàng</label>
+                            <input type="text" id="customer_code" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded-md py-1 px-2 font-mono">
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Loại Đơn Hàng <span class="text-rose-500">*</span></label>
-                            <select name="order_type" id="order_type" required class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 text-slate-900 bg-white">
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Loại Đơn Hàng <span class="text-rose-500">*</span></label>
+                            <select name="order_type" id="order_type" required class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 text-slate-900 bg-white">
                                 <option value="">-- Chọn loại đơn hàng --</option>
                                 <option value="DLT" {{ old('order_type', $orderType ?? '') == 'DLT' ? 'selected' : '' }}>DLT · Dược Liệu Thô</option>
                                 <option value="DL" {{ old('order_type', $orderType ?? 'DL') == 'DL' ? 'selected' : '' }}>DL · Dược Liệu</option>
                                 <option value="DLSC" {{ old('order_type', $orderType ?? '') == 'DLSC' ? 'selected' : '' }}>DLSC · Dược Liệu Sơ Chế</option>
                                 <option value="VTCT" {{ old('order_type', $orderType ?? '') == 'VTCT' ? 'selected' : '' }}>VTCT · Vị Thuốc Cổ Truyền</option>
                                 <option value="VT" {{ old('order_type', $orderType ?? '') == 'VT' ? 'selected' : '' }}>VT · Vị Thuốc</option>
+                                <option value="DLVTCT" {{ old('order_type', $orderType ?? '') == 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
+                                <option value="DLVT" {{ old('order_type', $orderType ?? '') == 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                                 <option value="TCT" {{ old('order_type', $orderType ?? '') == 'TCT' ? 'selected' : '' }}>TCT · Thuốc Cổ Truyền</option>
                                 <option value="TPCN" {{ old('order_type', $orderType ?? '') == 'TPCN' ? 'selected' : '' }}>TPCN · Thực Phẩm Chức Năng</option>
                             </select>
                                 @error('order_type') <span class="text-rose-500 text-[11px] mt-0.5 block">{{ $message }}</span> @enderror
                         </div>
 
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Ngày Nhận Đơn <span class="text-rose-500">*</span></label>
-                            <input type="date" name="order_date" id="order_date" value="{{ old('order_date', $orderDate ?? date('Y-m-d')) }}" required class="w-full text-xs font-semibold border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 font-mono text-slate-900">
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Dự Kiến Giao Hàng <span class="text-rose-500">*</span></label>
-                            <input type="date" name="delivery_date" value="{{ old('delivery_date') }}" required class="w-full text-xs font-semibold border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 font-mono text-slate-900">
-                        </div>
-
-                        <div>
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Tỉnh / Thành Phố <span class="text-rose-500">*</span></label>
-                            <input type="text" name="province_city" value="{{ old('province_city') }}" required placeholder="Ví dụ: Hà Nội, TP.HCM..." class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 text-slate-900">
-                        </div>
-
                         <div class="sm:col-span-2">
-                            <label class="block text-xs font-semibold text-slate-800 mb-1">Người Thông Tin / Liên Hệ</label>
-                            <input type="text" name="contact_person" value="{{ old('contact_person') }}" placeholder="Tên và số điện thoại người nhận thông tin" class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 text-slate-900">
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Địa Chỉ Khách Hàng</label>
+                            <input type="text" name="customer_address" id="customer_address" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-medium rounded-md py-1 px-2">
                         </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Ngày Nhận Đơn <span class="text-rose-500">*</span></label>
+                            <input type="date" name="order_date" id="order_date" value="{{ old('order_date', $orderDate ?? date('Y-m-d')) }}" required class="w-full text-xs font-semibold border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 font-mono text-slate-900">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Dự Kiến Giao Hàng <span class="text-rose-500">*</span></label>
+                            <input type="date" name="delivery_date" value="{{ old('delivery_date') }}" required class="w-full text-xs font-semibold border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 font-mono text-slate-900">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Người Thông Tin / Liên Hệ</label>
+                            <input type="text" name="contact_person" value="{{ old('contact_person') }}" placeholder="Tên và số điện thoại người nhận thông tin" class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 text-slate-900">
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-800 mb-0.5">Tỉnh / Thành Phố <span class="text-rose-500">*</span></label>
+                            <input type="text" name="province_city" value="{{ old('province_city') }}" required placeholder="Ví dụ: Hà Nội, TP.HCM..." class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 text-slate-900">
+                        </div>
+
+                        <fieldset class="sm:col-span-2 lg:col-span-2">
+                            <legend class="block text-xs font-semibold text-slate-800 mb-1">Người duyệt <span class="text-rose-500">*</span> <span class="font-normal text-[10px] text-slate-500">· Chọn một người, hệ thống tự phân loại đơn</span></legend>
+                            <div class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                @foreach([
+                                    'business' => ['title' => 'A Đại (Giám Đốc Điều Hành)', 'channel' => 'Đơn Kinh doanh'],
+                                    'tender' => ['title' => 'A Thọ (Giám Đốc Chuyên Môn)', 'channel' => 'Đơn Thầu'],
+                                ] as $channel => $choice)
+                                    @php($approver = $salesApprovers[$channel] ?? null)
+                                    @if($approver)
+                                        <label class="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] hover:border-blue-300">
+                                            <input type="radio" name="sales_approver_id" value="{{ $approver->id }}" required {{ (string) old('sales_approver_id') === (string) $approver->id ? 'checked' : '' }} class="border-slate-300 text-blue-700 focus:ring-blue-600">
+                                            <span class="min-w-0"><strong class="block truncate text-slate-800">{{ $choice['title'] }}</strong><span class="block truncate text-[10px] text-slate-500">{{ $approver->name }} · {{ $choice['channel'] }}</span></span>
+                                        </label>
+                                    @endif
+                                @endforeach
+                            </div>
+                            @if(empty($salesApprovers['business']) && empty($salesApprovers['tender']))
+                                <p class="mt-1 text-[11px] text-rose-600">Chưa cấu hình tài khoản Giám đốc Điều hành hoặc Giám đốc Chuyên môn để duyệt đơn.</p>
+                            @endif
+                            @error('sales_approver_id') <span class="mt-1 block text-[11px] text-rose-600">{{ $message }}</span> @enderror
+                        </fieldset>
                     </div>
                 </div>
 
                 <!-- 2. DANH MỤC VỊ THUỐC DƯỢC LIỆU YÊU CẦU -->
-                <div class="bg-white border border-slate-200 rounded-lg p-3 shadow-sm">
-                    <div class="flex items-center justify-between mb-2.5 pb-1.5 border-b border-slate-100">
+                <div class="bg-white border border-slate-200 rounded-lg p-2.5 shadow-sm">
+                    <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-100">
                         <h3 class="font-bold text-xs text-slate-900 flex items-center gap-2">
                             <span class="w-1.5 h-1.5 bg-blue-600 rounded-full"></span>
                             2. Danh mục vị thuốc dược liệu yêu cầu

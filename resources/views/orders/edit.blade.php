@@ -71,10 +71,37 @@
                                 <option value="DLSC" {{ old('order_type', $order->order_type) == 'DLSC' ? 'selected' : '' }}>DLSC · Dược Liệu Sơ Chế</option>
                                 <option value="VTCT" {{ old('order_type', $order->order_type) == 'VTCT' ? 'selected' : '' }}>VTCT · Vị Thuốc Cổ Truyền</option>
                                 <option value="VT" {{ old('order_type', $order->order_type) == 'VT' ? 'selected' : '' }}>VT · Vị Thuốc</option>
+                                <option value="DLVTCT" {{ old('order_type', $order->order_type) == 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
+                                <option value="DLVT" {{ old('order_type', $order->order_type) == 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                                 <option value="TCT" {{ old('order_type', $order->order_type) == 'TCT' ? 'selected' : '' }}>TCT · Thuốc Cổ Truyền</option>
                                 <option value="TPCN" {{ old('order_type', $order->order_type) == 'TPCN' ? 'selected' : '' }}>TPCN · Thực Phẩm Chức Năng</option>
                             </select>
                         </div>
+                        <fieldset class="sm:col-span-3">
+                            <legend class="block text-xs font-semibold text-slate-800 mb-1">Người duyệt <span class="text-rose-600">*</span></legend>
+                            <p class="mb-2 text-[11px] text-slate-500">Chọn một người duyệt; hệ thống gửi thông báo cho người được chọn và phân loại đơn Thầu / Kinh doanh.</p>
+                            <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                @foreach([
+                                    'business' => ['title' => 'A Đại (Giám Đốc Điều Hành)', 'channel' => 'Đơn Kinh doanh'],
+                                    'tender' => ['title' => 'A Thọ (Giám Đốc Chuyên Môn)', 'channel' => 'Đơn Thầu'],
+                                ] as $channel => $choice)
+                                    @php($approver = $salesApprovers[$channel] ?? null)
+                                    @if($approver)
+                                        <label class="flex cursor-pointer items-start gap-2 rounded-md border border-slate-200 bg-slate-50 p-2.5 text-xs hover:border-blue-300">
+                                            <input type="radio" name="sales_approver_id" value="{{ $approver->id }}" required {{ (string) old('sales_approver_id', $order->sales_approver_id) === (string) $approver->id ? 'checked' : '' }} {{ !$canEditGeneralInfo ? 'disabled' : '' }} class="mt-0.5 border-slate-300 text-blue-700 focus:ring-blue-600">
+                                            <span><strong class="block text-slate-800">{{ $choice['title'] }}</strong><span class="text-[11px] text-slate-500">{{ $approver->name }} · {{ $choice['channel'] }}</span></span>
+                                        </label>
+                                    @endif
+                                @endforeach
+                            </div>
+                            @if(empty($salesApprovers['business']) && empty($salesApprovers['tender']))
+                                <p class="mt-1 text-[11px] text-rose-600">Chưa cấu hình tài khoản Giám đốc Điều hành hoặc Giám đốc Chuyên môn để duyệt đơn.</p>
+                            @endif
+                            @if(!$canEditGeneralInfo)
+                                <input type="hidden" name="sales_approver_id" value="{{ $order->sales_approver_id }}">
+                            @endif
+                            @error('sales_approver_id') <span class="mt-1 block text-[11px] text-rose-600">{{ $message }}</span> @enderror
+                        </fieldset>
 
                         <div>
                             <label class="block text-xs font-semibold text-slate-800 mb-1">Ngày Nhận Đơn <span class="text-rose-600">*</span></label>

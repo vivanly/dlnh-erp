@@ -20,6 +20,7 @@ class InlineFormLayoutTest extends TestCase
 
         $this->assertStringContainsString('inline-form-page', $html);
         $this->assertStringContainsString('id="inline-form-test"', $html);
+        $this->assertStringContainsString('id="page-dialog"', $html);
         $this->assertStringNotContainsString('erp-app-frame', $html);
         $this->assertStringNotContainsString('erp-sidebar', $html);
     }

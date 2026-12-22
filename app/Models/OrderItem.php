@@ -32,7 +32,7 @@ class OrderItem extends Model
         'quantity' => 'decimal:2',
         'finished_quantity' => 'decimal:2',
         'actual_quantity' => 'decimal:2',
-        'packed_quantity' => 'decimal:2',
+        'packed_quantity' => 'decimal:4',
         'raw_material_packed_lots' => 'array',
         'warehouse_stock_available_quantity' => 'decimal:4',
         'warehouse_stock_confirmed_quantity' => 'decimal:4',

@@ -16,7 +16,7 @@
                                 $hasPreassignedBatch = $po->hasPreassignedBatch();
                                 $isSupplementaryIssue = $hasPreassignedBatch && in_array($po->status, ['materials_issued', 'production_started'], true);
                                 $actionLabel = $po->status === 'production_reported'
-                                    ? 'Xác nhận nguyên liệu trả'
+                                    ? 'Lập phiếu nhập nguyên liệu trả'
                                     : (! $hasPreassignedBatch ? 'Chờ QA gán lô' : ($isSupplementaryIssue ? 'Xuất bổ sung' : 'Xuất nguyên liệu'));
                             @endphp
                             <tr>

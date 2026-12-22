@@ -117,21 +117,33 @@ class ProductionMakeupPlanController extends Controller
             'shortage_quantities.*' => ['required', 'numeric', 'gt:0'],
             'shortage_ppcbs' => ['nullable', 'array'],
             'shortage_ppcbs.*' => ['nullable', 'integer', 'exists:ppcb,id'],
+            'shortage_batch_numbers' => ['nullable', 'array'],
+            'shortage_batch_numbers.*' => ['nullable', 'string', 'max:255'],
+            'shortage_mfg_dates' => ['nullable', 'array'],
+            'shortage_mfg_dates.*' => ['nullable', 'date'],
+            'shortage_exp_dates' => ['nullable', 'array'],
+            'shortage_exp_dates.*' => ['nullable', 'date'],
             'extra_lines' => ['nullable', 'array'],
             'extra_lines.*.product_id' => ['required', 'exists:products,id'],
             'extra_lines.*.ppcb_id' => ['nullable', 'integer', 'exists:ppcb,id'],
             'extra_lines.*.planned_quantity' => ['required', 'numeric', 'gt:0'],
+            'extra_lines.*.proposed_batch_number' => ['nullable', 'string', 'max:255'],
+            'extra_lines.*.proposed_mfg_date' => ['nullable', 'date'],
+            'extra_lines.*.proposed_exp_date' => ['nullable', 'date', 'after_or_equal:extra_lines.*.proposed_mfg_date'],
             'search' => ['nullable', 'string', 'max:255'],
         ]);
 
         $selectedProductIds = array_values(array_unique(array_map('intval', $validated['include_shortages'] ?? [])));
         $shortageQuantities = $validated['shortage_quantities'] ?? [];
         $shortagePpcbs = $validated['shortage_ppcbs'] ?? [];
+        $shortageBatchNumbers = $validated['shortage_batch_numbers'] ?? [];
+        $shortageMfgDates = $validated['shortage_mfg_dates'] ?? [];
+        $shortageExpDates = $validated['shortage_exp_dates'] ?? [];
         $extraLines = array_values($validated['extra_lines'] ?? []);
         $search = trim($validated['search'] ?? '');
 
         try {
-            DB::transaction(function () use ($selectedProductIds, $shortageQuantities, $shortagePpcbs, $extraLines, $planner, $search) {
+            DB::transaction(function () use ($selectedProductIds, $shortageQuantities, $shortagePpcbs, $shortageBatchNumbers, $shortageMfgDates, $shortageExpDates, $extraLines, $planner, $search) {
                 $openOrders = Order::with(['items.product', 'items.lotAllocations.finishedBatch', 'items.lotAllocations.supplierBatch'])
                     ->where('status', 'pending_planning')
                     ->when($search !== '', function ($query) use ($search) {
@@ -179,6 +191,20 @@ class ProductionMakeupPlanController extends Controller
                 if (count($allProductIds) !== count(array_unique($allProductIds))) {
                     throw new DomainException('Mỗi sản phẩm chỉ được xuất hiện một lần. Tăng sản lượng ở dòng thiếu nếu cần sản xuất thêm.');
                 }
+                foreach ($selectedProductIds as $productId) {
+                    $mfgDate = $shortageMfgDates[$productId] ?? null;
+                    $expDate = $shortageExpDates[$productId] ?? null;
+                    if ($mfgDate && $expDate && strtotime($expDate) < strtotime($mfgDate)) {
+                        throw new DomainException('Hạn sử dụng lô dự kiến không được trước ngày sản xuất.');
+                    }
+                }
+                foreach ($extraLines as $extraLine) {
+                    $mfgDate = $extraLine['proposed_mfg_date'] ?? null;
+                    $expDate = $extraLine['proposed_exp_date'] ?? null;
+                    if ($mfgDate && $expDate && strtotime($expDate) < strtotime($mfgDate)) {
+                        throw new DomainException('Hạn sử dụng lô dự kiến không được trước ngày sản xuất.');
+                    }
+                }
 
                 $plan = ProductionMakeupPlan::create([
                     'plan_code' => 'MPB-TMP-'.Str::random(12),
@@ -194,6 +220,9 @@ class ProductionMakeupPlanController extends Controller
                         'ppcb_id' => $shortagePpcbs[$productId] ?? $product->ppcb_id,
                         'planned_quantity' => round((float) $shortageQuantities[$productId], 4),
                         'unit' => $product->unit,
+                        'proposed_batch_number' => isset($shortageBatchNumbers[$productId]) ? trim((string) $shortageBatchNumbers[$productId]) ?: null : null,
+                        'proposed_mfg_date' => $shortageMfgDates[$productId] ?? null,
+                        'proposed_exp_date' => $shortageExpDates[$productId] ?? null,
                     ]);
                     $this->linkDemand($line, $demandByProduct[$productId]);
                 }
@@ -205,6 +234,9 @@ class ProductionMakeupPlanController extends Controller
                         'ppcb_id' => $extraLine['ppcb_id'] ?? $product->ppcb_id,
                         'planned_quantity' => round((float) $extraLine['planned_quantity'], 4),
                         'unit' => $product->unit,
+                        'proposed_batch_number' => isset($extraLine['proposed_batch_number']) ? trim((string) $extraLine['proposed_batch_number']) ?: null : null,
+                        'proposed_mfg_date' => $extraLine['proposed_mfg_date'] ?? null,
+                        'proposed_exp_date' => $extraLine['proposed_exp_date'] ?? null,
                     ]);
                 }
             });
@@ -279,6 +311,7 @@ class ProductionMakeupPlanController extends Controller
                         'yield_rate' => 1,
                         'status' => 'released',
                         'created_by' => $lockedPlan->created_by,
+                        'provisional_batch_number' => $line->proposed_batch_number ?: null,
                     ]);
                 }
 

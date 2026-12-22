@@ -161,6 +161,103 @@ class ProductionController extends Controller
         return view('production.output-reports.index', compact('productionOrders'));
     }
 
+    public function salesOrderPackingQueue(Request $request)
+    {
+        abort_unless($this->userCanWorkInProduction(), 403);
+
+        $orders = Order::with(['customer', 'items.product', 'items.lotAllocations.supplierBatch', 'items.lotAllocations.finishedBatch'])
+            ->awaitingShipment()
+            ->where('order_type', '!=', 'DLT')
+            ->whereNull('production_packaged_at')
+            ->whereNull('warehouse_packed_at')
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $search = trim($request->input('search'));
+                $query->where(function ($subQuery) use ($search) {
+                    $subQuery->where('order_code', 'like', "%{$search}%")
+                        ->orWhereHas('customer', fn ($customer) => $customer->where('name', 'like', "%{$search}%"))
+                        ->orWhereHas('items.product', fn ($product) => $product->where('name', 'like', "%{$search}%")
+                            ->orWhere('sku', 'like', "%{$search}%"));
+                });
+            })
+            ->orderBy('delivery_date')
+            ->paginate($this->perPage($request))
+            ->withQueryString();
+
+        return view('production.sales-order-packings', compact('orders'));
+    }
+
+    public function confirmSalesOrderPacking(Request $request, Order $order)
+    {
+        abort_unless($this->userCanWorkInProduction(), 403);
+
+        $order->load('items');
+        $validated = $request->validate([
+            'items' => ['required', 'array'],
+            'items.*' => ['required', 'numeric', 'decimal:0,4', 'min:0'],
+        ]);
+        if (count($validated['items']) !== $order->items->count()) {
+            return back()->withErrors(['items' => 'Vui lòng nhập số lượng đóng hàng cho tất cả sản phẩm.'])->withInput();
+        }
+
+        try {
+            DB::transaction(function () use ($order, $validated) {
+                $lockedOrder = Order::with(['items.product', 'items.lotAllocations'])
+                    ->whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                if ($lockedOrder->order_type === 'DLT'
+                    || $lockedOrder->status !== 'ready_to_ship'
+                    || ! $lockedOrder->qa_confirmed_at
+                    || $lockedOrder->warehouse_confirmed_at
+                    || $lockedOrder->production_packaged_at
+                    || $lockedOrder->warehouse_packed_at) {
+                    throw new DomainException('Đơn hàng không còn chờ Sản xuất đóng hàng.');
+                }
+
+                $submittedItemIds = array_map('intval', array_keys($validated['items']));
+                $expectedItemIds = $lockedOrder->items->modelKeys();
+                sort($submittedItemIds);
+                sort($expectedItemIds);
+                if ($submittedItemIds !== $expectedItemIds) {
+                    throw new DomainException('Vui lòng nhập số lượng đóng hàng cho tất cả sản phẩm trong đơn.');
+                }
+
+                $hasPackedQuantity = false;
+                foreach ($lockedOrder->items as $item) {
+                    $packedQuantity = round((float) $validated['items'][$item->id], 4);
+                    $availableReserved = $item->lotAllocations
+                        ->where('status', 'reserved')
+                        ->sum(fn ($allocation) => max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity));
+                    if ($packedQuantity > $availableReserved) {
+                        throw new DomainException("Số lượng đóng hàng {$item->product->name} vượt lượng đã phân lô còn lại.");
+                    }
+
+                    $remainingOrderQuantity = max(0, (float) $item->quantity - (float) $item->actual_quantity);
+                    if ($packedQuantity > $remainingOrderQuantity) {
+                        throw new DomainException("Số lượng đóng hàng {$item->product->name} vượt lượng còn lại của đơn.");
+                    }
+
+                    $item->update(['packed_quantity' => $packedQuantity]);
+                    $hasPackedQuantity = $hasPackedQuantity || $packedQuantity > 0;
+                }
+
+                if (! $hasPackedQuantity) {
+                    throw new DomainException('Đợt đóng hàng phải có ít nhất một sản phẩm với số lượng lớn hơn 0.');
+                }
+
+                $lockedOrder->update([
+                    'production_packaged_at' => now(),
+                    'production_packaged_by' => auth()->id(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->withInput()->withErrors(['items' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('production.sales-orders.packing')
+            ->with('success', 'Đã xác nhận đóng hàng theo đơn. Đơn đã chuyển sang Kế hoạch phân bổ xe.');
+    }
+
     public function showOutputReport(ProductionOrder $productionOrder)
     {
         abort_unless($this->userCanWorkInProduction(), 403);
@@ -998,7 +1095,6 @@ class ProductionController extends Controller
             'productionOrder' => $productionOrder,
             'stockIssues' => $productionOrder->stockIssues,
             'ppcbs' => $ppcbs,
-            'packagingSpecs' => ProductionLabelWorkflow::packagingSpecs($productionOrder),
             'productionLabelRequests' => $productionOrder->labelRequests->map(function ($labelRequest) {
                 $labelRequest->lines->each(function ($line) {
                     $line->setAttribute('label_stats', ProductionLabelWorkflow::lineStats($line));
@@ -1051,6 +1147,15 @@ class ProductionController extends Controller
                     ?? $order->makeupPlanLine?->ppcb_id
                     ?? $order->product?->ppcb_id;
                 $selectedPpcbId = array_key_exists('ppcb_id', $validated) ? $validated['ppcb_id'] : $ppcbId;
+                $mfgDate = array_key_exists('mfg_date', $validated)
+                    ? $validated['mfg_date']
+                    : $order->makeupPlanLine?->proposed_mfg_date;
+                $expDate = array_key_exists('exp_date', $validated)
+                    ? $validated['exp_date']
+                    : $order->makeupPlanLine?->proposed_exp_date;
+                if ($mfgDate && $expDate && strtotime($expDate) < strtotime($mfgDate)) {
+                    throw new DomainException('Hạn sử dụng lô không được trước ngày sản xuất.');
+                }
                 $finishedBatch = ProductionFinishedBatch::create([
                     'production_order_id' => $order->id,
                     'product_id' => $order->product_id,
@@ -1065,8 +1170,8 @@ class ProductionController extends Controller
                     'current_quantity' => 0,
                     'pending_warehouse_quantity' => 0,
                     'unit' => $order->unit,
-                    'mfg_date' => $validated['mfg_date'] ?? null,
-                    'exp_date' => $validated['exp_date'] ?? null,
+                    'mfg_date' => $mfgDate,
+                    'exp_date' => $expDate,
                     'status' => 'planned',
                 ]);
                 $order->update(['provisional_batch_number' => $batchNumber]);
@@ -1124,7 +1229,7 @@ class ProductionController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($productionOrder, $validated) {
+            $hasReturnedMaterials = DB::transaction(function () use ($productionOrder, $validated) {
                 $lockedOrder = ProductionOrder::whereKey($productionOrder->id)->lockForUpdate()->firstOrFail();
                 if ($lockedOrder->status !== 'production_started') {
                     throw new DomainException('Lệnh không còn ở trạng thái Sản xuất đang thực hiện.');
@@ -1153,12 +1258,14 @@ class ProductionController extends Controller
                 if (array_diff($submittedReturnIds, $issuedLots->pluck('id')->map(fn ($id) => (int) $id)->all())) {
                     throw new DomainException('A returned material does not belong to this production order.');
                 }
+                $hasReturnedMaterials = false;
                 foreach ($issuedLots as $allocation) {
-                    $reportedReturn = (float) ($validated['reported_returned_materials'][$allocation->id] ?? 0);
+                    $reportedReturn = round((float) ($validated['reported_returned_materials'][$allocation->id] ?? 0), 4);
                     if ($reportedReturn > (float) $allocation->issued_quantity + 0.0001) {
                         throw new DomainException('Reported returned material cannot exceed the issued quantity.');
                     }
                     $allocation->update(['reported_returned_quantity' => $reportedReturn]);
+                    $hasReturnedMaterials = $hasReturnedMaterials || $reportedReturn > 0;
                 }
 
                 $actualOutputQuantity = (float) $validated['actual_quantity'];
@@ -1197,17 +1304,47 @@ class ProductionController extends Controller
                     'packaging_loss_quantity' => (float) ($validated['packaging_loss_quantity'] ?? 0),
                     'packaging_loss_reason' => trim((string) ($validated['packaging_loss_reason'] ?? '')) ?: null,
                     'pending_finished_quantity' => 0,
-                    'status' => 'production_reported',
+                    'status' => $hasReturnedMaterials ? 'production_reported' : 'completed',
                     'production_reported_at' => now(),
                     'production_reported_by' => auth()->id(),
+                    'completed_at' => $hasReturnedMaterials ? null : now(),
                 ]);
+
+                if (! $hasReturnedMaterials) {
+                    foreach ($lockedOrder->materials as $material) {
+                        $consumedTotal = 0.0;
+                        foreach ($material->lots as $allocation) {
+                            $issuedQuantity = (float) $allocation->issued_quantity;
+                            if ($issuedQuantity <= 0) {
+                                continue;
+                            }
+
+                            $allocation->update(['returned_quantity' => 0]);
+                            $consumedTotal += $issuedQuantity;
+                            $outputBatch->inputs()->create([
+                                'production_material_lot_id' => $allocation->id,
+                                'consumed_quantity' => $issuedQuantity,
+                                'unit' => $material->unit,
+                            ]);
+                        }
+                        $material->update(['consumed_quantity' => $consumedTotal]);
+                    }
+
+                    if ($lockedOrder->order_id) {
+                        $lockedOrder->order()->update(['status' => 'waiting_finished_goods_receipt']);
+                    }
+                }
+
+                return $hasReturnedMaterials;
             });
         } catch (DomainException $exception) {
             return back()->withInput()->with('error', $exception->getMessage());
         }
 
         return redirect()->route('production.output-reports.index')
-            ->with('success', 'Đã báo sản lượng. Lệnh đang chờ Kho kiểm tra nguyên liệu trả và xác nhận hoàn thành.');
+            ->with('success', $hasReturnedMaterials
+                ? 'Đã báo sản lượng. Lệnh đang chờ Kho lập phiếu nhập nguyên liệu trả.'
+                : 'Đã báo sản lượng và hoàn tất lệnh. Thành phẩm / bán thành phẩm đang chờ Kho lập phiếu nhập.');
     }
 
     public function startProduction(ProductionOrder $productionOrder)
@@ -1230,7 +1367,8 @@ class ProductionController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã xác nhận bắt đầu sản xuất. Lệnh này được phép in nhãn.');
+        return redirect()->route('production-orders.label-requests.create', $productionOrder)
+            ->with('success', 'Đã xác nhận bắt đầu sản xuất. Lệnh này được phép in nhãn.');
     }
 
     public function issueMaterials(Request $request, ProductionOrder $productionOrder, InventoryLedger $inventoryLedger, SupplierBatchAvailability $availability)

@@ -28,6 +28,122 @@ class ProductionWarehouseFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_starting_production_from_the_order_modal_opens_the_label_request_page(): void
+    {
+        $productionUser = User::factory()->create(['role' => 'production']);
+        $product = Product::create([
+            'name' => 'Nhãn modal test',
+            'slug' => 'nhan-modal-test',
+            'sku' => 'LABEL-MODAL-TEST',
+            'unit' => 'kg',
+            'classification' => 'VT',
+        ]);
+        $productionOrder = ProductionOrder::create([
+            'production_code' => 'MO-LABEL-MODAL-TEST',
+            'product_id' => $product->id,
+            'planned_quantity' => 5,
+            'unit' => 'kg',
+            'yield_rate' => 1,
+            'status' => 'materials_issued',
+            'materials_issued_at' => now(),
+        ]);
+
+        $this->actingAs($productionUser)
+            ->get(route('production.work-orders.show', $productionOrder).'?inline-form=1')
+            ->assertOk()
+            ->assertSee('target="_top"', false)
+            ->assertSee('id="page-dialog"', false);
+
+        $this->actingAs($productionUser)
+            ->post(route('production-orders.start-production', $productionOrder))
+            ->assertRedirect(route('production-orders.label-requests.create', $productionOrder));
+
+        $this->actingAs($productionUser)
+            ->get(route('production-orders.label-requests.create', $productionOrder))
+            ->assertOk()
+            ->assertSee('Yêu cầu in nhãn')
+            ->assertSee('Sản lượng dự kiến theo kế hoạch')
+            ->assertSee('5.0000 kg')
+            ->assertSee(route('production-orders.label-requests.store', $productionOrder), false)
+            ->assertSee('name="lines[0][copies]"', false);
+    }
+
+    public function test_reporting_output_without_material_returns_completes_order_and_notifies_finished_goods_receipt(): void
+    {
+        $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $productionUser = User::factory()->create(['role' => 'production']);
+        $product = Product::create([
+            'name' => 'Finished product without returns',
+            'slug' => 'finished-product-without-returns',
+            'sku' => 'FIN-NO-RETURN',
+            'unit' => 'kg',
+            'classification' => 'VT',
+        ]);
+        $materialProduct = Product::create([
+            'name' => 'Raw material without returns',
+            'slug' => 'raw-material-without-returns',
+            'sku' => 'RAW-NO-RETURN',
+            'unit' => 'kg',
+            'classification' => 'DL',
+        ]);
+        $productionOrder = ProductionOrder::create([
+            'production_code' => 'MO-NO-RETURN',
+            'product_id' => $product->id,
+            'planned_quantity' => 4,
+            'provisional_batch_number' => 'FIN-NO-RETURN-LOT',
+            'unit' => 'kg',
+            'yield_rate' => 1,
+            'status' => 'production_started',
+        ]);
+        $outputBatch = ProductionFinishedBatch::create([
+            'production_order_id' => $productionOrder->id,
+            'product_id' => $product->id,
+            'batch_number' => 'FIN-NO-RETURN-LOT',
+            'provisional_batch_number' => 'FIN-NO-RETURN-LOT',
+            'planned_quantity' => 4,
+            'initial_quantity' => 0,
+            'current_quantity' => 0,
+            'pending_warehouse_quantity' => 0,
+            'unit' => 'kg',
+            'status' => 'planned',
+        ]);
+        $material = $productionOrder->materials()->create([
+            'product_id' => $materialProduct->id,
+            'required_quantity' => 3,
+            'issued_quantity' => 3,
+            'unit' => 'kg',
+        ]);
+        $allocation = $material->lots()->create([
+            'batch_number' => 'RAW-NO-RETURN-LOT',
+            'allocated_quantity' => 3,
+            'issued_quantity' => 3,
+            'issued_at' => now(),
+        ]);
+
+        $this->actingAs($productionUser)
+            ->post(route('production-orders.report-output', $productionOrder), [
+                'actual_quantity' => 4,
+                'reported_returned_materials' => [$allocation->id => 0],
+            ])
+            ->assertRedirect(route('production.output-reports.index'))
+            ->assertSessionHas('success', 'Đã báo sản lượng và hoàn tất lệnh. Thành phẩm / bán thành phẩm đang chờ Kho lập phiếu nhập.');
+
+        $this->assertSame('completed', $productionOrder->fresh()->status);
+        $this->assertNotNull($productionOrder->fresh()->completed_at);
+        $this->assertNull($productionOrder->fresh()->warehouse_confirmed_at);
+        $this->assertEquals(3, $material->fresh()->consumed_quantity);
+        $this->assertSame(1, ProductionBatchInput::where('production_finished_batch_id', $outputBatch->id)->count());
+        $this->assertEquals(3, ProductionBatchInput::where('production_finished_batch_id', $outputBatch->id)->value('consumed_quantity'));
+        $this->assertSame(0.0, (float) $allocation->fresh()->returned_quantity);
+
+        $warehouseItems = collect($this->actingAs($warehouseUser)
+            ->getJson(route('notifications.summary'))
+            ->assertOk()
+            ->json('items'));
+        $this->assertNull($warehouseItems->firstWhere('label', 'Lệnh sản xuất cần lập phiếu nhập nguyên liệu trả'));
+        $this->assertSame(1, $warehouseItems->firstWhere('label', 'Lô thành phẩm chờ Kho nhập')['count']);
+    }
+
     public function test_production_issue_slip_records_each_supplier_lot_once(): void
     {
         $user = User::factory()->create(['role' => 'warehouse']);
@@ -130,6 +246,7 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertOk()
             ->assertSee('MO-SEARCH-MATERIAL')
             ->assertSee($finishedProduct->name)
+            ->assertSee('data-inline-form data-inline-form-modal', false)
             ->assertDontSee('MO-OTHER-PRODUCTION-ORDER');
 
         $this->get(route('production-orders.show', $productionOrder))
@@ -263,12 +380,23 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Bắt đầu sản xuất');
         $this->actingAs($productionUser)
+            ->get(route('production.work-orders.show', $productionOrder).'?inline-form=1')
+            ->assertOk()
+            ->assertSee('target="_top"', false);
+        $this->actingAs($productionUser)
             ->post(route('production-orders.start-production', $productionOrder))
-            ->assertRedirect();
+            ->assertRedirect(route('production-orders.label-requests.create', $productionOrder));
+        $this->actingAs($productionUser)
+            ->get(route('production-orders.label-requests.create', $productionOrder))
+            ->assertOk()
+            ->assertSee('Tạo yêu cầu in nhãn')
+            ->assertSee(route('production-orders.label-requests.store', $productionOrder), false)
+            ->assertSee('name="lines[0][copies]"', false);
         $this->actingAs($productionUser)
             ->get(route('production.work-orders.show', $productionOrder))
             ->assertOk()
-            ->assertSee(route('production.output-reports.show', $productionOrder), false)
+            ->assertSee(route('production-orders.label-requests.create', $productionOrder), false)
+            ->assertSee('Tạo yêu cầu in nhãn')
             ->assertSee('Xác nhận hoàn thành sản lượng');
         $this->actingAs($productionUser)
             ->get(route('production.output-reports.index'))
@@ -315,6 +443,11 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->actingAs($productionUser)
             ->post(route('production-orders.confirm-completion', $productionOrder), [])
             ->assertForbidden();
+        $warehouseNotices = collect($this->actingAs($warehouseUser)
+            ->getJson(route('notifications.summary'))
+            ->assertOk()
+            ->json('items'));
+        $this->assertSame(1, $warehouseNotices->firstWhere('label', 'Lệnh sản xuất cần lập phiếu nhập nguyên liệu trả')['count']);
         $this->actingAs($warehouseUser)
             ->post(route('production-orders.confirm-completion', $productionOrder), [
                 'returned_materials' => [$firstAllocation->id => '0.6789', $secondAllocation->id => '0'],
@@ -369,9 +502,10 @@ class ProductionWarehouseFlowTest extends TestCase
 
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$orderItem->id => 8]])
-            ->assertRedirect(route('warehouse.sales-orders'));
+        $this->actingAs($productionUser)
+            ->from(route('production.sales-orders.packing'))
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$orderItem->id => 8]])
+            ->assertSessionHasErrors('items');
 
         $this->actingAs($warehouseUser)
             ->get(route('traceability.index', ['search' => $finishedBatch->batch_number]))

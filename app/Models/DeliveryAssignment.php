@@ -46,8 +46,10 @@ class DeliveryAssignment extends Model
 
     public function belongsToCurrentPacking(Order $order): bool
     {
-        return ! $this->shipped_at && $order->warehouse_packed_at
-            && $this->created_at && $this->created_at->gte($order->warehouse_packed_at);
+        $packingTimestamp = $order->current_packing_timestamp;
+
+        return ! $this->shipped_at && $packingTimestamp
+            && $this->created_at && $this->created_at->gte($packingTimestamp);
     }
 
     public function getDriverLabelAttribute(): string

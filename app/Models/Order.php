@@ -10,7 +10,7 @@ class Order extends Model
 {
     use HasFactory;
 
-    public const TYPE_CODES = ['DLT', 'DL', 'DLSC', 'VTCT', 'VT', 'TCT', 'TPCN'];
+    public const TYPE_CODES = ['DLT', 'DL', 'DLSC', 'VTCT', 'VT', 'DLVTCT', 'DLVT', 'TCT', 'TPCN'];
 
     protected $table = 'orders';
 
@@ -18,6 +18,8 @@ class Order extends Model
         'order_code',
         'customer_id',
         'order_type',
+        'sales_channel',
+        'sales_approver_id',
         'order_date',
         'delivery_date',
         'province_city',
@@ -28,6 +30,8 @@ class Order extends Model
         'warehouse_stock_checked_at',
         'warehouse_stock_checked_by',
         'warehouse_packed_at',
+        'production_packaged_at',
+        'production_packaged_by',
         'qa_confirmed_at',
         'sales_approved_at',
         'sales_approved_by',
@@ -47,6 +51,7 @@ class Order extends Model
         'warehouse_confirmed_at' => 'datetime',
         'warehouse_stock_checked_at' => 'datetime',
         'warehouse_packed_at' => 'datetime',
+        'production_packaged_at' => 'datetime',
         'qa_confirmed_at' => 'datetime',
         'sales_approved_at' => 'datetime',
         'production_plan_approved_at' => 'datetime',
@@ -85,6 +90,11 @@ class Order extends Model
         return $this->hasMany(SalesOrderReturn::class, 'order_id');
     }
 
+    public function changeRequests()
+    {
+        return $this->hasMany(SalesOrderChangeRequest::class, 'order_id')->latest();
+    }
+
     public function deliveryAssignments()
     {
         return $this->hasMany(DeliveryAssignment::class, 'order_id');
@@ -95,6 +105,18 @@ class Order extends Model
         $query->where('status', 'ready_to_ship')
             ->whereNull('warehouse_confirmed_at')
             ->where(fn (Builder $query) => $query->where('order_type', 'DLT')->orWhereNotNull('qa_confirmed_at'));
+    }
+
+    public function scopePackedForShipment(Builder $query): void
+    {
+        $query->where(fn (Builder $query) => $query
+            ->whereNotNull('production_packaged_at')
+            ->orWhereNotNull('warehouse_packed_at'));
+    }
+
+    public function getCurrentPackingTimestampAttribute()
+    {
+        return $this->production_packaged_at ?? $this->warehouse_packed_at;
     }
 
     public function deliveryConfirmedBy()
@@ -131,6 +153,8 @@ class Order extends Model
             'DLSC' => 'Dược liệu sơ chế',
             'VTCT' => 'Vị thuốc cổ truyền',
             'VT' => 'Vị thuốc',
+            'DLVTCT' => 'Dược liệu + Vị thuốc cổ truyền',
+            'DLVT' => 'Dược liệu + Vị thuốc',
             'TCT' => 'Thuốc cổ truyền',
             'TPCN' => 'Thực phẩm chức năng',
             default => (string) $this->order_type,
@@ -145,6 +169,20 @@ class Order extends Model
     public function salesApprovedBy()
     {
         return $this->belongsTo(User::class, 'sales_approved_by');
+    }
+
+    public function salesApprover()
+    {
+        return $this->belongsTo(User::class, 'sales_approver_id');
+    }
+
+    public function getSalesChannelLabelAttribute(): string
+    {
+        return match ($this->sales_channel) {
+            'tender' => 'Đơn Thầu',
+            'business' => 'Đơn Kinh doanh',
+            default => 'Đơn bán hàng',
+        };
     }
 
     public function productionPlanApprovedBy()

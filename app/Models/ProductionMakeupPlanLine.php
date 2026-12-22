@@ -13,10 +13,15 @@ class ProductionMakeupPlanLine extends Model
         'planned_quantity',
         'unit',
         'notes',
+        'proposed_batch_number',
+        'proposed_mfg_date',
+        'proposed_exp_date',
     ];
 
     protected $casts = [
         'planned_quantity' => 'decimal:4',
+        'proposed_mfg_date' => 'date',
+        'proposed_exp_date' => 'date',
     ];
 
     public function plan()

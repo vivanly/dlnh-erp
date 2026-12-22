@@ -47,7 +47,7 @@ class FleetController extends Controller
             ->whereNull('fleet_trip_id')
             ->when($selectedVehicle, fn ($query) => $query->where('vehicle_plate', $selectedVehicle->plate))
             ->latest('scheduled_date')->latest('id')->paginate(20, ['*'], 'legacy_page')->withQueryString();
-        $orders = Order::with('customer')->awaitingShipment()->whereNotNull('warehouse_packed_at')
+        $orders = Order::with('customer')->awaitingShipment()->packedForShipment()
             ->whereDoesntHave('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at'))
             ->orderBy('delivery_date')->get();
         $canManage = auth()->user()->canPlanDelivery() && ! auth()->user()->isExecutiveBoardMember();
@@ -137,8 +137,9 @@ class FleetController extends Controller
                     throw new DomainException('Một đơn đã chọn không còn tồn tại; vui lòng kiểm tra lại.');
                 }
                 foreach ($orders as $order) {
+                    $packingTimestamp = $order->current_packing_timestamp;
                     if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at)
-                        || $order->warehouse_confirmed_at || ! $order->warehouse_packed_at
+                        || $order->warehouse_confirmed_at || ! $packingTimestamp
                         || $order->deliveryAssignments()->whereNull('shipped_at')->exists()) {
                         throw new DomainException('Đơn '.$order->order_code.' chưa đóng hàng hoặc đã có xe chưa gửi.');
                     }

@@ -8,8 +8,8 @@
                 @php
                     $orderStatusLabel = [
                         'draft' => 'Nháp · chờ gửi duyệt',
-                        'pending_sales_approval' => 'Chờ GĐ Kinh doanh duyệt',
-                        'sales_rejected' => 'Kinh doanh từ chối',
+                        'pending_sales_approval' => 'Chờ '.($order->salesApprover?->name ?? 'người duyệt đã chọn').' duyệt',
+                        'sales_rejected' => 'Đơn bị trả sửa',
                         'pending_warehouse_check' => 'Chờ Kho kiểm tồn',
                         'pending_material_issue' => 'Chờ Kho xuất nguyên liệu',
                         'pending_planning' => 'Chờ Kế hoạch',
@@ -40,7 +40,7 @@
             <div class="flex items-center gap-2">
                 <a href="{{ route('orders.print', $order) }}" target="_blank" rel="noopener" class="px-3 py-1.5 bg-blue-700 hover:bg-blue-800 text-white text-xs uppercase font-bold transition">In đơn bán</a>
                 @if(auth()->user()?->canSubmitOrders() && in_array($order->status, ['draft', 'sales_rejected'], true))
-                    <form action="{{ route('orders.submit-sales', $order) }}" method="POST" data-confirm="Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?">
+                    <form action="{{ route('orders.submit-sales', $order) }}" method="POST" data-confirm="Gửi đơn hàng này cho người duyệt đã chọn?">
                         @csrf
                         <button type="submit" class="px-3 py-1.5 bg-amber-600 text-white text-xs uppercase font-bold">Gửi duyệt</button>
                     </form>
@@ -49,6 +49,11 @@
                     <a href="{{ route('orders.edit', $order->id) }}" class="erp-action-edit-button text-xs uppercase">
                         Sửa Đơn Hàng
                     </a>
+                @endif
+                @if($order->order_type !== 'DLT' && $order->sales_approved_at && !in_array($order->status, ['completed', 'cancelled'], true) && ($canManageLockedOrders || auth()->user()?->isSalesDepartment()))
+                    <button type="button" onclick="var m=document.getElementById('sales-change-request'); if(m){m.style.display='flex';document.body.classList.add('overflow-y-hidden')}" class="px-3 py-1.5 border border-amber-600 text-amber-700 text-xs uppercase font-bold hover:bg-amber-50">
+                        Điều chỉnh / Hủy
+                    </button>
                 @endif
                 <a href="{{ route('orders.index') }}" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs uppercase font-bold rounded-none transition">
                     Quay lại danh sách
@@ -67,6 +72,185 @@
             @endif
             @if(session('error'))
                 <div class="p-3 bg-rose-50 border-l-4 border-rose-600 text-rose-900 text-xs rounded-none">{{ session('error') }}</div>
+            @endif
+            @if($order->order_type !== 'DLT' && $order->sales_approved_at && !in_array($order->status, ['completed', 'cancelled'], true) && ($canManageLockedOrders || auth()->user()?->isSalesDepartment()))
+                <div id="sales-change-request" class="fixed inset-0 z-50 items-center justify-center bg-slate-950/45 px-3 py-4" style="display:none" role="dialog" aria-modal="true" aria-labelledby="sales-change-title">
+                    <form method="POST" action="{{ route('orders.change-request.store', $order) }}" class="flex shrink-0 flex-col overflow-hidden border border-slate-300 bg-white shadow-2xl" style="box-sizing:border-box;width:min(1160px,calc(100vw - 24px));height:min(700px,calc(100vh - 32px))">
+                        @csrf
+                        <div class="flex shrink-0 items-center justify-between border-b border-slate-300 bg-slate-50 px-4 py-3">
+                            <div>
+                                <h3 id="sales-change-title" class="text-sm font-bold uppercase text-slate-800">Phiếu điều chỉnh / hủy đơn bán</h3>
+                                <p class="mt-0.5 text-[10px] text-slate-500">Đơn gốc: <span class="font-mono font-bold text-blue-700">{{ $order->order_code }}</span></p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <button type="button" onclick="var m=document.getElementById('sales-change-request'); if(m){m.style.display='none';document.body.classList.remove('overflow-y-hidden')}" class="border border-slate-300 bg-white px-3 py-2 text-xs font-bold uppercase text-slate-700 hover:bg-slate-100">Quay lại</button>
+                                <button type="submit" class="bg-amber-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-amber-800">Gửi duyệt điều chỉnh</button>
+                            </div>
+                        </div>
+                        <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto" style="min-height:0;flex:1 1 0%;overscroll-behavior:contain">
+                            <div class="grid grid-cols-1 gap-2 border-b border-slate-200 p-3 md:grid-cols-[180px_1fr]">
+                                <label class="text-[11px] font-bold text-slate-700">Loại yêu cầu
+                                    <select name="request_type" onchange="var f=document.getElementById('sales-change-adjust-fields'); if(f) f.classList.toggle('hidden', this.value !== 'adjust')" class="mt-1 block w-full border-slate-300 py-1.5 text-xs">
+                                        <option value="adjust">Điều chỉnh đơn</option>
+                                        <option value="cancel">Hủy toàn bộ đơn</option>
+                                    </select>
+                                </label>
+                                <label class="text-[11px] font-bold text-slate-700">Lý do <span class="text-rose-600">*</span>
+                                    <input name="reason" required minlength="10" maxlength="1000" class="mt-1 block w-full border-slate-300 py-1.5 text-xs" placeholder="Nhập lý do điều chỉnh/hủy">
+                                </label>
+                            </div>
+
+                            <div id="sales-change-adjust-fields" class="p-3">
+                                <div class="grid grid-cols-1 gap-2 border border-slate-200 bg-slate-50 p-2 md:grid-cols-3">
+                                    <label class="text-[10px] font-bold text-slate-700">Ngày giao dự kiến
+                                        <input type="date" name="delivery_date" required value="{{ $order->delivery_date }}" class="mt-1 block w-full border-slate-300 py-1 text-xs">
+                                    </label>
+                                    <label class="text-[10px] font-bold text-slate-700">Tỉnh / Thành phố
+                                        <input type="text" name="province_city" required maxlength="255" value="{{ $order->province_city }}" class="mt-1 block w-full border-slate-300 py-1 text-xs">
+                                    </label>
+                                    <label class="text-[10px] font-bold text-slate-700">Người liên hệ
+                                        <input type="text" name="contact_person" maxlength="255" value="{{ $order->contact_person }}" class="mt-1 block w-full border-slate-300 py-1 text-xs">
+                                    </label>
+                                    <label class="text-[10px] font-bold text-slate-700 md:col-span-3">Ghi chú chung
+                                        <input type="text" name="notes" maxlength="1000" value="{{ $order->notes }}" class="mt-1 block w-full border-slate-300 py-1 text-xs">
+                                    </label>
+                                </div>
+
+                                <div class="mt-3 border border-slate-300">
+                                    <div class="flex items-center justify-between border-b border-slate-300 bg-slate-100 px-3 py-2">
+                                        <h4 class="text-[11px] font-bold uppercase text-slate-700">Dòng sản phẩm hiện có</h4>
+                                        <button type="button" id="add-change-item" class="border border-blue-300 bg-blue-50 px-3 py-1.5 text-[10px] font-bold uppercase text-blue-700 hover:bg-blue-100">Thêm dòng</button>
+                                    </div>
+                                    <div class="overflow-x-auto">
+                                        <table class="w-full border-collapse text-xs">
+                                    <thead><tr class="border-b border-slate-200 bg-slate-50 text-[9px] uppercase text-slate-600"><th class="w-8 px-2 py-1.5 text-center">Xóa</th><th class="min-w-44 px-2 py-1.5 text-left">Hàng hóa</th><th class="w-28 px-2 py-1.5 text-right">Số lượng</th><th class="w-28 px-2 py-1.5 text-right">QCĐG / quy cách</th><th class="w-28 px-2 py-1.5 text-right">Thành phẩm dự kiến</th><th class="min-w-40 px-2 py-1.5 text-left">Ghi chú</th></tr></thead>
+                                    <tbody id="change-existing-items">
+                                    @foreach($order->items as $item)
+                                        <tr class="border-b">
+                                            <td class="px-2 py-1.5 text-center"><input type="checkbox" name="removed_items[]" value="{{ $item->id }}" class="h-4 w-4 border-slate-300 text-rose-700"></td>
+                                            <td class="px-2 py-1.5">
+                                                <strong class="block text-slate-800">{{ $item->catalog_item->name ?? $item->product->name ?? 'Hàng hóa' }}</strong>
+                                                <span class="block font-mono text-[9px] text-slate-500">{{ $item->catalog_item->sku ?? $item->product->sku ?? '' }}</span>
+                                            </td>
+                                            <td class="px-2 py-1.5 text-right"><input type="number" name="quantities[{{ $item->id }}]" min="0.01" step="0.01" required value="{{ $item->quantity }}" class="w-full border-slate-300 py-1 text-right"></td>
+                                            <td class="px-2 py-1.5 text-right"><input type="number" name="packaging_specs[{{ $item->id }}]" min="0" step="0.01" value="{{ $item->packaging_spec }}" class="w-full border-slate-300 py-1 text-right"></td>
+                                            <td class="px-2 py-1.5 text-right"><input type="number" name="finished_quantities[{{ $item->id }}]" min="0" step="0.01" value="{{ $item->finished_quantity }}" class="w-full border-slate-300 py-1 text-right"></td>
+                                            <td class="px-2 py-1.5"><input type="text" name="item_notes[{{ $item->id }}]" maxlength="500" value="{{ $item->notes }}" class="w-full border-slate-300 py-1"></td>
+                                        </tr>
+                                    @endforeach
+                                    </tbody>
+                                </table>
+                                    </div>
+                                </div>
+                                <div class="mt-3 border border-slate-300">
+                                    <div class="border-b border-slate-300 bg-slate-100 px-3 py-2 text-[11px] font-bold uppercase text-slate-700">Dòng sản phẩm mới</div>
+                                    <div class="overflow-x-auto">
+                                <table class="w-full border-collapse text-xs">
+                                    <thead><tr class="border-b border-slate-200 bg-slate-50 text-[9px] uppercase text-slate-600"><th class="min-w-44 px-2 py-1.5 text-left">Sản phẩm</th><th class="w-28 px-2 py-1.5 text-right">Số lượng</th><th class="w-28 px-2 py-1.5 text-right">Quy cách</th><th class="w-28 px-2 py-1.5 text-right">Thành phẩm</th><th class="w-40 px-2 py-1.5 text-left">PPCB</th><th class="min-w-40 px-2 py-1.5 text-left">Ghi chú</th><th class="w-12 px-2 py-1.5"></th></tr></thead>
+                                    <tbody id="change-new-items"></tbody>
+                                </table>
+                                    </div>
+                                </div>
+                                <template id="change-new-item-template">
+                                    <tr class="border-b border-slate-200">
+                                        <td class="p-2">
+                                            <select name="" required class="w-full border-slate-300 py-1 text-xs">
+                                                <option value="">Chọn sản phẩm</option>
+                                                @foreach($changeProducts as $product)
+                                                    <option value="{{ $product->id }}" data-ppcb-id="{{ $product->ppcb_id }}" data-unit="{{ $product->unit }}">{{ $product->name }} · {{ $product->sku }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td class="px-2 py-1"><input name="" type="number" min="0.01" step="0.01" required class="w-full border-slate-300 py-1 text-right"></td>
+                                        <td class="px-2 py-1"><input name="" type="number" min="0" step="0.01" class="w-full border-slate-300 py-1 text-right"></td>
+                                        <td class="px-2 py-1"><input name="" type="number" min="0" step="0.01" class="w-full border-slate-300 py-1 text-right"></td>
+                                        <td class="p-2">
+                                            <select name="" class="w-full border-slate-300 py-1 text-xs">
+                                                <option value="">PPCB mặc định</option>
+                                                @foreach($changePpcbs as $ppcb)
+                                                    <option value="{{ $ppcb->id }}">{{ $ppcb->ma ? $ppcb->ma.' · ' : '' }}{{ $ppcb->ten_ppcb }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td class="px-2 py-1"><input name="" type="text" maxlength="500" class="w-full border-slate-300 py-1"></td>
+                                        <td class="p-2 text-center"><button type="button" class="remove-change-item text-rose-700">Xóa</button></td>
+                                    </tr>
+                                </template>
+                            </div>
+                        </div>
+                        </div>
+                        <script>
+                        (() => {
+                            const button = document.getElementById('add-change-item');
+                            const container = document.getElementById('change-new-items');
+                            const template = document.getElementById('change-new-item-template');
+                            if (!button || !container || !template) return;
+                            button.addEventListener('click', () => {
+                                const index = container.querySelectorAll('tr').length;
+                                const row = template.content.firstElementChild.cloneNode(true);
+                                const selects = row.querySelectorAll('select');
+                                const inputs = row.querySelectorAll('input');
+                                if (selects[0]) selects[0].name = `new_items[${index}][product_id]`;
+                                if (selects[1]) selects[1].name = `new_items[${index}][ppcb_id]`;
+                                if (inputs[0]) inputs[0].name = `new_items[${index}][quantity]`;
+                                if (inputs[1]) inputs[1].name = `new_items[${index}][packaging_spec]`;
+                                if (inputs[2]) inputs[2].name = `new_items[${index}][finished_quantity]`;
+                                if (inputs[3]) inputs[3].name = `new_items[${index}][notes]`;
+                                if (selects[0] && selects[1]) {
+                                    selects[0].addEventListener('change', () => {
+                                        const option = selects[0].selectedOptions[0];
+                                        selects[1].value = option && option.dataset.ppcbId ? option.dataset.ppcbId : '';
+                                    });
+                                }
+                                const remove = row.querySelector('.remove-change-item');
+                                if (remove) remove.addEventListener('click', () => row.remove());
+                                container.appendChild(row);
+                            });
+                        })();
+                        </script>
+                        <div class="flex shrink-0 justify-end gap-2 border-t border-slate-300 bg-slate-50 px-4 py-3">
+                            <span class="text-[10px] text-slate-500">Thông tin điều chỉnh chỉ áp dụng sau khi được phê duyệt.</span>
+                        </div>
+                    </form>
+                </div>
+            @endif
+
+            @if($order->changeRequests->isNotEmpty())
+                <section class="border border-slate-300 bg-white p-3">
+                    <h3 class="mb-2 border-b border-slate-200 pb-2 text-xs font-bold uppercase text-slate-700">Lịch sử điều chỉnh / hủy đơn</h3>
+                    <div class="space-y-2">
+                        @foreach($order->changeRequests as $changeRequest)
+                            <article class="border border-slate-200 p-3 text-xs">
+                                <div class="flex flex-wrap items-center justify-between gap-2">
+                                    <div>
+                                            <span class="font-bold">{{ $changeRequest->change_code }} · {{ $changeRequest->request_type === 'cancel' ? 'Yêu cầu hủy đơn' : 'Yêu cầu điều chỉnh đơn' }}</span>
+                                        <span class="ml-2 text-slate-500">{{ $changeRequest->created_at->format('d/m/Y H:i') }} · {{ $changeRequest->requester->name ?? '-' }}</span>
+                                    </div>
+                                    <span class="border px-2 py-1 font-bold {{ $changeRequest->status === 'approved' ? 'border-emerald-300 bg-emerald-50 text-emerald-700' : ($changeRequest->status === 'rejected' ? 'border-rose-300 bg-rose-50 text-rose-700' : 'border-amber-300 bg-amber-50 text-amber-700') }}">
+                                        {{ $changeRequest->status === 'approved' ? 'Đã duyệt' : ($changeRequest->status === 'rejected' ? 'Đã từ chối' : 'Chờ duyệt') }}
+                                    </span>
+                                </div>
+                                <p class="mt-2"><span class="font-bold">Lý do:</span> {{ $changeRequest->reason }}</p>
+                                @if($changeRequest->rejection_reason)
+                                    <p class="mt-1 text-rose-700"><span class="font-bold">Lý do từ chối:</span> {{ $changeRequest->rejection_reason }}</p>
+                                @endif
+                                @if($changeRequest->status === 'pending' && (auth()->user()?->canApproveSalesOrder() ?? false))
+                                    <div class="mt-3 flex flex-wrap gap-2">
+                                        <form method="POST" action="{{ route('orders.change-request.approve', $changeRequest) }}">
+                                            @csrf
+                                            <button class="bg-emerald-700 px-3 py-1.5 font-bold uppercase text-white">Phê duyệt</button>
+                                        </form>
+                                        <form method="POST" action="{{ route('orders.change-request.reject', $changeRequest) }}" class="flex gap-2">
+                                            @csrf
+                                            <input name="rejection_reason" required minlength="5" maxlength="1000" class="rounded border-slate-300 text-xs" placeholder="Lý do từ chối">
+                                            <button class="bg-rose-700 px-3 py-1.5 font-bold uppercase text-white">Từ chối</button>
+                                        </form>
+                                    </div>
+                                @endif
+                            </article>
+                        @endforeach
+                    </div>
+                </section>
             @endif
             @if($order->status === 'waiting_finished_goods_receipt')
                 <div class="border-l-4 border-amber-500 bg-amber-50 p-3 text-xs text-amber-900">
@@ -148,6 +332,10 @@
                         <span class="font-medium text-slate-800">{{ $order->order_type }} · {{ $order->order_type_label }}</span>
                     </div>
                     <div>
+                        <span class="text-slate-500 text-[10px] font-bold block">Phân luồng / Người duyệt:</span>
+                        <span class="font-medium text-slate-800">{{ $order->sales_channel_label }} · {{ $order->salesApprover->name ?? 'Chưa chọn' }}</span>
+                    </div>
+                    <div>
                         <span class="text-slate-500 text-[10px] font-bold block">Ngày Nhận Đơn:</span>
                         <span class="font-mono font-bold text-slate-800">{{ $order->order_date ? date('d/m/Y', strtotime($order->order_date)) : '-' }}</span>
                     </div>
@@ -172,7 +360,7 @@
                         <span class="font-medium text-slate-800">{{ $order->notes ?? '-' }}</span>
                     </div>
                     <div>
-                        <span class="text-slate-500 text-[10px] font-bold block">Giám đốc Kinh doanh duyệt:</span>
+                        <span class="text-slate-500 text-[10px] font-bold block">Người duyệt:</span>
                         <span class="font-medium text-slate-800">{{ $order->salesApprovedBy->name ?? ($order->sales_approved_at ? 'Đã duyệt' : 'Chưa duyệt') }}</span>
                         @if($order->sales_approved_at)<span class="block text-[10px] text-slate-500">{{ $order->sales_approved_at->format('d/m/Y H:i') }}</span>@endif
                     </div>
@@ -338,3 +526,40 @@
         </div>
     </div>
 </x-app-layout>
+
+@push('scripts')
+<script>
+(() => {
+    window.openSalesChangeRequest = () => {
+        const modal = document.getElementById('sales-change-request');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        document.body.classList.add('overflow-y-hidden');
+    };
+    window.closeSalesChangeRequest = () => {
+        const modal = document.getElementById('sales-change-request');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        document.body.classList.remove('overflow-y-hidden');
+    };
+    window.toggleSalesChangeAdjustFields = (value) => {
+        const fields = document.getElementById('sales-change-adjust-fields');
+        if (!fields) return;
+        fields.classList.toggle('hidden', value !== 'adjust');
+        fields.querySelectorAll('input, select').forEach((field) => {
+            if (field.name !== 'delivery_date' && field.name !== 'province_city') field.disabled = value !== 'adjust';
+        });
+    };
+    document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') window.closeSalesChangeRequest();
+    });
+    const modal = document.getElementById('sales-change-request');
+    if (modal) modal.addEventListener('click', (event) => {
+        if (event.target === modal) window.closeSalesChangeRequest();
+    });
+
+})();
+</script>
+@endpush

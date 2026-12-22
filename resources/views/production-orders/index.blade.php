@@ -41,11 +41,11 @@
                                         'released' => 'Đã duyệt - Kho chờ xuất nguyên liệu FIFO',
                                         'materials_issued' => 'Kho đã xuất - Chờ bắt đầu',
                                         'production_started' => 'Đang sản xuất',
-                                        'production_reported' => 'Sản xuất đã báo sản lượng - Chờ Kho xác nhận',
+                                        'production_reported' => 'Sản xuất đã báo sản lượng - Chờ Kho nhập nguyên liệu trả',
                                     ][$productionOrder->status] ?? $productionOrder->status }}</span>
                                 </td>
                                 <td class="p-2.5 text-center whitespace-nowrap">
-                                    <a href="{{ route('production.work-orders.show', $productionOrder) }}" class="px-3 py-1.5 bg-blue-600 text-[10px] font-bold uppercase text-white hover:bg-blue-700">Mở lệnh</a>
+                                    <a href="{{ route('production.work-orders.show', $productionOrder) }}" data-inline-form data-inline-form-modal aria-label="Lệnh {{ $productionOrder->production_code }}" class="px-3 py-1.5 bg-blue-600 text-[10px] font-bold uppercase text-white hover:bg-blue-700">Mở lệnh</a>
                                 </td>
                             </tr>
                         @empty

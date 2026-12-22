@@ -28,6 +28,7 @@ class SalesOrderShipmentTest extends TestCase
     public function test_qa_cannot_open_sales_order_lot_assignment_or_edit_orders(): void
     {
         $qaUser = User::factory()->create(['role' => 'qa']);
+        $salesDirector = User::factory()->create(['role' => 'sales_director']);
         $customer = Customer::create(['code' => 'QA-ORDER-ACCESS', 'name' => 'QA Order Access', 'type' => 'Retail']);
         $product = Product::create([
             'name' => 'QA order access product',
@@ -59,6 +60,7 @@ class SalesOrderShipmentTest extends TestCase
                 'order_code' => $order->order_code,
                 'customer_id' => $customer->id,
                 'order_type' => 'VT',
+                'sales_approver_id' => $salesDirector->id,
                 'order_date' => today()->toDateString(),
                 'delivery_date' => today()->addDays(2)->toDateString(),
                 'province_city' => 'Hà Nội',
@@ -477,6 +479,7 @@ class SalesOrderShipmentTest extends TestCase
     public function test_stock_is_decremented_only_after_shipment_is_confirmed(): void
     {
         $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $productionUser = User::factory()->create(['role' => 'production']);
         $customer = Customer::create(['code' => 'SHIP-CUSTOMER', 'name' => 'Shipment Test Customer', 'type' => 'Retail']);
         $product = Product::create([
             'name' => 'Shipment test product',
@@ -518,15 +521,20 @@ class SalesOrderShipmentTest extends TestCase
         ]);
 
         $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 4]])
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 4]])
+            ->assertForbidden();
+
+        $this->actingAs($productionUser)
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 4]])
             ->assertRedirect();
 
         $this->assertEquals(10, $batch->fresh()->current_quantity);
         $this->assertSame(0, InventoryMovement::count());
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 4]])
-            ->assertRedirect(route('warehouse.sales-orders'));
+        $this->actingAs($productionUser)
+            ->from(route('production.sales-orders.packing'))
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 4]])
+            ->assertRedirect(route('production.sales-orders.packing'));
 
         $this->assertEquals(10, $batch->fresh()->current_quantity);
         $this->assertSame(0, InventoryMovement::count());
@@ -557,9 +565,9 @@ class SalesOrderShipmentTest extends TestCase
             ->assertOk()
             ->assertDontSee('SO-SHIP-TEST');
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 2]])
-            ->assertRedirect(route('warehouse.sales-orders'));
+        $this->actingAs($productionUser)
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 2]])
+            ->assertRedirect(route('production.sales-orders.packing'));
         $this->assignVehicle($order);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
@@ -585,6 +593,7 @@ class SalesOrderShipmentTest extends TestCase
     public function test_shipment_decrements_internal_lot_quantity_and_records_inventory_movement(): void
     {
         $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $productionUser = User::factory()->create(['role' => 'production']);
         $customer = Customer::create(['code' => 'INTERNAL-SHIP-CUSTOMER', 'name' => 'Internal Shipment Customer', 'type' => 'Retail']);
         $product = Product::create([
             'name' => 'Internal shipment product',
@@ -820,10 +829,11 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(5, $batch->fresh()->current_quantity);
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
-            ->assertRedirect(route('warehouse.sales-orders'))
-            ->assertSessionHas('error');
+        $this->actingAs($productionUser)
+            ->from(route('production.sales-orders.packing'))
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 5]])
+            ->assertRedirect(route('production.sales-orders.packing'))
+            ->assertSessionHasErrors('items');
         $this->assertNull($order->fresh()->warehouse_packed_at);
 
         $this->actingAs($warehouseUser)
@@ -925,11 +935,11 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertSame($qaUser->id, $batch->fresh()->qa_approved_by);
         $this->assertSame('ready_to_ship', $order->fresh()->status);
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
-            ->assertRedirect(route('warehouse.sales-orders'))
+        $this->actingAs($productionUser)
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 5]])
+            ->assertRedirect(route('production.sales-orders.packing'))
             ->assertSessionHas('success');
-        $this->assertNotNull($order->fresh()->warehouse_packed_at);
+        $this->assertNotNull($order->fresh()->production_packaged_at);
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-orders.ship', $order))
             ->assertSessionHas('error', 'Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
@@ -949,6 +959,7 @@ class SalesOrderShipmentTest extends TestCase
         $qaUser = User::factory()->create(['role' => 'qa']);
         $qcUser = User::factory()->create(['role' => 'qc']);
         $warehouseUser = User::factory()->create(['role' => 'warehouse']);
+        $productionUser = User::factory()->create(['role' => 'production']);
         $productionUser = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
         $customer = Customer::create(['code' => 'WIP-PKN-CUSTOMER', 'name' => 'WIP PKN Customer', 'type' => 'Retail']);
         $product = Product::create([
@@ -1017,9 +1028,9 @@ class SalesOrderShipmentTest extends TestCase
             'status' => 'reserved',
         ]);
 
-        $this->actingAs($warehouseUser)
-            ->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 5]])
-            ->assertRedirect(route('warehouse.sales-orders'))
+        $this->actingAs($productionUser)
+            ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 5]])
+            ->assertRedirect(route('production.sales-orders.packing'))
             ->assertSessionHas('success');
         $this->assignVehicle($order);
         $this->actingAs($warehouseUser)

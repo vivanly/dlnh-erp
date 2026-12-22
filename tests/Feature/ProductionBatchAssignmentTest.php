@@ -118,10 +118,10 @@ class ProductionBatchAssignmentTest extends TestCase
 
         $order->update(['status' => 'production_reported', 'actual_quantity' => 10]);
         $this->actingAs($warehouse)->get(route('warehouse.production-issues'))
-            ->assertOk()->assertSee('MO-MENU-TEST')->assertSee('Xác nhận nguyên liệu trả')
+            ->assertOk()->assertSee('MO-MENU-TEST')->assertSee('Lập phiếu nhập nguyên liệu trả')
             ->assertSee(route('warehouse.production-issues.show', $order));
         $this->get(route('warehouse.production-issues.show', $order))
-            ->assertOk()->assertSee('Xác nhận hoàn thành lệnh');
+            ->assertOk()->assertSee('Lập phiếu nhập và hoàn thành lệnh');
     }
 
     public function test_quality_assigns_one_batch_before_material_issue_and_production_records_output_to_that_batch(): void

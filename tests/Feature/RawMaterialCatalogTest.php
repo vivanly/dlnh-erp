@@ -30,6 +30,11 @@ class RawMaterialCatalogTest extends TestCase
         return User::factory()->create(['department_id' => $department->id, 'role' => 'it']);
     }
 
+    private function salesApprover(string $role = 'sales_director'): User
+    {
+        return User::factory()->create(['role' => $role]);
+    }
+
     public function test_purchase_order_print_includes_catalog_items_and_stored_totals(): void
     {
         $user = $this->itUser();
@@ -228,6 +233,7 @@ class RawMaterialCatalogTest extends TestCase
     public function test_sales_order_modal_preserves_validation_and_creates_order(): void
     {
         $user = $this->itUser();
+        $salesApprover = $this->salesApprover();
         $customer = Customer::create(['code' => 'MODAL-CUST', 'name' => 'Modal customer', 'type' => 'Retail', 'is_active' => true]);
         $product = Product::create(['name' => 'Modal product', 'slug' => 'modal-product', 'sku' => 'MODAL-DL', 'unit' => 'Kg', 'classification' => 'DL']);
         $orderCode = 'DL' . today()->format('ym') . '0001';
@@ -236,6 +242,7 @@ class RawMaterialCatalogTest extends TestCase
             'order_code' => $orderCode,
             'customer_id' => $customer->id,
             'order_type' => 'DL',
+            'sales_approver_id' => $salesApprover->id,
             'order_date' => today()->toDateString(),
             'delivery_date' => today()->addDay()->toDateString(),
             'province_city' => 'Hà Nội',
@@ -342,6 +349,8 @@ class RawMaterialCatalogTest extends TestCase
     public function test_sales_product_suggestions_follow_selected_order_type(): void
     {
         $user = $this->itUser();
+        $businessApprover = $this->salesApprover();
+        $this->salesApprover('bidding_director');
         Product::create(['name' => 'DL product', 'slug' => 'dl-product', 'sku' => 'DL012', 'unit' => 'Kg', 'classification' => 'DL']);
         $processedHerb = Product::create(['name' => 'DS product', 'slug' => 'ds-product', 'sku' => 'DS012', 'unit' => 'Kg', 'classification' => 'DLSC']);
 
@@ -354,6 +363,9 @@ class RawMaterialCatalogTest extends TestCase
         $this->actingAs($user)->get(route('orders.create'))
             ->assertOk()
             ->assertSee('DLSC · Dược Liệu Sơ Chế')
+            ->assertSee('DLVTCT · Dược liệu + Vị thuốc cổ truyền')
+            ->assertSee('A Đại (Giám Đốc Điều Hành)')
+            ->assertSee('A Thọ (Giám Đốc Chuyên Môn)')
             ->assertSee('Vị Thuốc');
 
         $customer = Customer::create(['code' => 'CUST-DS', 'name' => 'DS customer', 'type' => 'Retail', 'is_active' => true]);
@@ -362,6 +374,7 @@ class RawMaterialCatalogTest extends TestCase
             'order_code' => $orderCode,
             'customer_id' => $customer->id,
             'order_type' => 'DLSC',
+            'sales_approver_id' => $businessApprover->id,
             'order_date' => today()->toDateString(),
             'delivery_date' => today()->addDay()->toDateString(),
             'province_city' => 'Hà Nội',

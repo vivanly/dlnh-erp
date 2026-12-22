@@ -33,6 +33,11 @@ class RawMaterialFlowTest extends TestCase
         return User::factory()->create(['department_id' => $department->id, 'role' => 'it']);
     }
 
+    private function salesApprover(): User
+    {
+        return User::factory()->create(['role' => 'sales_director']);
+    }
+
     private function assignAndShipRawOrder(User $warehouse, Order $order): void
     {
         $planning = User::factory()->create(['role' => 'planning']);
@@ -583,6 +588,7 @@ class RawMaterialFlowTest extends TestCase
         $orderCode = 'DLT' . today()->format('ym') . '0001';
         $this->actingAs($user)->post(route('orders.store'), [
             'order_code' => $orderCode, 'customer_id' => $customer->id, 'order_type' => 'DLT',
+            'sales_approver_id' => $this->salesApprover()->id,
             'order_date' => today()->toDateString(), 'delivery_date' => today()->addDay()->toDateString(), 'province_city' => 'HN',
             'items' => [['item_id' => $raw->id, 'quantity' => 6]],
         ])->assertSessionHasNoErrors();
@@ -616,6 +622,7 @@ class RawMaterialFlowTest extends TestCase
 
         $this->actingAs($user)->post(route('orders.store'), [
             'order_code' => 'DL' . today()->format('ym') . '0001', 'customer_id' => $customer->id, 'order_type' => 'DL',
+            'sales_approver_id' => $this->salesApprover()->id,
             'order_date' => today()->toDateString(), 'delivery_date' => today()->addDay()->toDateString(), 'province_city' => 'HN',
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
         ])->assertSessionHasNoErrors();
@@ -1248,6 +1255,7 @@ class RawMaterialFlowTest extends TestCase
         $orderCode = 'DLT' . today()->format('ym') . '0001';
         $this->actingAs($user)->post(route('orders.store'), [
             'order_code' => $orderCode, 'customer_id' => $customer->id, 'order_type' => 'DLT',
+            'sales_approver_id' => $this->salesApprover()->id,
             'order_date' => today()->toDateString(), 'delivery_date' => today()->addDay()->toDateString(), 'province_city' => 'HN',
             'items' => [['item_id' => $raw->id, 'quantity' => 7]],
         ])->assertSessionHasNoErrors();
@@ -1407,6 +1415,7 @@ class RawMaterialFlowTest extends TestCase
         $orderCode = 'DLT' . today()->format('ym') . '0001';
         $this->actingAs($user)->post(route('orders.store'), [
             'order_code' => $orderCode, 'customer_id' => $customer->id, 'order_type' => 'DLT',
+            'sales_approver_id' => $this->salesApprover()->id,
             'order_date' => today()->toDateString(), 'delivery_date' => today()->addDay()->toDateString(), 'province_city' => 'HN',
             'items' => [['item_id' => $raw->id, 'quantity' => 4]],
         ])->assertSessionHasNoErrors();

@@ -55,6 +55,8 @@
                             <option value="DLSC" {{ request('order_type') === 'DLSC' ? 'selected' : '' }}>DLSC · Dược Liệu Sơ Chế</option>
                             <option value="VTCT" {{ request('order_type') === 'VTCT' ? 'selected' : '' }}>VTCT · Vị Thuốc Cổ Truyền</option>
                             <option value="VT" {{ request('order_type') === 'VT' ? 'selected' : '' }}>VT · Vị Thuốc</option>
+                            <option value="DLVTCT" {{ request('order_type') === 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
+                            <option value="DLVT" {{ request('order_type') === 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                             <option value="TCT" {{ request('order_type') === 'TCT' ? 'selected' : '' }}>TCT · Thuốc Cổ Truyền</option>
                             <option value="TPCN" {{ request('order_type') === 'TPCN' ? 'selected' : '' }}>TPCN · Thực Phẩm Chức Năng</option>
                         </select>
@@ -64,8 +66,8 @@
                         <select name="status" class="w-full rounded-md border-slate-300 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600">
                             <option value="">-- Tất cả trạng thái --</option>
                             <option value="draft" {{ request('status') == 'draft' ? 'selected' : '' }}>Nháp · chờ gửi duyệt</option>
-                            <option value="pending_sales_approval" {{ request('status') == 'pending_sales_approval' ? 'selected' : '' }}>Chờ Giám đốc Kinh doanh duyệt</option>
-                            <option value="sales_rejected" {{ request('status') == 'sales_rejected' ? 'selected' : '' }}>Kinh doanh từ chối</option>
+                            <option value="pending_sales_approval" {{ request('status') == 'pending_sales_approval' ? 'selected' : '' }}>Chờ người được chọn duyệt</option>
+                            <option value="sales_rejected" {{ request('status') == 'sales_rejected' ? 'selected' : '' }}>Đơn bị trả sửa</option>
                             <option value="pending_warehouse_check" {{ request('status') == 'pending_warehouse_check' ? 'selected' : '' }}>Chờ Kho xác nhận tồn</option>
                             <option value="pending_planning" {{ request('status') == 'pending_planning' ? 'selected' : '' }}>Chờ hoạch định</option>
                             <option value="waiting_finished_goods_receipt" {{ request('status') == 'waiting_finished_goods_receipt' ? 'selected' : '' }}>Chờ Kho nhập / QC duyệt PKN / QA ban hành lô</option>
@@ -117,6 +119,7 @@
                                 </td>
                                 <td class="py-2.5 px-3 border-r border-slate-200">
                                     {{ $order->order_type_label }}
+                                    <span class="mt-0.5 block text-[9px] text-slate-500">{{ $order->sales_channel_label }}</span>
                                 </td>
                                 <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono">
                                     {{ date('d/m/Y', strtotime($order->order_date)) }}
@@ -145,8 +148,8 @@
                                         </span>
                                         <span class="text-[9px] text-slate-500">Đơn: {{ [
                                             'draft' => 'Nháp · chờ gửi duyệt',
-                                            'pending_sales_approval' => 'Chờ GĐ Kinh doanh duyệt',
-                                            'sales_rejected' => 'Kinh doanh từ chối',
+                                            'pending_sales_approval' => 'Chờ '.($order->salesApprover?->name ?? 'người duyệt đã chọn').' duyệt',
+                                            'sales_rejected' => 'Đơn bị trả sửa',
                                             'pending_warehouse_check' => 'Chờ Kho kiểm tồn',
                                             'pending_material_issue' => 'Chờ Kho xuất nguyên liệu',
                                             'pending_planning' => 'Chờ Kế hoạch',
@@ -168,7 +171,7 @@
                                             Chi tiết
                                         </a>
                                         @if($canSubmitOrders && in_array($order->status, ['draft', 'sales_rejected'], true))
-                                            <form action="{{ route('orders.submit-sales', $order) }}" method="POST" class="inline" data-confirm="{{ 'Gửi đơn hàng này lên Giám đốc Kinh doanh duyệt?' }}">
+                                            <form action="{{ route('orders.submit-sales', $order) }}" method="POST" class="inline" data-confirm="{{ 'Gửi đơn hàng này cho người duyệt đã chọn?' }}">
                                                 @csrf
                                                 <button type="submit" class="px-2 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold text-[10px] uppercase tracking-wider rounded-none transition" title="Gửi duyệt">Gửi duyệt</button>
                                             </form>

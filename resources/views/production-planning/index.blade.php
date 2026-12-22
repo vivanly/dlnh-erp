@@ -28,7 +28,7 @@
                     @if(request('search'))<input type="hidden" name="search" value="{{ request('search') }}">@endif
                     <section class="overflow-x-auto border border-slate-300 bg-white">
                         <table class="w-full text-left text-xs">
-                            <thead><tr class="bg-slate-200/80 border-b border-slate-300 text-[10px] uppercase text-slate-700"><th class="p-2.5">Chọn</th><th class="p-2.5">Phân loại</th><th class="p-2.5">Sản phẩm</th><th class="p-2.5">Tổng còn thiếu chưa có kế hoạch</th><th class="p-2.5">Đơn hàng / hạn giao</th><th class="p-2.5">PPCB</th><th class="p-2.5">Sản lượng kế hoạch bù</th></tr></thead>
+                            <thead><tr class="bg-slate-200/80 border-b border-slate-300 text-[10px] uppercase text-slate-700"><th class="p-2.5">Chọn</th><th class="p-2.5">Phân loại</th><th class="p-2.5">Sản phẩm</th><th class="p-2.5">Tổng còn thiếu chưa có kế hoạch</th><th class="p-2.5">Đơn hàng / hạn giao</th><th class="p-2.5">PPCB</th><th class="p-2.5">Sản lượng kế hoạch bù</th><th class="p-2.5">Lô dự kiến</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                                 @forelse($productGroups as $group)
                                     @php($product = $group['product'])
@@ -55,9 +55,15 @@
                                             <span class="ml-1">{{ $product->unit }}</span>
                                             <span class="block text-[10px] text-slate-500">Có thể giảm hoặc tăng lượng; lượng dư không gắn đơn và sẽ nhập kho khả dụng.</span>
                                         </td>
+                                        <td class="p-2.5 min-w-56">
+                                            <input type="text" name="shortage_batch_numbers[{{ $product->id }}]" maxlength="255" value="{{ old('shortage_batch_numbers.'.$product->id) }}" class="mb-1 w-44 border-slate-300 py-1 font-mono text-xs" placeholder="Số lô dự kiến">
+                                            <input type="date" name="shortage_mfg_dates[{{ $product->id }}]" value="{{ old('shortage_mfg_dates.'.$product->id) }}" class="mb-1 w-44 border-slate-300 py-1 text-xs" title="Ngày sản xuất dự kiến">
+                                            <input type="date" name="shortage_exp_dates[{{ $product->id }}]" value="{{ old('shortage_exp_dates.'.$product->id) }}" class="w-44 border-slate-300 py-1 text-xs" title="Hạn sử dụng dự kiến">
+                                            <span class="block text-[10px] text-slate-500">Thông tin đề xuất; QA xác nhận lô chính thức.</span>
+                                        </td>
                                     </tr>
                                 @empty
-                                    <tr><td colspan="7" class="p-4 text-center text-slate-500">Không còn nhu cầu thiếu chưa được đưa vào kế hoạch bù.</td></tr>
+                                    <tr><td colspan="8" class="p-4 text-center text-slate-500">Không còn nhu cầu thiếu chưa được đưa vào kế hoạch bù.</td></tr>
                                 @endforelse
                             </tbody>
                         </table>
@@ -90,7 +96,14 @@
                         @forelse($plans as $plan)
                             <tr class="align-top">
                                 <td class="p-2.5"><strong class="font-mono">{{ $plan->plan_code }}</strong><span class="block text-[10px] text-slate-500">{{ $plan->created_at->format('d/m/Y H:i') }}</span></td>
-                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name }} · {{ $line->ppcb?->ten_ppcb ?? 'PPCB mặc định' }} · {{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</div>@endforeach</td>
+                                <td class="p-2.5">
+                                    @foreach($plan->lines as $line)
+                                        <div>{{ $line->product->name }} · {{ $line->ppcb?->ten_ppcb ?? 'PPCB mặc định' }} · {{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</div>
+                                        @if($line->proposed_batch_number)
+                                            <span class="block text-[10px] text-slate-500">Lô dự kiến {{ $line->proposed_batch_number }} · NSX {{ $line->proposed_mfg_date?->format('d/m/Y') ?? '---' }} · HSD {{ $line->proposed_exp_date?->format('d/m/Y') ?? '---' }}</span>
+                                        @endif
+                                    @endforeach
+                                </td>
                                 <td class="p-2.5">@foreach($plan->lines as $line)@foreach($line->demands as $demand)<span class="mr-1 inline-block font-mono">{{ $demand->orderItem->order->order_code ?? '---' }}</span>@endforeach @endforeach</td>
                                 <td class="p-2.5">{{ ['pending_approval' => 'Chờ duyệt', 'approved' => 'Đã duyệt / đang sản xuất', 'rejected' => 'Đã trả chỉnh sửa'][$plan->status] ?? $plan->status }}@if($plan->rejection_reason)<span class="block text-[10px] text-rose-700">{{ $plan->rejection_reason }}</span>@endif</td>
                             </tr>
@@ -126,6 +139,9 @@
                     <option value="{{ $ppcb->id }}">{{ $ppcb->ma ? $ppcb->ma.' · ' : '' }}{{ $ppcb->ten_ppcb }}</option>
                 @endforeach
             </select>
+            <input data-extra-batch name="" type="text" maxlength="255" placeholder="Số lô dự kiến" class="w-full min-w-0 text-[11px] font-mono border-slate-300 rounded-none">
+            <input data-extra-mfg name="" type="date" title="Ngày sản xuất dự kiến" class="w-full min-w-0 text-[11px] border-slate-300 rounded-none">
+            <input data-extra-exp name="" type="date" title="Hạn sử dụng dự kiến" class="w-full min-w-0 text-[11px] border-slate-300 rounded-none">
             <div class="flex min-w-0 items-center gap-1">
                 <input data-extra-quantity name="" type="number" min="0.0001" step="0.0001" placeholder="Số lượng" required class="w-full min-w-0 text-right text-[11px] font-mono border-slate-300 rounded-none">
                 <button type="button" data-remove-extra aria-label="Xóa sản phẩm" title="Xóa sản phẩm" class="shrink-0 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-50">X</button>
@@ -167,6 +183,9 @@
                 product.name = `extra_lines[${lineIndex}][product_id]`;
                 row.querySelector('[data-extra-ppcb]').name = `extra_lines[${lineIndex}][ppcb_id]`;
                 row.querySelector('[data-extra-quantity]').name = `extra_lines[${lineIndex}][planned_quantity]`;
+                row.querySelector('[data-extra-batch]').name = `extra_lines[${lineIndex}][proposed_batch_number]`;
+                row.querySelector('[data-extra-mfg]').name = `extra_lines[${lineIndex}][proposed_mfg_date]`;
+                row.querySelector('[data-extra-exp]').name = `extra_lines[${lineIndex}][proposed_exp_date]`;
                 classification.addEventListener('change', () => filterProducts(row, true));
                 product.addEventListener('change', () => {
                     ppcb.value = product.selectedOptions[0]?.dataset.ppcbId || '';

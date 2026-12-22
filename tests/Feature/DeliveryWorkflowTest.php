@@ -124,15 +124,16 @@ class DeliveryWorkflowTest extends TestCase
     {
         $planning = User::factory()->create(['role' => 'planning']);
         $warehouse = User::factory()->create(['role' => 'warehouse']);
+        $production = User::factory()->create(['role' => 'production']);
         $sales = User::factory()->create(['role' => 'sales']);
         [$order] = $this->packedOrder();
-        $order->update(['warehouse_packed_at' => null]);
+        $order->update(['production_packaged_at' => null]);
         $item = $order->items()->sole();
 
         $this->actingAs($planning)->get(route('delivery-planning.index'))->assertOk()->assertDontSee($order->order_code);
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), $this->vehiclePayload())->assertSessionHas('error');
         $this->actingAs($sales)->get(route('delivery-tracking.index'))->assertOk()->assertDontSee($order->order_code);
-        $this->actingAs($warehouse)->post(route('warehouse.sales-orders.confirm', $order), ['items' => [$item->id => 4]])->assertSessionHas('success');
+        $this->actingAs($production)->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 4]])->assertSessionHas('success');
         $this->actingAs($planning)->get(route('delivery-planning.index'))->assertOk()->assertSee($order->order_code);
         $this->actingAs($warehouse)->post(route('warehouse.sales-orders.ship', $order))->assertSessionHas('error');
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), $this->vehiclePayload())->assertSessionHas('success');
@@ -431,7 +432,7 @@ class DeliveryWorkflowTest extends TestCase
             'province_city' => 'Hà Nội',
             'status' => 'ready_to_ship',
             'qa_confirmed_at' => now(),
-            'warehouse_packed_at' => now(),
+            'production_packaged_at' => now(),
         ]);
         $item = $order->items()->create([
             'product_id' => $product->id,
@@ -457,6 +458,7 @@ class DeliveryWorkflowTest extends TestCase
         $order->update([
             'status' => 'completed',
             'warehouse_packed_at' => null,
+            'production_packaged_at' => null,
             'warehouse_confirmed_at' => now(),
         ]);
 

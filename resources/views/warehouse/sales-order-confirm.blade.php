@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-3">
             <div>
-                <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">{{ $order->warehouse_packed_at ? 'Xác nhận gửi hàng' : 'Kho đóng hàng' }}</h2>
+                <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">{{ $isPackedForShipment ? 'Xác nhận gửi hàng' : ($order->order_type === 'DLT' ? 'Kho đóng hàng DLT' : 'Chờ Sản xuất đóng hàng') }}</h2>
                 <p class="mt-1 text-xs text-slate-500">Đơn {{ $order->order_code }} · {{ $order->customer->name ?? '---' }}</p>
             </div>
             <a href="{{ route('warehouse.sales-orders') }}" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300">Quay lại</a>
@@ -41,11 +41,11 @@
                     · Lái xe: {{ $openAssignment->driver_label }}{{ $openAssignment->driver_phone ? ' · '.$openAssignment->driver_phone : '' }}
                     · Ngày giao: {{ $openAssignment->scheduled_date->format('d/m/Y') }}
                 @else
-                    <span class="font-semibold text-rose-700">{{ $order->warehouse_packed_at ? 'Chưa phân bổ xe sau lần đóng hàng này' : 'Kế hoạch điều xe sau khi Kho đóng hàng' }}</span>
+                    <span class="font-semibold text-rose-700">{{ $isPackedForShipment ? 'Chưa phân bổ xe sau lần đóng hàng này' : ($order->order_type === 'DLT' ? 'Kế hoạch điều xe sau khi Kho đóng hàng DLT' : 'Kế hoạch điều xe sau khi Sản xuất xác nhận đóng hàng') }}</span>
                 @endif
             </div>
 
-            @if($order->warehouse_packed_at)
+            @if($isPackedForShipment)
                 <div class="bg-white border border-slate-300">
                     <div class="p-3 bg-slate-100 border-b border-slate-300">
                         <h3 class="text-xs font-bold uppercase text-slate-700">Hàng đã đóng, chờ xác nhận gửi</h3>
@@ -94,57 +94,16 @@
                     </form>
                     @endif
                 </div>
+            @elseif($order->order_type !== 'DLT')
+                <div class="border border-blue-200 bg-blue-50 p-4 text-xs text-blue-900">
+                    <p class="font-bold">Đơn hàng đang chờ Sản xuất đóng hàng theo đơn.</p>
+                    <p class="mt-1">Sau khi Sản xuất xác nhận số lượng đóng, Kế hoạch sẽ phân bổ xe. Kho quay lại đây để xác nhận đã gửi và ghi nhận xuất kho.</p>
+                </div>
             @else
-            @if($canManageWarehouse)
-            <form method="POST" action="{{ route('warehouse.sales-orders.confirm', $order) }}" class="bg-white border border-slate-300">
-                @csrf
-                <div class="p-3 bg-slate-100 border-b border-slate-300">
-                    <h3 class="text-xs font-bold uppercase text-slate-700">Đối chiếu lô đã giữ và số lượng đóng hàng</h3>
+                <div class="border border-slate-300 bg-white p-3 text-xs text-slate-600">
+                    Đơn dược liệu thô được đóng theo lô nguyên liệu tại
+                    <a href="{{ route('warehouse.material-issues') }}" class="font-semibold text-blue-700 underline">Kho → Đóng hàng DLT</a>.
                 </div>
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left border-collapse text-xs">
-                        <thead>
-                            <tr class="bg-slate-200/80 border-b border-slate-300 text-[10px] uppercase text-slate-700">
-                                <th class="p-2.5 border-r">Sản phẩm</th>
-                                <th class="p-2.5 border-r">Số lô</th>
-                                <th class="p-2.5 border-r text-right">SL theo đơn</th>
-                                <th class="p-2.5 border-r text-right">Thành phẩm dự kiến</th>
-                                <th class="p-2.5 w-40">SL đóng hàng đợt này</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-200">
-                            @foreach($order->items as $item)
-                                <tr>
-                                    <td class="p-2.5 border-r font-semibold">{{ $item->product->name ?? 'Sản phẩm' }}<span class="block text-[10px] font-normal text-slate-500">{{ $item->product->sku ?? '' }} · {{ $item->product->unit ?? '' }}</span></td>
-                                    <td class="p-2.5 border-r">
-                                        @forelse($item->lotAllocations->where('status', 'reserved') as $allocation)
-                                            @if($allocation->supplierBatch)<div class="font-mono">Lô NCC: {{ $allocation->supplierBatch->batch_number }} · còn giữ {{ number_format($allocation->reserved_quantity - $allocation->shipped_quantity, 2) }}</div>@endif
-                                            @if($allocation->finishedBatch)<div class="font-mono">Lô nội bộ: {{ $allocation->finishedBatch->batch_number }} · còn giữ {{ number_format($allocation->reserved_quantity - $allocation->shipped_quantity, 2) }}</div>@endif
-                                        @empty
-                                            <span class="text-rose-600">Chưa có lô được giữ</span>
-                                        @endforelse
-                                    </td>
-                                    <td class="p-2.5 border-r text-right font-mono">{{ number_format($item->quantity, 2) }}</td>
-                                    <td class="p-2.5 border-r text-right font-mono">{{ $item->finished_quantity !== null ? number_format($item->finished_quantity, 2) : '---' }}</td>
-                                    <td class="p-2.5">
-                                        @php
-                                            $availableToShip = $item->lotAllocations->where('status', 'reserved')->sum(fn ($allocation) => (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity);
-                                        @endphp
-                                        @php $remainingOrderQuantity = max(0, (float) $item->quantity - (float) $item->actual_quantity); @endphp
-                                        <input type="number" name="items[{{ $item->id }}]" value="{{ old('items.'.$item->id, min($availableToShip, $remainingOrderQuantity)) }}" min="0" max="{{ min($availableToShip, $remainingOrderQuantity) }}" step="0.01" required class="w-full text-xs text-right border-slate-300 rounded-none font-mono" aria-label="Số lượng đóng hàng đợt này {{ $item->product->name ?? '' }}">
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </table>
-                </div>
-                <div class="p-3 border-t border-slate-200 flex justify-end">
-                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white text-xs font-bold uppercase hover:bg-blue-700" data-confirm="{{ 'Ghi nhận đóng hàng? Tồn kho chỉ được trừ sau khi xác nhận đã gửi.' }}">Xác nhận đóng hàng</button>
-                </div>
-            </form>
-            @else
-                <p class="border border-slate-300 bg-white p-3 text-xs text-slate-500">Chỉ xem. Quyền xác nhận đóng hàng thuộc bộ phận Kho.</p>
-            @endif
             @endif
         </div>
     </div>

@@ -20,8 +20,8 @@
                         <div><strong class="font-mono text-blue-700">{{ $plan->plan_code }}</strong><span class="ml-2 text-[10px] text-slate-500">Lập {{ $plan->created_at->format('d/m/Y H:i') }} bởi {{ $plan->creator->name ?? '---' }}</span></div>
                         @if($canApprovePlans)
                             <div class="flex flex-wrap items-center gap-2">
-                                <form method="POST" action="{{ route('production-makeup-plans.approve', $plan) }}" data-confirm="{{ 'Duyệt kế hoạch và tạo lệnh sản xuất cho từng sản phẩm?' }}">@csrf<button class="px-3 py-1.5 bg-emerald-600 text-[10px] font-bold uppercase text-white hover:bg-emerald-700">Duyệt / tạo lệnh</button></form>
-                                <form method="POST" action="{{ route('production-makeup-plans.reject', $plan) }}" class="flex items-center gap-1">@csrf<input name="reason" required maxlength="1000" placeholder="Lý do trả" class="w-48 text-xs border-slate-300 rounded-none py-1"><button class="px-3 py-1.5 bg-rose-600 text-[10px] font-bold uppercase text-white hover:bg-rose-700">Trả sửa</button></form>
+                                <form method="POST" action="{{ route('production-makeup-plans.approve', $plan) }}" class="director-approval-action" data-confirm="{{ 'Duyệt kế hoạch và tạo lệnh sản xuất cho từng sản phẩm?' }}">@csrf<button class="px-3 py-1.5 bg-emerald-600 text-[10px] font-bold uppercase text-white hover:bg-emerald-700">Duyệt / tạo lệnh</button></form>
+                                <form method="POST" action="{{ route('production-makeup-plans.reject', $plan) }}" class="director-approval-action flex items-center gap-1">@csrf<input name="reason" required maxlength="1000" placeholder="Lý do trả" class="w-48 text-xs border-slate-300 rounded-none py-1"><button class="px-3 py-1.5 bg-rose-600 text-[10px] font-bold uppercase text-white hover:bg-rose-700">Trả sửa</button></form>
                             </div>
                         @endif
                     </div>

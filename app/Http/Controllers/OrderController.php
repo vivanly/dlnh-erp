@@ -5,13 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Ppcb;
+use App\Models\Product;
 use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionMakeupPlan;
+use App\Models\SalesOrderChangeRequest;
 use App\Models\SalesOrderLotAllocation;
+use App\Models\User;
 use Carbon\Carbon;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -29,7 +33,7 @@ class OrderController extends Controller
     {
         $query = Order::with('customer', 'items.lotAllocations')->latest();
 
-        $query = Order::with(['customer', 'items.lotAllocations', 'productionOrders'])->latest();
+        $query = Order::with(['customer', 'items.lotAllocations', 'productionOrders', 'salesApprover'])->latest();
         if ($request->filled('search')) {
             $search = trim($request->input('search'));
             $query->where(function ($q) use ($search) {
@@ -73,12 +77,68 @@ class OrderController extends Controller
         return $user && $user->canApproveSalesOrder();
     }
 
+    private function salesApproverOptions(): array
+    {
+        $users = User::with('department')
+            ->where(function ($query) {
+                $query->whereIn('role', ['sales_director', 'bidding_director'])
+                    ->orWhereHas('department', fn ($departmentQuery) => $departmentQuery->whereIn('code', ['KINH-DOANH', 'THAU']));
+            })
+            ->orderBy('id')
+            ->get();
+
+        return [
+            'business' => $users->first(fn (User $user) => $this->salesChannelForApprover($user) === 'business'),
+            'tender' => $users->first(fn (User $user) => $this->salesChannelForApprover($user) === 'tender'),
+        ];
+    }
+
+    private function salesChannelForApprover(User $user): ?string
+    {
+        if ($user->isITDepartment()) {
+            return null;
+        }
+        if ($user->isBiddingDirector()) {
+            return 'tender';
+        }
+        if ($user->isSalesDirector()) {
+            return 'business';
+        }
+
+        return null;
+    }
+
+    private function resolveSalesApprover(array $validated): array
+    {
+        $approver = User::with('department')->findOrFail((int) $validated['sales_approver_id']);
+        $channel = $this->salesChannelForApprover($approver);
+        if ($channel === null) {
+            throw ValidationException::withMessages([
+                'sales_approver_id' => 'Chọn Giám đốc Điều hành hoặc Giám đốc Chuyên môn làm người duyệt.',
+            ]);
+        }
+
+        return [$approver, $channel];
+    }
+
+    private function canActOnSalesOrder(Order $order, $user): bool
+    {
+        return $this->canApproveSalesOrder($user)
+            && ($this->isItOrAdmin($user)
+                || $order->sales_approver_id === null
+                || (int) $order->sales_approver_id === (int) $user->id);
+    }
+
     public function salesApprovalQueue(Request $request)
     {
-        abort_unless($this->canApproveSalesOrder(auth()->user()), 403);
+        $user = auth()->user();
+        abort_unless($this->canApproveSalesOrder($user), 403);
 
-        $orders = Order::with(['customer', 'items.product.ppcb', 'items.rawMaterial', 'items.ppcb'])
+        $orders = Order::with(['customer', 'items.product.ppcb', 'items.rawMaterial', 'items.ppcb', 'salesApprover'])
             ->where('status', 'pending_sales_approval')
+            ->when(! $this->isItOrAdmin($user), fn ($query) => $query->where(fn ($approverQuery) => $approverQuery
+                ->whereNull('sales_approver_id')
+                ->orWhere('sales_approver_id', $user->id)))
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {
@@ -100,13 +160,14 @@ class OrderController extends Controller
 
     public function approveSalesOrder(Order $order)
     {
-        abort_unless($this->canApproveSalesOrder(auth()->user()), 403);
+        abort_unless($this->canActOnSalesOrder($order, auth()->user()), 403);
 
         try {
             DB::transaction(function () use ($order) {
                 $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canActOnSalesOrder($lockedOrder, auth()->user()), 403);
                 if ($lockedOrder->status !== 'pending_sales_approval') {
-                    throw new DomainException('Đơn hàng không còn chờ Giám đốc Kinh doanh duyệt.');
+                    throw new DomainException('Đơn hàng không còn chờ người duyệt được chọn.');
                 }
                 if ($lockedOrder->items()->count() === 0) {
                     throw new DomainException('Không thể duyệt đơn hàng chưa có dòng sản phẩm.');
@@ -125,7 +186,7 @@ class OrderController extends Controller
 
         return back()->with('success', $order->order_type === 'DLT'
             ? 'Đã duyệt đơn dược liệu thô; đơn được chuyển sang Kho xuất hàng.'
-            : 'Đã duyệt đơn bán; đơn được chuyển sang Kho xác nhận tồn.');
+            : 'Đã duyệt '.$order->sales_channel_label.'; đơn được chuyển sang Kho xác nhận tồn.');
     }
 
     public function submitSalesOrder(Order $order)
@@ -154,19 +215,24 @@ class OrderController extends Controller
             return back()->with('error', $exception->getMessage());
         }
 
-        return back()->with('success', 'Đã gửi đơn hàng lên Giám đốc Kinh doanh duyệt.');
+        $order->loadMissing('salesApprover');
+
+        return back()->with('success', $order->salesApprover
+            ? 'Đã gửi '.$order->sales_channel_label.' cho '.$order->salesApprover->name.' duyệt.'
+            : 'Đã gửi đơn hàng cho người duyệt.');
     }
 
     public function rejectSalesOrder(Request $request, Order $order)
     {
-        abort_unless($this->canApproveSalesOrder(auth()->user()), 403);
+        abort_unless($this->canActOnSalesOrder($order, auth()->user()), 403);
         $validated = $request->validate(['reason' => 'required|string|max:1000']);
 
         try {
             DB::transaction(function () use ($order, $validated) {
                 $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canActOnSalesOrder($lockedOrder, auth()->user()), 403);
                 if ($lockedOrder->status !== 'pending_sales_approval') {
-                    throw new DomainException('Đơn hàng không còn chờ Giám đốc Kinh doanh duyệt.');
+                    throw new DomainException('Đơn hàng không còn chờ người duyệt được chọn.');
                 }
 
                 $lockedOrder->update([
@@ -179,6 +245,456 @@ class OrderController extends Controller
         }
 
         return back()->with('success', 'Đã từ chối đơn bán và lưu lý do.');
+    }
+
+    private function canRequestSalesOrderChange(Order $order, $user): bool
+    {
+        return $user
+            && $order->sales_approved_at !== null
+            && $order->status !== 'cancelled'
+            && $order->status !== 'completed'
+            && (method_exists($user, 'isSalesDepartment') && $user->isSalesDepartment()
+                || $this->isItOrAdmin($user));
+    }
+
+    private function salesOrderChangeSnapshot(Order $order): array
+    {
+        $order->loadMissing(['customer', 'items.product', 'items.rawMaterial', 'items.ppcb']);
+
+        return [
+            'header' => [
+                'customer_id' => $order->customer_id,
+                'order_type' => $order->order_type,
+                'order_date' => $order->order_date,
+                'delivery_date' => $order->delivery_date,
+                'province_city' => $order->province_city,
+                'contact_person' => $order->contact_person,
+                'notes' => $order->notes,
+                'status' => $order->status,
+            ],
+            'items' => $order->items->map(fn ($item) => [
+                'id' => $item->id,
+                'product_id' => $item->product_id,
+                'raw_material_id' => $item->raw_material_id,
+                'quantity' => (float) $item->quantity,
+                'packaging_spec' => $item->packaging_spec,
+                'finished_quantity' => (float) $item->finished_quantity,
+                'ppcb_id' => $item->ppcb_id,
+                'notes' => $item->notes,
+            ])->values()->all(),
+        ];
+    }
+
+    public function requestSalesOrderChange(Request $request, Order $order)
+    {
+        $user = auth()->user();
+        abort_unless($this->canRequestSalesOrderChange($order, $user), 403);
+
+        $validated = $request->validate([
+            'request_type' => ['required', 'in:adjust,cancel'],
+            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'delivery_date' => ['nullable', 'required_if:request_type,adjust', 'date'],
+            'province_city' => ['nullable', 'required_if:request_type,adjust', 'string', 'max:255'],
+            'contact_person' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'quantities' => ['nullable', 'array'],
+            'quantities.*' => ['required', 'numeric', 'min:0.01'],
+            'packaging_specs' => ['nullable', 'array'],
+            'packaging_specs.*' => ['nullable', 'numeric', 'min:0'],
+            'finished_quantities' => ['nullable', 'array'],
+            'finished_quantities.*' => ['nullable', 'numeric', 'min:0'],
+            'item_notes' => ['nullable', 'array'],
+            'item_notes.*' => ['nullable', 'string', 'max:500'],
+            'removed_items' => ['nullable', 'array'],
+            'removed_items.*' => ['required', 'integer', 'exists:order_items,id'],
+            'new_items' => ['nullable', 'array'],
+            'new_items.*.product_id' => ['required', 'integer', 'exists:products,id'],
+            'new_items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'new_items.*.packaging_spec' => ['nullable', 'numeric', 'min:0'],
+            'new_items.*.finished_quantity' => ['nullable', 'numeric', 'min:0'],
+            'new_items.*.ppcb_id' => ['nullable', 'integer', 'exists:ppcb,id'],
+            'new_items.*.notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        if ($order->changeRequests()->where('status', 'pending')->exists()) {
+            return back()->with('error', 'Đơn này đang có yêu cầu điều chỉnh/hủy chờ duyệt.');
+        }
+
+        $advancedStatuses = [
+            'processing',
+            'ready_to_ship',
+            'completed',
+            'cancelled',
+            'waiting_finished_goods_receipt',
+        ];
+        if (in_array($order->status, $advancedStatuses, true)) {
+            return back()->with('error', 'Đơn đã vào giai đoạn sản xuất/giao hàng hoặc đã kết thúc, không thể điều chỉnh bằng luồng này.');
+        }
+
+        if ($validated['request_type'] === 'adjust'
+            && $order->items()->whereHas('lotAllocations', fn ($query) => $query->where('status', 'reserved'))->exists()) {
+            return back()->with('error', 'Đơn đã giữ lô/kho. Hãy giải phóng hàng giữ trước khi điều chỉnh số lượng.');
+        }
+        $original = $this->salesOrderChangeSnapshot($order);
+        $proposed = null;
+        if ($validated['request_type'] === 'adjust') {
+            $proposed = $original;
+            $proposed['header']['delivery_date'] = $validated['delivery_date'];
+            $proposed['header']['province_city'] = $validated['province_city'];
+            $proposed['header']['contact_person'] = $validated['contact_person'] ?? null;
+            $proposed['header']['notes'] = $validated['notes'] ?? null;
+            $removedIds = array_map('intval', $validated['removed_items'] ?? []);
+            $validExistingIds = $original['items'] ? array_map(fn ($item) => (int) $item['id'], $original['items']) : [];
+            if (array_diff($removedIds, $validExistingIds)) {
+                return back()->with('error', 'Danh sách dòng sản phẩm xóa không thuộc đơn này.');
+            }
+            foreach ($proposed['items'] as &$item) {
+                $itemId = (string) $item['id'];
+                if (in_array((int) $itemId, $removedIds, true)) {
+                    $item['_removed'] = true;
+                    continue;
+                }
+                if (array_key_exists($itemId, $validated['quantities'] ?? [])) {
+                    $item['quantity'] = (float) $validated['quantities'][$itemId];
+                }
+                if (array_key_exists($itemId, $validated['packaging_specs'] ?? [])) {
+                    $item['packaging_spec'] = $validated['packaging_specs'][$itemId] === null
+                        ? null
+                        : (float) $validated['packaging_specs'][$itemId];
+                }
+                if (array_key_exists($itemId, $validated['finished_quantities'] ?? [])) {
+                    $item['finished_quantity'] = $validated['finished_quantities'][$itemId] === null
+                        ? null
+                        : (float) $validated['finished_quantities'][$itemId];
+                }
+                if (array_key_exists($itemId, $validated['item_notes'] ?? [])) {
+                    $item['notes'] = $validated['item_notes'][$itemId] ?: null;
+                }
+            }
+            unset($item);
+            $proposed['items'] = array_values(array_filter(
+                $proposed['items'],
+                fn (array $item) => empty($item['_removed']),
+            ));
+            foreach ($validated['new_items'] ?? [] as $newItem) {
+                $proposed['items'][] = [
+                    'id' => null,
+                    'product_id' => (int) $newItem['product_id'],
+                    'raw_material_id' => null,
+                    'quantity' => (float) $newItem['quantity'],
+                    'packaging_spec' => isset($newItem['packaging_spec']) ? (float) $newItem['packaging_spec'] : null,
+                    'finished_quantity' => isset($newItem['finished_quantity']) ? (float) $newItem['finished_quantity'] : null,
+                    'ppcb_id' => isset($newItem['ppcb_id']) ? (int) $newItem['ppcb_id'] : null,
+                    'notes' => $newItem['notes'] ?? null,
+                ];
+            }
+        }
+
+        SalesOrderChangeRequest::create([
+            'order_id' => $order->id,
+            'change_code' => 'SOC-'.now()->format('YmdHis').'-'.strtoupper(substr(bin2hex(random_bytes(3)), 0, 6)),
+            'request_type' => $validated['request_type'],
+            'status' => 'pending',
+            'reason' => trim($validated['reason']),
+            'original_snapshot' => $original,
+            'proposed_snapshot' => $proposed,
+            'requested_by' => $user->id,
+        ]);
+
+        return back()->with('success', 'Đã gửi yêu cầu điều chỉnh/hủy đơn bán chờ duyệt.');
+    }
+
+    public function approveSalesOrderChange(SalesOrderChangeRequest $changeRequest)
+    {
+        $user = auth()->user();
+        abort_unless($this->canApproveSalesOrder($user), 403);
+
+        try {
+            DB::transaction(function () use ($changeRequest, $user) {
+                $request = SalesOrderChangeRequest::whereKey($changeRequest->id)->lockForUpdate()->firstOrFail();
+                if ($request->status !== 'pending') {
+                    throw new DomainException('Yêu cầu điều chỉnh/hủy không còn chờ duyệt.');
+                }
+
+                $order = Order::with('items.lotAllocations')->whereKey($request->order_id)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canActOnSalesOrder($order, $user), 403);
+                abort_unless($order->sales_approved_at !== null, 403);
+
+                $blockedStatuses = [
+                    'processing',
+                    'ready_to_ship',
+                    'completed',
+                    'cancelled',
+                    'waiting_finished_goods_receipt',
+                ];
+                if (in_array($order->status, $blockedStatuses, true)) {
+                    throw new DomainException('Đơn đã vào giai đoạn không thể điều chỉnh/hủy bằng luồng này.');
+                }
+
+                if ($request->request_type === 'cancel') {
+                    $order->loadMissing(['items.makeupPlanDemands.line.plan', 'items.makeupPlanDemands.line.productionOrder']);
+                    $lineIdsToCheck = [];
+                    foreach ($order->items as $item) {
+                        foreach ($item->makeupPlanDemands as $demand) {
+                            $line = $demand->line;
+                            if ($line && $line->productionOrder()->exists()) {
+                                $productionOrder = $line->productionOrder;
+                                if ($productionOrder->materials_issued_at
+                                    || $productionOrder->production_started_at
+                                    || $productionOrder->status === 'processing'
+                                    || $productionOrder->finishedBatches()->exists()) {
+                                    throw new DomainException('Lệnh sản xuất đã bắt đầu hoặc đã phát sinh thành phẩm; không thể hủy đơn bằng luồng này.');
+                                }
+                            }
+                            $lineIdsToCheck[] = $demand->production_makeup_plan_line_id;
+                            if ($line) {
+                                $line->update([
+                                    'planned_quantity' => max(
+                                        0,
+                                        (float) $line->planned_quantity - (float) $demand->planned_quantity
+                                    ),
+                                ]);
+                            }
+                            $demand->delete();
+                        }
+                    }
+
+                    foreach (array_unique($lineIdsToCheck) as $lineId) {
+                        $line = \App\Models\ProductionMakeupPlanLine::with('plan')->find($lineId);
+                        if (! $line) {
+                            continue;
+                        }
+                        if ($line->productionOrder()->exists()) {
+                            throw new DomainException('Dòng kế hoạch sản xuất đã mở lệnh; không thể hủy đơn.');
+                        }
+                        if (! $line->demands()->exists()) {
+                            $plan = $line->plan;
+                            $productionOrder = $line->productionOrder;
+                            if ($productionOrder) {
+                                if ($productionOrder->materials_issued_at
+                                    || $productionOrder->production_started_at
+                                    || $productionOrder->status === 'processing'
+                                    || $productionOrder->finishedBatches()->exists()) {
+                                    throw new DomainException('Lệnh tham chiếu nhu cầu đã bắt đầu hoặc đã nhập thành phẩm; không thể hủy đơn.');
+                                }
+                                $productionOrder->delete();
+                            }
+                            $line->delete();
+                            if ($plan && ! $plan->lines()->exists()) {
+                                $plan->delete();
+                            }
+                        }
+                    }
+
+                    SalesOrderLotAllocation::whereIn('order_item_id', $order->items()->pluck('id'))
+                        ->where('status', 'reserved')
+                        ->update(['status' => 'cancelled']);
+                    $order->update([
+                        'status' => 'cancelled',
+                        'warehouse_confirmed_at' => null,
+                        'warehouse_stock_checked_at' => null,
+                        'warehouse_stock_checked_by' => null,
+                        'qa_confirmed_at' => null,
+                    ]);
+                } else {
+                    if ($order->items()->whereHas('lotAllocations', fn ($query) => $query->where('status', 'reserved'))->exists()) {
+                        throw new DomainException('Đơn đã giữ lô/kho. Hãy giải phóng hàng giữ trước khi điều chỉnh số lượng.');
+                    }
+                    $proposed = $request->proposed_snapshot;
+                    if (! is_array($proposed) || ! isset($proposed['header'], $proposed['items'])) {
+                        throw new DomainException('Yêu cầu điều chỉnh không có dữ liệu thay đổi hợp lệ.');
+                    }
+                    $order->update([
+                        'delivery_date' => $proposed['header']['delivery_date'] ?? $order->delivery_date,
+                        'province_city' => $proposed['header']['province_city'] ?? $order->province_city,
+                        'contact_person' => $proposed['header']['contact_person'] ?? null,
+                        'notes' => $proposed['header']['notes'] ?? null,
+                        'warehouse_confirmed_at' => null,
+                        'warehouse_stock_checked_at' => null,
+                        'warehouse_stock_checked_by' => null,
+                        'qa_confirmed_at' => null,
+                    ]);
+                    $proposedExistingIds = collect($proposed['items'])
+                        ->pluck('id')
+                        ->filter()
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+                    $originalSnapshotIds = collect($request->original_snapshot['items'] ?? [])
+                        ->pluck('id')
+                        ->filter()
+                        ->map(fn ($id) => (int) $id)
+                        ->all();
+                    foreach (array_diff($originalSnapshotIds, $proposedExistingIds) as $removedItemId) {
+                        $removedItem = $order->items()->whereKey($removedItemId)->first();
+                        if (! $removedItem) {
+                            continue;
+                        }
+                        if ($removedItem->labelPrints()->exists()) {
+                            throw new DomainException('Không thể xóa dòng đã có lịch sử in nhãn.');
+                        }
+                        if ($removedItem->lotAllocations()->where('status', 'reserved')->exists()) {
+                            throw new DomainException('Không thể xóa dòng đã giữ lô/kho.');
+                        }
+                        $lineIdsToCheck = [];
+                        foreach ($removedItem->makeupPlanDemands()->with('line.plan', 'line.productionOrder')->lockForUpdate()->get() as $demand) {
+                            $line = $demand->line;
+                            if ($line) {
+                                if ($line->productionOrder && ($line->productionOrder->materials_issued_at
+                                    || $line->productionOrder->production_started_at
+                                    || $line->productionOrder->finishedBatches()->exists())) {
+                                    throw new DomainException('Dòng sản phẩm đã vào kế hoạch/lệnh đã phát hành; không thể xóa bằng luồng này.');
+                                }
+                                $line->update([
+                                    'planned_quantity' => max(0, (float) $line->planned_quantity - (float) $demand->planned_quantity),
+                                ]);
+                                $lineIdsToCheck[] = $line->id;
+                            }
+                            $demand->delete();
+                        }
+                        foreach (array_unique($lineIdsToCheck) as $lineId) {
+                            $line = \App\Models\ProductionMakeupPlanLine::with('plan', 'productionOrder')->find($lineId);
+                            if (! $line || $line->demands()->exists()) {
+                                continue;
+                            }
+                            $productionOrder = $line->productionOrder;
+                            if ($productionOrder) {
+                                $productionOrder->delete();
+                            }
+                            $plan = $line->plan;
+                            $line->delete();
+                            if ($plan && ! $plan->lines()->exists()) {
+                                $plan->delete();
+                            }
+                        }
+                        $removedItem->delete();
+                    }
+
+                    foreach ($proposed['items'] as $proposedItem) {
+                        $item = ! empty($proposedItem['id'])
+                            ? $order->items()->whereKey($proposedItem['id'])->first()
+                            : null;
+                        $payload = [
+                            'quantity' => (float) $proposedItem['quantity'],
+                            'packaging_spec' => $proposedItem['packaging_spec'] ?? null,
+                            'finished_quantity' => $proposedItem['finished_quantity'] ?? null,
+                            'ppcb_id' => $proposedItem['ppcb_id'] ?? null,
+                            'notes' => $proposedItem['notes'] ?? null,
+                        ];
+                        if (! $item && empty($proposedItem['id'])) {
+                            $order->items()->create([
+                                'product_id' => (int) $proposedItem['product_id'],
+                                ...$payload,
+                            ]);
+                            continue;
+                        }
+                        if ($item) {
+                            $oldQuantity = (float) $item->quantity;
+                            $newQuantity = (float) $proposedItem['quantity'];
+                            $quantityDelta = $newQuantity - $oldQuantity;
+                            $item->update($payload);
+
+                            if (abs($quantityDelta) > 0.0001) {
+                                $lineIdsToCheck = [];
+                                foreach ($item->makeupPlanDemands()->with('line')->lockForUpdate()->get() as $demand) {
+                                    $line = $demand->line;
+                                    if ($line && $line->productionOrder()->exists()) {
+                                        $productionOrder = $line->productionOrder;
+                                        if ($productionOrder->materials_issued_at
+                                            || $productionOrder->production_started_at
+                                            || $productionOrder->status === 'processing'
+                                            || $productionOrder->finishedBatches()->exists()) {
+                                            throw new DomainException('Lệnh đã bắt đầu hoặc đã phát sinh thành phẩm; không thể điều chỉnh lượng đơn bằng luồng này.');
+                                        }
+                                    }
+                                    $oldDemand = (float) $demand->planned_quantity;
+                                    $newDemand = max(0, $oldDemand + $quantityDelta);
+                                    $lineIdsToCheck[] = $demand->production_makeup_plan_line_id;
+
+                                    if ($line) {
+                                        $line->update([
+                                            'planned_quantity' => max(0, (float) $line->planned_quantity + ($newDemand - $oldDemand)),
+                                        ]);
+                                    }
+                                    if ($newDemand <= 0.0001) {
+                                        $demand->delete();
+                                    } else {
+                                        $demand->update([
+                                            'planned_quantity' => $newDemand,
+                                            'allocated_quantity' => min((float) $demand->allocated_quantity, $newDemand),
+                                        ]);
+                                    }
+                                }
+
+                                foreach (array_unique($lineIdsToCheck) as $lineId) {
+                                    $line = \App\Models\ProductionMakeupPlanLine::with('plan')->find($lineId);
+                                    if (! $line) {
+                                        continue;
+                                    }
+                                    if (! $line->demands()->exists()) {
+                                        $plan = $line->plan;
+                                        $productionOrder = $line->productionOrder;
+                                        if ($productionOrder) {
+                                            if ($productionOrder->materials_issued_at
+                                                || $productionOrder->production_started_at
+                                                || $productionOrder->status === 'processing'
+                                                || $productionOrder->finishedBatches()->exists()) {
+                                                throw new DomainException('Lệnh đã bắt đầu hoặc đã phát sinh thành phẩm; không thể điều chỉnh lượng.');
+                                            }
+                                            $productionOrder->delete();
+                                        }
+                                        $line->delete();
+                                        if ($plan && ! $plan->lines()->exists()) {
+                                            $plan->delete();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                $request->update([
+                    'status' => 'approved',
+                    'approved_by' => $user->id,
+                    'approved_at' => now(),
+                    'rejection_reason' => null,
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã duyệt yêu cầu điều chỉnh/hủy đơn bán.');
+    }
+
+    public function rejectSalesOrderChange(Request $request, SalesOrderChangeRequest $changeRequest)
+    {
+        $validated = $request->validate([
+            'rejection_reason' => ['required', 'string', 'min:5', 'max:1000'],
+        ]);
+        $user = auth()->user();
+        abort_unless($this->canApproveSalesOrder($user), 403);
+
+        try {
+            DB::transaction(function () use ($changeRequest, $validated, $user) {
+                $change = SalesOrderChangeRequest::whereKey($changeRequest->id)->lockForUpdate()->firstOrFail();
+                if ($change->status !== 'pending') {
+                    throw new DomainException('Yêu cầu điều chỉnh/hủy không còn chờ duyệt.');
+                }
+                $order = Order::whereKey($change->order_id)->lockForUpdate()->firstOrFail();
+                abort_unless($this->canActOnSalesOrder($order, $user), 403);
+                $change->update([
+                    'status' => 'rejected',
+                    'approved_by' => $user->id,
+                    'rejected_at' => now(),
+                    'rejection_reason' => trim($validated['rejection_reason']),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã từ chối yêu cầu điều chỉnh/hủy.');
     }
 
     public function productionPlanningHistory(Request $request)
@@ -323,8 +839,9 @@ class OrderController extends Controller
         $orderType = request('order_type', 'DL');
         $orderDate = request('order_date', now()->toDateString());
         $suggestedCode = $this->suggestOrderCode($orderType, $orderDate);
+        $salesApprovers = $this->salesApproverOptions();
 
-        return view('orders.create', compact('suggestedCode', 'orderType', 'orderDate'));
+        return view('orders.create', compact('suggestedCode', 'orderType', 'orderDate', 'salesApprovers'));
     }
 
     public function suggestedCode(Request $request)
@@ -365,6 +882,32 @@ class OrderController extends Controller
         $request->merge(['items' => $items]);
     }
 
+    private function validateMixedOrderItems(array $items, string $orderType, string $itemIdKey): void
+    {
+        $allowedClassifications = match ($orderType) {
+            'DLVTCT' => ['DL', 'VTCT'],
+            'DLVT' => ['DL', 'VT'],
+            default => null,
+        };
+        if ($allowedClassifications === null) {
+            return;
+        }
+
+        $productIds = collect($items)->pluck($itemIdKey)->filter()->unique();
+        if ($productIds->isEmpty()) {
+            return;
+        }
+
+        if (Product::whereIn('id', $productIds)
+            ->where(fn ($query) => $query->whereNull('classification')->orWhereNotIn('classification', $allowedClassifications))
+            ->exists()) {
+            $typeLabel = $orderType === 'DLVTCT' ? 'Dược liệu hoặc Vị thuốc cổ truyền' : 'Dược liệu hoặc Vị thuốc';
+            throw ValidationException::withMessages([
+                'items' => 'Đơn này chỉ được chọn sản phẩm thuộc nhóm '.$typeLabel.'.',
+            ]);
+        }
+    }
+
     public function store(Request $request)
     {
         $user = auth()->user();
@@ -374,7 +917,7 @@ class OrderController extends Controller
         $isRawMaterialOrder = $request->input('order_type') === 'DLT';
 
         $validated = $request->validate([
-            'order_code' => ['required', 'string', 'regex:/^(DLT|DLSC|VTCT|TPCN|DL|VT|TCT)[0-9]{6,}$/', 'unique:orders,order_code'],
+            'order_code' => ['required', 'string', 'regex:/^(DLVTCT|DLVT|DLT|DLSC|VTCT|TPCN|DL|VT|TCT)[0-9]{6,}$/', 'unique:orders,order_code'],
             'customer_id' => [
                 'required',
                 'exists:customers,id',
@@ -385,6 +928,7 @@ class OrderController extends Controller
                 },
             ],
             'order_type' => 'required|in:'.implode(',', Order::TYPE_CODES),
+            'sales_approver_id' => 'required|integer|exists:users,id',
             'order_date' => 'required|date',
             'delivery_date' => 'required|date',
             'province_city' => 'required|string',
@@ -400,6 +944,8 @@ class OrderController extends Controller
             'items.*.ppcb_id' => 'nullable|exists:ppcb,id',
             'items.*.notes' => 'nullable|string|max:500',
         ]);
+        [$salesApprover, $salesChannel] = $this->resolveSalesApprover($validated);
+        $this->validateMixedOrderItems($validated['items'], $validated['order_type'], 'item_id');
 
         $expectedCodePrefix = $validated['order_type'].Carbon::parse($validated['order_date'])->format('ym');
         if (! preg_match('/^'.preg_quote($expectedCodePrefix, '/').'[0-9]{4,}$/', $validated['order_code'])) {
@@ -417,6 +963,8 @@ class OrderController extends Controller
                 'order_code' => $validated['order_code'],
                 'customer_id' => $validated['customer_id'],
                 'order_type' => $validated['order_type'],
+                'sales_channel' => $salesChannel,
+                'sales_approver_id' => $salesApprover->id,
                 'order_date' => $validated['order_date'],
                 'delivery_date' => $validated['delivery_date'],
                 'province_city' => $validated['province_city'],
@@ -488,14 +1036,22 @@ class OrderController extends Controller
             'stockIssues',
             'deliveryConfirmedBy',
             'lockedBy',
+            'salesApprover',
             'productionOrders.finishedBatches',
+            'changeRequests.requester',
+            'changeRequests.approver',
         ])->findOrFail($id);
         $canManageLockedOrders = $this->isItOrAdmin(auth()->user());
         $orderProgress = $progressTimeline->build($order);
 
         $stockIssues = $order->stockIssues;
+        $changeProducts = Product::query()
+            ->where('classification', '!=', '')
+            ->orderBy('name')
+            ->get(['id', 'name', 'sku', 'unit', 'classification', 'ppcb_id']);
+        $changePpcbs = Ppcb::query()->orderBy('ten_ppcb')->get(['id', 'ma', 'ten_ppcb']);
 
-        return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress', 'stockIssues'));
+        return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress', 'stockIssues', 'changeProducts', 'changePpcbs'));
     }
 
     /**
@@ -503,7 +1059,7 @@ class OrderController extends Controller
      */
     public function edit($id)
     {
-        $order = Order::with('items.product', 'customer', 'items.ppcb', 'items.lotAllocations')->findOrFail($id);
+        $order = Order::with('items.product', 'customer', 'items.ppcb', 'items.lotAllocations', 'salesApprover')->findOrFail($id);
         if ($order->order_type === 'DLT') {
             return redirect()->route('orders.show', $order->id)->with('error', 'Đơn dược liệu thô chưa hỗ trợ chỉnh sửa; hãy xóa và tạo lại đơn.');
         }
@@ -522,8 +1078,9 @@ class OrderController extends Controller
 
         // Lấy danh sách PPCB/YCBC để truyền sang form
         $ppcbList = Ppcb::all();
+        $salesApprovers = $this->salesApproverOptions();
 
-        return view('orders.edit', compact('order', 'ppcbList'));
+        return view('orders.edit', compact('order', 'ppcbList', 'salesApprovers'));
     }
 
     /**
@@ -571,6 +1128,7 @@ class OrderController extends Controller
                     },
                 ],
                 'order_type' => 'required|in:'.implode(',', Order::TYPE_CODES),
+                'sales_approver_id' => 'required|integer|exists:users,id',
                 'order_date' => 'required|date',
                 'delivery_date' => 'required|date',
                 'province_city' => 'required|string',
@@ -587,12 +1145,16 @@ class OrderController extends Controller
                 'items.*.ppcb_id' => 'nullable|exists:ppcb,id',
                 'items.*.notes' => 'nullable|string|max:500',
             ]);
+            [$salesApprover, $salesChannel] = $this->resolveSalesApprover($validated);
+            $this->validateMixedOrderItems($validated['items'] ?? [], $validated['order_type'], 'product_id');
 
             // 1. Cập nhật thông tin chung đơn hàng
             $order->update([
                 'order_code' => $validated['order_code'],
                 'customer_id' => $validated['customer_id'],
                 'order_type' => $validated['order_type'],
+                'sales_channel' => $salesChannel,
+                'sales_approver_id' => $salesApprover->id,
                 'order_date' => $validated['order_date'],
                 'delivery_date' => $validated['delivery_date'],
                 'province_city' => $validated['province_city'],

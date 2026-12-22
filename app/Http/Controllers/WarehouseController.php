@@ -339,7 +339,9 @@ class WarehouseController extends Controller
 
     private function availableSalesLots(Order $order, OrderItem $item, bool $lockLots = false): array
     {
-        $definitions = $order->order_type === 'DL'
+        $isHerbalMaterialLine = $order->order_type === 'DL'
+            || (in_array($order->order_type, ['DLVTCT', 'DLVT'], true) && $item->product?->classification === 'DL');
+        $definitions = $isHerbalMaterialLine
             ? [
                 [SupplierBatch::class, 'supplier_batch_id', 'batch_number', 'Lô NCC'],
                 [ProductionFinishedBatch::class, 'production_finished_batch_id', 'batch_number', 'Lô nội bộ'],
@@ -393,6 +395,7 @@ class WarehouseController extends Controller
                     'type' => $typeLabel,
                     'code' => $batch->{$codeColumn},
                     'exp_date' => $batch->exp_date?->toDateString(),
+                    'mfg_date' => $batch->mfg_date?->toDateString(),
                     'receipt_timestamp' => ($batch instanceof ProductionFinishedBatch
                         ? ($batch->warehouse_received_at ?? $batch->created_at)
                         : $batch->created_at)?->getTimestamp() ?? 0,
@@ -1362,7 +1365,10 @@ class WarehouseController extends Controller
 
         $shipmentBlockers = [];
         $openAssignment = $order->deliveryAssignments->filter(fn ($assignment) => $assignment->belongsToCurrentPacking($order))->sortBy('scheduled_date')->first();
-        if ($order->warehouse_packed_at && ! $openAssignment) {
+        $isPackedForShipment = $order->order_type === 'DLT'
+            ? (bool) $order->warehouse_packed_at
+            : (bool) ($order->production_packaged_at ?? $order->warehouse_packed_at);
+        if ($isPackedForShipment && ! $openAssignment) {
             $shipmentBlockers[] = 'Kế hoạch chưa phân bổ xe giao hàng cho đơn này.';
         }
         foreach ($order->items as $item) {
@@ -1387,86 +1393,15 @@ class WarehouseController extends Controller
         $reservationWarnings = app(\App\Services\StockAdjustmentReservationWarnings::class)->current()
             ->filter(fn ($warning) => $warning['orders']->contains('id', $order->id));
 
-        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers', 'openAssignment', 'reservationWarnings'));
-    }
-
-    public function confirmSalesOrder(Request $request, Order $order)
-    {
-        $this->ensureWarehouseAccess();
-
-        if ($order->order_type === 'DLT' || $order->status !== 'ready_to_ship' || ! $order->qa_confirmed_at || $order->warehouse_confirmed_at || $order->warehouse_packed_at) {
-            return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng không còn chờ Kho xác nhận.');
-        }
-        $order->load('items');
-        $rules = ['items' => 'required|array'];
-        foreach ($order->items as $item) {
-            $rules['items.'.$item->id] = 'required|numeric|min:0';
-        }
-
-        $validated = $request->validate($rules, [
-            'items.*.required' => 'Vui lòng nhập số lượng thực tế cho tất cả sản phẩm.',
-            'items.*.numeric' => 'Số lượng thực tế phải là số.',
-            'items.*.min' => 'Số lượng thực tế không được âm.',
-        ]);
-
-        if (count($validated['items']) !== $order->items->count()) {
-            return back()->withErrors(['items' => 'Vui lòng xác nhận đủ tất cả dòng sản phẩm.'])->withInput();
-        }
-
-        if (collect($validated['items'])->sum(fn ($quantity) => (float) $quantity) <= 0) {
-            return back()->withErrors(['items' => 'Phiếu xuất phải có ít nhất một dòng số lượng lớn hơn 0.'])->withInput();
-        }
-
-        try {
-            DB::transaction(function () use ($order, $validated) {
-                $lockedOrder = Order::with(['items.product', 'items.lotAllocations'])
-                    ->whereKey($order->id)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-
-                if ($lockedOrder->order_type === 'DLT' || $lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->qa_confirmed_at || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at) {
-                    throw new DomainException('Đơn hàng không còn chờ đóng hàng.');
-                }
-
-                $hasPackedQuantity = false;
-                foreach ($lockedOrder->items as $item) {
-                    $actualQuantity = (float) $validated['items'][$item->id];
-                    $allocations = $item->lotAllocations->where('status', 'reserved');
-                    $availableReserved = $allocations->sum(function ($allocation) {
-                        return max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity);
-                    });
-
-                    if ($actualQuantity > $availableReserved) {
-                        throw new DomainException("Số lượng đóng hàng {$item->product->name} vượt quá lượng đã giữ theo lô.");
-                    }
-
-                    $remainingOrderQuantity = max(0, (float) $item->quantity - (float) $item->actual_quantity);
-                    if ($actualQuantity > $remainingOrderQuantity) {
-                        throw new DomainException("Số lượng đóng hàng {$item->product->name} vượt quá lượng còn lại của đơn.");
-                    }
-
-                    $item->update(['packed_quantity' => $actualQuantity]);
-                    $hasPackedQuantity = $hasPackedQuantity || $actualQuantity > 0;
-                }
-
-                if (! $hasPackedQuantity) {
-                    throw new DomainException('Phiếu đóng hàng phải có ít nhất một dòng số lượng lớn hơn 0.');
-                }
-
-                $lockedOrder->update(['warehouse_packed_at' => now()]);
-            });
-        } catch (DomainException $exception) {
-            return back()->withErrors(['items' => $exception->getMessage()])->withInput();
-        }
-
-        return redirect()->route('warehouse.sales-orders')->with('success', 'Đã ghi nhận đóng hàng; Kế hoạch có thể phân bổ xe. Tồn kho chỉ trừ khi xác nhận gửi.');
+        return view('warehouse.sales-order-confirm', compact('order', 'canManageWarehouse', 'shipmentBlockers', 'openAssignment', 'reservationWarnings', 'isPackedForShipment'));
     }
 
     public function confirmSalesOrderShipment(Order $order, InventoryLedger $inventoryLedger)
     {
         $this->ensureWarehouseAccess();
 
-        if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at) || $order->warehouse_confirmed_at || ! $order->warehouse_packed_at) {
+        $packingTimestamp = $order->production_packaged_at ?? $order->warehouse_packed_at;
+        if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at) || $order->warehouse_confirmed_at || ! $packingTimestamp) {
             return redirect()->route('warehouse.sales-orders')->with('error', 'Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
         }
 
@@ -1477,12 +1412,13 @@ class WarehouseController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                if ($lockedOrder->status !== 'ready_to_ship' || ($lockedOrder->order_type !== 'DLT' && ! $lockedOrder->qa_confirmed_at) || $lockedOrder->warehouse_confirmed_at || ! $lockedOrder->warehouse_packed_at) {
+                $packingTimestamp = $lockedOrder->production_packaged_at ?? $lockedOrder->warehouse_packed_at;
+                if ($lockedOrder->status !== 'ready_to_ship' || ($lockedOrder->order_type !== 'DLT' && ! $lockedOrder->qa_confirmed_at) || $lockedOrder->warehouse_confirmed_at || ! $packingTimestamp) {
                     throw new DomainException('Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
                 }
 
                 $assignment = $lockedOrder->deliveryAssignments()->whereNull('shipped_at')
-                    ->where('created_at', '>=', $lockedOrder->warehouse_packed_at)
+                    ->where('created_at', '>=', $packingTimestamp)
                     ->orderBy('scheduled_date')->lockForUpdate()->first();
                 if (! $assignment) {
                     throw new DomainException('Kế hoạch chưa phân bổ xe giao hàng; chưa thể xác nhận xuất hàng.');
@@ -1574,6 +1510,8 @@ class WarehouseController extends Controller
                     'status' => $allItemsShipped ? 'completed' : 'ready_to_ship',
                     'warehouse_confirmed_at' => $allItemsShipped ? now() : null,
                     'warehouse_packed_at' => null,
+                    'production_packaged_at' => null,
+                    'production_packaged_by' => null,
                 ]);
 
                 return $allItemsShipped;

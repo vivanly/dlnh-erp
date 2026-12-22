@@ -369,6 +369,7 @@
                 breadcrumb.appendChild(item);
             })();
         </script>
+        @endif
         <div id="page-notification-region" class="page-notification-region" role="region" aria-label="Thông báo" aria-live="polite" aria-relevant="additions"></div>
         <dialog id="page-dialog" class="page-dialog" aria-labelledby="page-dialog-title" aria-describedby="page-dialog-message">
             <form method="dialog" class="page-dialog-card">
@@ -381,7 +382,6 @@
                 </div>
             </form>
         </dialog>
-        @endif
         @stack('scripts')
     </body>
 </html>

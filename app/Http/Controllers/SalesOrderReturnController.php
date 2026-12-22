@@ -210,6 +210,8 @@ class SalesOrderReturnController extends Controller
                         'production_plan_approved_by' => null,
                         'warehouse_confirmed_at' => null,
                         'warehouse_packed_at' => null,
+                        'production_packaged_at' => null,
+                        'production_packaged_by' => null,
                     ]);
                 }
 

@@ -26,6 +26,8 @@
                         <option value="DLSC" {{ request('order_type') === 'DLSC' ? 'selected' : '' }}>DLSC · Dược liệu sơ chế</option>
                         <option value="VTCT" {{ request('order_type') === 'VTCT' ? 'selected' : '' }}>VTCT · Vị thuốc cổ truyền</option>
                         <option value="VT" {{ request('order_type') === 'VT' ? 'selected' : '' }}>VT · Vị thuốc</option>
+                        <option value="DLVTCT" {{ request('order_type') === 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
+                        <option value="DLVT" {{ request('order_type') === 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                         <option value="TCT" {{ request('order_type') === 'TCT' ? 'selected' : '' }}>TCT · Thuốc cổ truyền</option>
                         <option value="TPCN" {{ request('order_type') === 'TPCN' ? 'selected' : '' }}>TPCN · Thực phẩm chức năng</option>
                     </select>
@@ -42,7 +44,8 @@
                         <div>
                             <a href="{{ route('orders.show', $order) }}" class="font-mono text-sm font-bold text-blue-700 hover:underline">{{ $order->order_code }}</a>
                             <p class="mt-1 text-sm font-semibold text-slate-800">{{ $order->customer->name ?? '—' }} · {{ $order->province_city ?: '—' }}</p>
-                            <p class="text-sm text-slate-600">Ngày đặt {{ date('d/m/Y', strtotime($order->order_date)) }} · Hẹn giao {{ date('d/m/Y', strtotime($order->delivery_date)) }} · Loại đơn hàng {{ $order->order_type_label }}</p>
+                            <p class="text-sm text-slate-600">Ngày đặt {{ date('d/m/Y', strtotime($order->order_date)) }} · Hẹn giao {{ date('d/m/Y', strtotime($order->delivery_date)) }} · {{ $order->sales_channel_label }} · Loại hàng {{ $order->order_type_label }}</p>
+                            <p class="text-xs font-semibold text-blue-700">Người được chọn duyệt: {{ $order->salesApprover->name ?? 'Chưa xác định (đơn cũ)' }}</p>
                         </div>
                         <div class="text-right text-xs"><span class="block text-[10px] uppercase text-slate-500">Tổng dòng hàng</span><strong>{{ $order->items->count() }}</strong></div>
                     </div>

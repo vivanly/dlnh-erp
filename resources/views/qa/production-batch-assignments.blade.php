@@ -49,6 +49,9 @@
                             ?? $productionOrder->monthlyPlanLine?->ppcb_id
                             ?? $productionOrder->makeupPlanLine?->ppcb_id
                             ?? $productionOrder->product?->ppcb_id;
+                        $defaultBatchNumber = $productionOrder->makeupPlanLine?->proposed_batch_number;
+                        $defaultMfgDate = $productionOrder->makeupPlanLine?->proposed_mfg_date?->toDateString();
+                        $defaultExpDate = $productionOrder->makeupPlanLine?->proposed_exp_date?->toDateString();
                     @endphp
                     <x-modal
                         name="assign-production-batch-{{ $productionOrder->id }}"
@@ -69,7 +72,8 @@
                             </div>
                             <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                 <label for="batch-number-{{ $productionOrder->id }}" class="text-[11px] font-semibold text-slate-700 sm:col-span-2">Số lô sản xuất
-                                    <input id="batch-number-{{ $productionOrder->id }}" name="batch_number" value="{{ old('batch_number') }}" required maxlength="255" autocomplete="off" class="mt-1 block w-full border-slate-300 py-1.5 font-mono text-xs" placeholder="Nhập số lô sản xuất">
+                                    <input id="batch-number-{{ $productionOrder->id }}" name="batch_number" value="{{ old('batch_number', $defaultBatchNumber) }}" required maxlength="255" autocomplete="off" class="mt-1 block w-full border-slate-300 py-1.5 font-mono text-xs" placeholder="Xác nhận số lô sản xuất">
+                                    @if($defaultBatchNumber)<span class="mt-1 block text-[10px] text-slate-500">Đề xuất từ kế hoạch bù; QA xác nhận hoặc chỉnh trước khi phát hành lô.</span>@endif
                                     @error('batch_number')<span class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
                                 </label>
                                 <label for="ppcb-id-{{ $productionOrder->id }}" class="text-[11px] font-semibold text-slate-700 sm:col-span-2">Phương pháp chế biến
@@ -82,11 +86,11 @@
                                     @error('ppcb_id')<span class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
                                 </label>
                                 <label for="mfg-date-{{ $productionOrder->id }}" class="text-[11px] font-semibold text-slate-700">Ngày sản xuất
-                                    <input id="mfg-date-{{ $productionOrder->id }}" type="date" name="mfg_date" value="{{ old('mfg_date') }}" class="mt-1 block w-full border-slate-300 py-1.5 text-xs">
+                                    <input id="mfg-date-{{ $productionOrder->id }}" type="date" name="mfg_date" value="{{ old('mfg_date', $defaultMfgDate) }}" class="mt-1 block w-full border-slate-300 py-1.5 text-xs">
                                     @error('mfg_date')<span class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
                                 </label>
                                 <label for="exp-date-{{ $productionOrder->id }}" class="text-[11px] font-semibold text-slate-700">Hạn sử dụng
-                                    <input id="exp-date-{{ $productionOrder->id }}" type="date" name="exp_date" value="{{ old('exp_date') }}" class="mt-1 block w-full border-slate-300 py-1.5 text-xs">
+                                    <input id="exp-date-{{ $productionOrder->id }}" type="date" name="exp_date" value="{{ old('exp_date', $defaultExpDate) }}" class="mt-1 block w-full border-slate-300 py-1.5 text-xs">
                                     @error('exp_date')<span class="mt-1 block text-rose-700">{{ $message }}</span>@enderror
                                 </label>
                             </div>

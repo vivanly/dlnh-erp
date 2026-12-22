@@ -63,7 +63,13 @@ class NotificationService
         }
 
         if ($user->canApproveSalesOrder()) {
-            $add('Đơn hàng cần duyệt', Order::where('status', 'pending_sales_approval')->count(), 'sales-order-approvals.index');
+            $pendingSalesOrders = Order::where('status', 'pending_sales_approval');
+            if (! $user->isITDepartment()) {
+                $pendingSalesOrders->where(fn ($query) => $query
+                    ->whereNull('sales_approver_id')
+                    ->orWhere('sales_approver_id', $user->id));
+            }
+            $add('Đơn hàng cần duyệt', $pendingSalesOrders->count(), 'sales-order-approvals.index');
         }
 
         if ($user->canApproveProductionPlan()) {
@@ -103,9 +109,9 @@ class NotificationService
             $add('Xe sắp đến hạn hoặc quá hạn bảo dưỡng / đăng kiểm', FleetVehicle::dueForAttention()->count(), 'fleet.index');
             $add('Nhu cầu chờ kế hoạch sản xuất bù', $this->salesOrderPlanner->unplannedMakeupOrderCount(), 'production-planning.index');
             $add('Đơn hàng chờ phân bổ xe giao hàng', Order::awaitingShipment()
-                ->whereNotNull('warehouse_packed_at')
+                ->packedForShipment()
                 ->whereDoesntHave('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at')
-                    ->whereColumn('delivery_assignments.created_at', '>=', 'orders.warehouse_packed_at'))
+                    ->whereRaw('delivery_assignments.created_at >= COALESCE(orders.production_packaged_at, orders.warehouse_packed_at)'))
                 ->count(), 'delivery-planning.index');
         }
 
@@ -175,24 +181,28 @@ class NotificationService
             );
             $add('Đơn dược liệu thô cần đóng hàng', Order::where('order_type', 'DLT')->where('status', 'pending_material_issue')->count(), 'warehouse.material-issues');
             $add('Lệnh sản xuất chờ Kho xuất nguyên liệu', ProductionOrder::readyForMaterialIssue()->count(), 'warehouse.production-issues');
-            $add('Lệnh sản xuất chờ Kho xác nhận hoàn tất', ProductionOrder::where('status', 'production_reported')->count(), 'warehouse.production-issues');
+            $add('Lệnh sản xuất cần lập phiếu nhập nguyên liệu trả', ProductionOrder::where('status', 'production_reported')
+                ->whereHas('materials.lots', fn ($query) => $query->where('reported_returned_quantity', '>', 0))
+                ->count(), 'warehouse.production-issues');
             $add('Lô thành phẩm chờ Kho nhập', ProductionFinishedBatch::awaitingWarehouseReceipt()
                 ->where(fn ($query) => $query->whereNull('production_order_id')->orWhereHas('productionOrder', fn ($order) => $order->where('status', 'completed')))
                 ->count(), 'warehouse.production-batches');
             $add('Đơn hàng cần xác nhận tồn kho', Order::where('status', 'pending_warehouse_check')->whereNotNull('sales_approved_at')->count(), 'warehouse.sales-order-stock-checks');
-            $add('Đơn hàng chờ Kho đóng hàng', Order::awaitingShipment()
-                ->whereNull('warehouse_packed_at')
-                ->count(), 'warehouse.sales-orders');
             $add('Đơn hàng chờ Kho xác nhận gửi', Order::awaitingShipment()
-                ->whereNotNull('warehouse_packed_at')
+                ->packedForShipment()
                 ->whereHas('deliveryAssignments', fn ($query) => $query->whereNull('shipped_at')
-                    ->whereColumn('delivery_assignments.created_at', '>=', 'orders.warehouse_packed_at'))
+                    ->whereRaw('delivery_assignments.created_at >= COALESCE(orders.production_packaged_at, orders.warehouse_packed_at)'))
                 ->count(), 'warehouse.sales-orders');
             $add('Đơn mua chờ nhận hàng', PurchaseOrder::where('status', 'approved')->count(), 'warehouse.purchase-orders');
             $add('Đơn mua chờ tiếp nhận kho tạm', PurchaseOrder::where('status', 'delivered')->count(), 'warehouse.purchase-orders');
         }
 
         if (! $isExecutiveBoardMember && $user->isProductionDepartment()) {
+            $add('Đơn hàng chờ Sản xuất đóng hàng theo đơn', Order::awaitingShipment()
+                ->where('order_type', '!=', 'DLT')
+                ->whereNull('production_packaged_at')
+                ->whereNull('warehouse_packed_at')
+                ->count(), 'production.sales-orders.packing');
             $add('Lệnh sản xuất cần xác nhận bắt đầu', ProductionOrder::where('status', 'materials_issued')->count(), 'production-orders.index');
             $add(
                 'Lệnh chờ Sản xuất xác nhận đóng gói nhãn',

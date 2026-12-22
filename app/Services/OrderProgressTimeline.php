@@ -115,7 +115,7 @@ class OrderProgressTimeline
             $completedProductionCount = $productionOrders->filter(fn ($productionOrder) => (bool) $productionOrder->completed_at)->count();
             $add(
                 'production_completion',
-                'Kho xác nhận hoàn tất lệnh sản xuất',
+                'Hoàn tất lệnh sản xuất',
                 $allProductionComplete,
                 $this->latestTimestamp($productionOrders, 'completed_at'),
                 $hasProduction ? "{$completedProductionCount}/{$productionOrders->count()} lệnh hoàn tất" : null,
@@ -167,7 +167,13 @@ class OrderProgressTimeline
 
         }
 
-        $add('warehouse_packaging', 'Kho đóng hàng', (bool) $order->warehouse_packed_at || $status === 'completed', $order->warehouse_packed_at);
+        $packingTimestamp = $order->current_packing_timestamp;
+        $add(
+            'warehouse_packaging',
+            $isRawMaterialOrder ? 'Kho đóng hàng DLT' : 'Sản xuất đóng hàng theo đơn',
+            (bool) $packingTimestamp || $status === 'completed',
+            $packingTimestamp
+        );
         $deliveryAssignments = $order->deliveryAssignments;
         $currentAssignment = $deliveryAssignments->filter(fn ($assignment) => $assignment->belongsToCurrentPacking($order))->sortBy('scheduled_date')->first();
         if ($status === 'completed') {
@@ -276,7 +282,7 @@ class OrderProgressTimeline
 
     private function readyToShipStage(Order $order): string
     {
-        if (! $order->warehouse_packed_at) {
+        if (! $order->current_packing_timestamp) {
             return 'warehouse_packaging';
         }
         if (! $order->deliveryAssignments->contains(fn ($assignment) => $assignment->belongsToCurrentPacking($order))) {

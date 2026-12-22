@@ -54,7 +54,7 @@
                     'released' => 'Đã duyệt · Chờ QA gán lô hoặc Kho xuất nguyên liệu',
                     'materials_issued' => 'Đã xuất nguyên liệu · Chờ Sản xuất bắt đầu',
                     'production_started' => 'Đang sản xuất',
-                    'production_reported' => 'Đã báo sản lượng · Chờ Kho xác nhận',
+                    'production_reported' => 'Đã báo sản lượng · Chờ Kho nhập nguyên liệu trả',
                     'completed' => 'Hoàn thành',
                 ][$productionOrder->status] ?? $productionOrder->status }}</strong>
             </div>
@@ -291,13 +291,13 @@
                         </div>
                     </div>
                     <div class="p-3 border-t border-slate-200 flex justify-end">
-                        <button class="px-4 py-2 bg-amber-600 text-xs font-bold uppercase text-white hover:bg-amber-700">{{ $isSupplementaryIssue ? 'Xuất bổ sung và trừ kho' : 'Lập phiếu xuất và trừ kho' }}</button>
+                        <button class="px-4 py-2 text-xs font-bold uppercase text-white {{ $isSupplementaryIssue ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-700 hover:bg-blue-800' }}">{{ $isSupplementaryIssue ? 'Xuất bổ sung và trừ kho' : 'Lập phiếu xuất và trừ kho' }}</button>
                     </div>
                 </form>
             @endif
 
             @if($workArea === 'production' && $canWorkInProduction && $productionOrder->status === 'materials_issued')
-                <form method="POST" action="{{ route('production-orders.start-production', $productionOrder) }}" class="flex items-center justify-between gap-3 border border-emerald-300 bg-emerald-50 p-4" data-confirm="{{ 'Xác nhận lệnh đã bắt đầu sản xuất? Sau đó mới được in nhãn.' }}">
+                <form method="POST" action="{{ route('production-orders.start-production', $productionOrder) }}" target="_top" class="flex items-center justify-between gap-3 border border-emerald-300 bg-emerald-50 p-4" data-confirm="{{ 'Xác nhận lệnh đã bắt đầu sản xuất? Sau đó mới được in nhãn.' }}">
                     @csrf
                     <span class="text-xs text-emerald-900">Kho đã xuất nguyên liệu. Sản xuất xác nhận bắt đầu để mở quyền in nhãn.</span>
                     <button class="whitespace-nowrap bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Bắt đầu sản xuất</button>
@@ -305,93 +305,14 @@
             @endif
             @if($workArea === 'production' && $canWorkInProduction && $productionOrder->status === 'production_started')
                 <section class="space-y-3 border border-emerald-300 bg-white p-3">
-                    <div>
-                        <h3 class="text-xs font-bold uppercase text-emerald-900">Yêu cầu nhãn và xác nhận đóng gói</h3>
-                        <p class="mt-1 text-[11px] text-slate-600">QCĐG từ đơn bán được điền sẵn; có thể thêm QCĐG khác và số nhãn. Mã sản phẩm trên nhãn luôn lấy theo lệnh sản xuất, không nhập tay. Tổng khối lượng nhãn yêu cầu không vượt khối lượng kế hoạch của lô.</p>
-                        <p class="mt-1 text-[11px] font-semibold text-slate-700">Mã sản phẩm theo lệnh: <span class="font-mono text-blue-700">{{ $productionOrder->product->sku ?: '---' }}</span></p>
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-xs font-bold uppercase text-emerald-900">Yêu cầu nhãn và xác nhận đóng gói</h3>
+                            <p class="mt-1 text-[11px] text-slate-600">QCĐG theo đơn bán được điền sẵn; có thể thêm QCĐG khác. Mã sản phẩm trên nhãn luôn lấy theo lệnh sản xuất.</p>
+                            <p class="mt-1 text-[11px] font-semibold text-slate-700">Mã sản phẩm theo lệnh: <span class="font-mono text-blue-700">{{ $productionOrder->product->sku ?: '---' }}</span></p>
+                        </div>
+                        <a href="{{ route('production-orders.label-requests.create', $productionOrder) }}" target="_top" class="bg-blue-700 px-3 py-2 text-[11px] font-bold uppercase text-white hover:bg-blue-800">Tạo yêu cầu in nhãn</a>
                     </div>
-                    @if(!$packagingSpecs)
-                        <p class="border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">{{ $productionOrder->production_monthly_plan_line_id ? 'Lệnh kế hoạch tháng không có QCĐG tham khảo từ đơn bán. Nhập QCĐG và gửi yêu cầu nhãn trước khi đóng gói, báo sản lượng.' : 'Đơn bán chưa có QCĐG tham khảo. Có thể nhập QCĐG bổ sung bên dưới.' }}</p>
-                    @endif
-                    <form method="POST" action="{{ route('production-orders.label-requests.store', $productionOrder) }}" class="space-y-2 border border-slate-200 p-3">
-                        @csrf
-                        <strong class="text-[11px] uppercase text-slate-700">Tạo yêu cầu cấp nhãn</strong>
-                        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            @foreach($packagingSpecs as $index => $spec)
-                                <label class="flex items-center justify-between gap-3 border border-slate-200 p-2 text-xs">
-                                    <span>QCĐG <strong>{{ $spec }}</strong></span>
-                                    <input type="hidden" name="lines[{{ $index }}][pack_spec]" value="{{ $spec }}">
-                                    <input type="number" name="lines[{{ $index }}][copies]" value="{{ old('lines.'.$index.'.copies', 0) }}" min="0" max="1000" class="w-24 border-slate-300 text-right font-mono text-xs" aria-label="Số nhãn QCĐG {{ $spec }}">
-                                </label>
-                            @endforeach
-                        </div>
-                        <div id="production-label-extra-specs" class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                            <label class="flex items-center justify-between gap-3 border border-blue-200 bg-blue-50 p-2 text-xs">
-                                <span>QCĐG bổ sung</span>
-                                <input type="text" name="lines[{{ count($packagingSpecs) }}][pack_spec]" value="{{ old('lines.'.count($packagingSpecs).'.pack_spec') }}" maxlength="64" placeholder="Ví dụ: 500 g" class="w-28 border-slate-300 text-xs">
-                                <input type="number" name="lines[{{ count($packagingSpecs) }}][copies]" value="{{ old('lines.'.count($packagingSpecs).'.copies', 0) }}" min="0" max="1000" class="w-20 border-slate-300 text-right font-mono text-xs" aria-label="Số nhãn QCĐG bổ sung">
-                            </label>
-                            @foreach(old('lines', []) as $index => $oldLine)
-                                @if($index > count($packagingSpecs))
-                                    <label class="flex items-center justify-between gap-3 border border-blue-200 bg-blue-50 p-2 text-xs">
-                                        <span>QCĐG bổ sung</span>
-                                        <input type="text" name="lines[{{ $index }}][pack_spec]" value="{{ $oldLine['pack_spec'] ?? '' }}" maxlength="64" placeholder="Ví dụ: 500 g" class="w-28 border-slate-300 text-xs">
-                                        <input type="number" name="lines[{{ $index }}][copies]" value="{{ $oldLine['copies'] ?? 0 }}" min="0" max="1000" class="w-20 border-slate-300 text-right font-mono text-xs" aria-label="Số nhãn QCĐG bổ sung">
-                                    </label>
-                                @endif
-                            @endforeach
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                            <button type="button" id="add-production-label-spec" class="border border-blue-300 px-3 py-2 text-[11px] font-bold uppercase text-blue-800 hover:bg-blue-50">Thêm QCĐG</button>
-                            <button class="bg-blue-700 px-3 py-2 text-[11px] font-bold uppercase text-white hover:bg-blue-600">Gửi yêu cầu in nhãn</button>
-                        </div>
-                    </form>
-                    <script>
-                        document.addEventListener('DOMContentLoaded', function () {
-                            const button = document.getElementById('add-production-label-spec');
-                            const container = document.getElementById('production-label-extra-specs');
-                            let nextIndex = {{ count($packagingSpecs) + 1 }};
-                            if (!button || !container) return;
-                            container.querySelectorAll('input[name^="lines["]').forEach(function (input) {
-                                const match = input.name.match(/^lines\[(\d+)\]/);
-                                if (match) nextIndex = Math.max(nextIndex, Number(match[1]) + 1);
-                            });
-
-                            button.addEventListener('click', function () {
-                                if (nextIndex >= 20) {
-                                    button.disabled = true;
-                                    return;
-                                }
-                                const index = nextIndex++;
-                                const label = document.createElement('label');
-                                label.className = 'flex items-center justify-between gap-3 border border-blue-200 bg-blue-50 p-2 text-xs';
-
-                                const title = document.createElement('span');
-                                title.textContent = 'QCĐG bổ sung';
-
-                                const spec = document.createElement('input');
-                                spec.type = 'text';
-                                spec.name = `lines[${index}][pack_spec]`;
-                                spec.maxLength = 64;
-                                spec.placeholder = 'Ví dụ: 500 g';
-                                spec.className = 'w-28 border-slate-300 text-xs';
-
-                                const copies = document.createElement('input');
-                                copies.type = 'number';
-                                copies.name = `lines[${index}][copies]`;
-                                copies.value = '0';
-                                copies.min = '0';
-                                copies.max = '1000';
-                                copies.className = 'w-20 border-slate-300 text-right font-mono text-xs';
-                                copies.setAttribute('aria-label', 'Số nhãn QCĐG bổ sung');
-
-                                label.append(title, spec, copies);
-                                container.appendChild(label);
-                                if (nextIndex >= 20) button.disabled = true;
-                            });
-                        });
-                    </script>
-
                     @if($productionLabelRequests->isNotEmpty())
                         <div class="overflow-x-auto">
                             <table class="w-full min-w-[700px] border-collapse text-left text-xs">
@@ -444,6 +365,8 @@
                         @else
                             <p class="border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Chưa có nhãn đã cấp còn lại để xác nhận. Có thể đóng gói từng phần theo số nhãn đã cấp; số còn thiếu vẫn được theo dõi ở bảng trên.</p>
                         @endif
+                    @else
+                        <p class="border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Chưa có yêu cầu in nhãn cho lệnh này.</p>
                     @endif
                 </section>
             @endif
@@ -464,7 +387,7 @@
                 <form method="POST" action="{{ route('production-orders.confirm-completion', $productionOrder) }}" class="bg-white border border-slate-300 p-4 space-y-3" data-confirm="{{ 'Xác nhận lượng nguyên liệu trả kho và hoàn thành lệnh sản xuất?' }}">
                     @csrf
                     <div class="border-b border-slate-200 p-3">
-                        <h3 class="text-xs font-bold uppercase text-emerald-900">Kho kiểm tra và xác nhận hoàn thành lệnh</h3>
+                        <h3 class="text-xs font-bold uppercase text-emerald-900">Kho lập phiếu nhập nguyên liệu trả</h3>
                         <p class="mt-1 text-xs text-slate-600">Sản xuất đã báo cáo {{ number_format((float) $productionOrder->actual_quantity, 4) }} {{ $productionOrder->unit }}. Kho xác nhận lượng nguyên liệu thực tế nhận lại; lượng tiêu hao được tính bằng lượng đã xuất trừ lượng trả kho.</p>
                     </div>
                     <div class="space-y-2">
@@ -480,12 +403,12 @@
                             @endforeach
                         @endforeach
                     </div>
-                    <div class="flex justify-end border-t border-slate-200 pt-3"><button class="px-4 py-2 bg-emerald-700 text-xs font-bold uppercase text-white hover:bg-emerald-800">Xác nhận hoàn thành lệnh</button></div>
+                    <div class="flex justify-end border-t border-slate-200 pt-3"><button class="px-4 py-2 bg-emerald-700 text-xs font-bold uppercase text-white hover:bg-emerald-800">Lập phiếu nhập và hoàn thành lệnh</button></div>
                 </form>
             @endif
 
             @if($productionOrder->status === 'production_reported')
-                <div class="border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Sản xuất đã báo cáo sản lượng lúc {{ $productionOrder->production_reported_at?->format('d/m/Y H:i') }}. Đang chờ Kho xác nhận.</div>
+                <div class="border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Sản xuất đã báo cáo sản lượng lúc {{ $productionOrder->production_reported_at?->format('d/m/Y H:i') }}. Đang chờ Kho lập phiếu nhập nguyên liệu trả.</div>
             @endif
 
             @if($productionOrder->status === 'completed')

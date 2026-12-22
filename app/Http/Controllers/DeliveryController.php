@@ -54,7 +54,7 @@ class DeliveryController extends Controller
 
         $orders = Order::with(['customer', 'deliveryAssignments.driver'])
             ->awaitingShipment()
-            ->whereNotNull('warehouse_packed_at')
+            ->packedForShipment()
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {
@@ -100,9 +100,10 @@ class DeliveryController extends Controller
                     }
                 }
                 $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $packingTimestamp = $locked->current_packing_timestamp;
                 if ($locked->status !== 'ready_to_ship' || ($locked->order_type !== 'DLT' && ! $locked->qa_confirmed_at)
-                    || $locked->warehouse_confirmed_at || ! $locked->warehouse_packed_at) {
-                    throw new DomainException('Chỉ phân bổ xe sau khi Kho xác nhận đóng hàng.');
+                    || $locked->warehouse_confirmed_at || ! $packingTimestamp) {
+                    throw new DomainException('Chỉ phân bổ xe sau khi Sản xuất đóng hàng theo đơn hoặc Kho đóng hàng DLT.');
                 }
                 if ($locked->deliveryAssignments()->whereNull('shipped_at')->exists()) {
                     throw new DomainException('Đơn đã có xe chưa gửi; hãy hủy xe cũ trước khi phân bổ lại.');

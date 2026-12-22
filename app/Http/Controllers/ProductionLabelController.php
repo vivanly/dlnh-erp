@@ -96,6 +96,34 @@ class ProductionLabelController extends Controller
         return view('production-labels.management', compact('requests'));
     }
 
+    public function create(ProductionOrder $productionOrder)
+    {
+        $this->ensureProductionUser();
+
+        if ($productionOrder->status !== 'production_started') {
+            return redirect()->route('production.work-orders.show', $productionOrder)
+                ->with('error', 'Chỉ yêu cầu nhãn khi lệnh đang sản xuất.');
+        }
+
+        $productionOrder->loadMissing('product');
+        $packagingSpecs = ProductionLabelWorkflow::packagingSpecs($productionOrder);
+        $plannedWeight = ProductionLabelWorkflow::weightInMicrograms(
+            (float) $productionOrder->planned_quantity,
+            $productionOrder->unit,
+        );
+        $estimatedLabelsBySpec = collect($packagingSpecs)
+            ->mapWithKeys(function (string $spec) use ($plannedWeight): array {
+                $packWeight = ManualLabelOrders::weight($spec);
+
+                return [$spec => $plannedWeight !== null && $packWeight !== null && $packWeight > 0
+                    ? intdiv($plannedWeight, $packWeight)
+                    : null];
+            })
+            ->all();
+
+        return view('production-labels.create', compact('productionOrder', 'packagingSpecs', 'estimatedLabelsBySpec'));
+    }
+
     public function packagingQueue(Request $request)
     {
         abort_unless(auth()->check(), 403);

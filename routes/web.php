@@ -225,6 +225,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/qc/production-batches/{productionFinishedBatch}/approve', [ProductionController::class, 'approveFinishedBatchQc'])->name('qc.production-batches.approve');
     Route::get('/production/packaging', [ProductionLabelController::class, 'packagingQueue'])->name('production.packaging.index');
     Route::post('/production/packaging/{productionOrder}/confirm', [ProductionLabelController::class, 'confirmPackaging'])->name('production.packaging.confirm');
+    Route::get('/production/sales-orders/packing', [ProductionController::class, 'salesOrderPackingQueue'])->name('production.sales-orders.packing');
+    Route::post('/production/sales-orders/{order}/packing', [ProductionController::class, 'confirmSalesOrderPacking'])->name('production.sales-orders.packing.confirm');
     Route::get('/production/output-reports', [ProductionController::class, 'outputReports'])->name('production.output-reports.index');
     Route::get('/production/output-reports/{productionOrder}', [ProductionController::class, 'showOutputReport'])->name('production.output-reports.show');
     Route::get('/production-orders/{productionOrder}', [ProductionController::class, 'show'])->name('production-orders.show');
@@ -232,6 +234,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse/production-issues/{productionOrder}', [ProductionController::class, 'show'])->name('warehouse.production-issues.show');
     Route::post('/production-orders/{productionOrder}/issue-materials', [ProductionController::class, 'issueMaterials'])->name('production-orders.issue-materials');
     Route::post('/production-orders/{productionOrder}/start-production', [ProductionController::class, 'startProduction'])->name('production-orders.start-production');
+    Route::get('/production-orders/{productionOrder}/label-requests/create', [ProductionLabelController::class, 'create'])->name('production-orders.label-requests.create');
     Route::post('/production-orders/{productionOrder}/label-requests', [ProductionLabelController::class, 'request'])->name('production-orders.label-requests.store');
     Route::post('/production-orders/{productionOrder}/label-packaging', [ProductionLabelController::class, 'confirmPackaging'])->name('production-orders.label-packaging.confirm');
     Route::get('/production-labels/management', [ProductionLabelController::class, 'management'])->name('production-labels.management');
@@ -372,7 +375,6 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::get('/warehouse/sales-orders', [WarehouseController::class, 'salesOrders'])->name('warehouse.sales-orders');
     Route::get('/warehouse/delivered-sales-orders', [WarehouseController::class, 'deliveredSalesOrders'])->name('warehouse.delivered-sales-orders');
     Route::get('/warehouse/sales-orders/{order}/confirm', [WarehouseController::class, 'showSalesOrder'])->name('warehouse.sales-orders.confirm-form');
-    Route::post('/warehouse/sales-orders/{order}/confirm', [WarehouseController::class, 'confirmSalesOrder'])->name('warehouse.sales-orders.confirm');
     Route::post('/warehouse/sales-orders/{order}/ship', [WarehouseController::class, 'confirmSalesOrderShipment'])->name('warehouse.sales-orders.ship');
     Route::get('/warehouse/customer-returns', [SalesOrderReturnController::class, 'index'])->name('warehouse.customer-returns');
     Route::post('/warehouse/customer-returns/{order}', [SalesOrderReturnController::class, 'receive'])->name('warehouse.customer-returns.receive');
@@ -417,6 +419,9 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::post('/orders/{order}/submit-sales', [OrderController::class, 'submitSalesOrder'])->name('orders.submit-sales');
     Route::post('/orders/{order}/approve-sales', [OrderController::class, 'approveSalesOrder'])->name('orders.approve-sales');
     Route::post('/orders/{order}/reject-sales', [OrderController::class, 'rejectSalesOrder'])->name('orders.reject-sales');
+    Route::post('/orders/{order}/change-request', [OrderController::class, 'requestSalesOrderChange'])->name('orders.change-request.store');
+    Route::post('/sales-order-change-requests/{changeRequest}/approve', [OrderController::class, 'approveSalesOrderChange'])->name('orders.change-request.approve');
+    Route::post('/sales-order-change-requests/{changeRequest}/reject', [OrderController::class, 'rejectSalesOrderChange'])->name('orders.change-request.reject');
     Route::get('/production-planning', [ProductionMakeupPlanController::class, 'index'])->name('production-planning.index');
     Route::post('/production-makeup-plans', [ProductionMakeupPlanController::class, 'store'])->name('production-makeup-plans.store');
     Route::get('/production-planning/history', [OrderController::class, 'productionPlanningHistory'])->name('production-planning.history');

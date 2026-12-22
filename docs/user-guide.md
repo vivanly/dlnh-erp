@@ -42,7 +42,7 @@ Trên màn hình nhỏ, vuốt ngang trên sơ đồ để xem đầy đủ các
 4. Sau khi lưu hoặc duyệt, đọc thông báo thành công/lỗi và kiểm tra lại trạng thái mới. Lỗi xác thực thường được hiển thị ngay trên màn hình; sửa trường được nêu rồi gửi lại.
 5. Sử dụng các bộ lọc và phân trang để tìm hồ sơ cũ. Mã đơn, mã lô và mã lệnh là các thông tin tra cứu hữu ích nhất.
 
-Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang chờ theo quyền và dẫn tới màn hình xử lý. Mở chuông để xem các nhóm việc và chọn một nhóm để đi thẳng tới danh sách cần xử lý. QA có thể nhận việc gán lô; Kho có thể nhận việc lô tạm chờ QC, phiếu trả NCC chờ giao, lệnh chờ xuất nguyên liệu hoặc xác nhận hoàn tất, đơn đã đóng chờ xác nhận gửi. Các nhóm và số lượng hiển thị tùy quyền, trạng thái và dữ liệu hiện có. Số trên chuông là tổng lượt việc của các nhóm, không nhất thiết là số hồ sơ duy nhất. Chuông hiện không lưu lịch sử thông báo hoặc trạng thái đã đọc/chưa đọc. Nếu tải lỗi, mở lại chuông hoặc tải lại trang; không coi số trên chuông là chứng từ hay thao tác đã được lưu.
+Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang chờ theo quyền và dẫn tới màn hình xử lý. Mở chuông để xem các nhóm việc và chọn một nhóm để đi thẳng tới danh sách cần xử lý. QA có thể nhận việc gán lô; Sản xuất nhận việc đóng hàng theo đơn đã được phân lô; Kế hoạch nhận việc điều xe sau khi Sản xuất xác nhận đóng; Kho nhận việc lô tạm chờ QC, phiếu trả NCC chờ giao, lệnh chờ xuất nguyên liệu hoặc xác nhận gửi đơn đã có xe. Các nhóm và số lượng hiển thị tùy quyền, trạng thái và dữ liệu hiện có. Số trên chuông là tổng lượt việc của các nhóm, không nhất thiết là số hồ sơ duy nhất. Chuông hiện không lưu lịch sử thông báo hoặc trạng thái đã đọc/chưa đọc. Nếu tải lỗi, mở lại chuông hoặc tải lại trang; không coi số trên chuông là chứng từ hay thao tác đã được lưu.
 
 ### Trạng thái cần phân biệt
 
@@ -51,7 +51,7 @@ Nút **Thông báo** trên thanh đầu trang tổng hợp các việc đang ch�
 - **Bị từ chối / Rejected:** xem lý do, sửa hồ sơ nếu được phép rồi gửi lại.
 - **Đã duyệt:** cho phép bước nghiệp vụ kế tiếp; không đồng nghĩa với đã nhập kho hoặc đã giao hàng.
 - **Chờ QC:** lô chưa được phép sử dụng cho đến khi quy trình QC xác nhận đạt.
-- **Đã đóng gói:** Kho ghi nhận đóng hàng; chưa phải đã gửi và chưa trừ tồn.
+- **Đã đóng hàng:** Sản xuất ghi nhận lượng đóng theo đơn (riêng DLT do Kho đóng); chưa phải đã gửi và chưa trừ tồn.
 - **Hoàn thành:** bước cuối tương ứng đã được chốt. Kiểm tra hồ sơ và số lượng trước khi coi là hoàn tất.
 
 ## 2. Vai trò và menu
@@ -64,9 +64,9 @@ Menu có thể thay đổi theo quyền. Bảng dưới đây mô tả nơi thư
 | Kinh doanh | Quản lý khách hàng, nhà cung cấp, đơn bán và đơn mua; theo dõi trạng thái và phản hồi từ bước duyệt. |
 | QA | Quản lý danh mục sản phẩm; sau khi QC duyệt PKN thành phẩm, rà soát hồ sơ và ban hành lô; xử lý COA cho luồng lô NCC riêng; gán số lô thành phẩm cho lệnh sản xuất đã duyệt trước khi sản xuất. QA không thay Kho nhập dữ liệu lô và không chọn lô giao cho đơn bán. |
 | Kế hoạch | Gom nhu cầu thiếu theo sản phẩm để lập kế hoạch sản xuất bù; lập kế hoạch sản xuất tháng; nhập sản lượng tháng thủ công; quản lý BOM. MRP là màn tính dựa trên BOM sản phẩm đã duyệt. |
-| Sản xuất | Tiếp nhận lệnh, yêu cầu cấp nhãn theo QCĐG, xác nhận đóng gói theo nhãn đã nhận, chốt sản lượng và nguyên liệu trả. |
+| Sản xuất | Tiếp nhận lệnh, yêu cầu cấp nhãn theo QCĐG, xác nhận đóng gói nhãn theo lệnh, chốt sản lượng và nguyên liệu trả; sau khi Kho phân lô, đóng hàng theo từng đơn bán và lượng giao của đợt. |
 | Người được cấp quyền in nhãn | In nhãn theo yêu cầu sản xuất; tại **Quản lý nhãn**, theo dõi tồn và ghi nhận nhãn cấp/trả; quyền do quản trị cấp. |
-| Kho | Nhận đơn mua, lập phiếu tiếp nhận tạm; nhập riêng số lượng, số lô NSX, NSX và HSD của từng DLT; nhập tồn chính thức sau khi QC đạt; chọn lô thành phẩm theo gợi ý FEFO, xuất nguyên liệu, đóng hàng và xác nhận gửi. |
+| Kho | Nhận đơn mua, lập phiếu tiếp nhận tạm; nhập riêng số lượng, số lô NSX, NSX và HSD của từng DLT; nhập tồn chính thức sau khi QC đạt; chọn lô thành phẩm theo gợi ý FEFO, xuất nguyên liệu, xác nhận gửi các đơn đã được đóng và phân xe. Đơn DLT vẫn do Kho đóng theo lô nguyên liệu. |
 | QC | Kiểm tra cảm quan trước và kiểm nghiệm sau (nếu cần) cho từng lô vật tư; ghi số lượng không đạt để Kinh doanh quyết định. Với thành phẩm, lập PKN và duyệt phiếu; QA ban hành lô thành phẩm riêng sau đó. |
 | IT / Quản trị kỹ thuật | Tạo/cấp và quản lý tài khoản, quản lý dữ liệu phòng ban; menu Nhân sự chỉ hiện với IT. Controller vẫn cho phép Ban Giám Đốc truy cập một số trang GET ở chế độ chỉ đọc. IT có thể hỗ trợ một số màn hình theo controller nhưng **không phải một bước phê duyệt nghiệp vụ**. |
 
@@ -310,7 +310,7 @@ Trong chi tiết phiếu nhận sản phẩm mua ngoài, chọn **In phiếu** �
 3. Gửi yêu cầu đến bộ phận nhãn. Người được cấp quyền in nhãn sẽ nhận thông báo và xử lý yêu cầu trong **In nhãn → In nhãn sản xuất**. Không dùng luồng **In Nhãn Tay** hoặc nhãn theo đơn hàng thay thế.
 4. Khi có nhãn đã cấp, Sản xuất có thể mở **Sản xuất → Xác nhận nhãn đã đóng gói** và xác nhận theo từng QCĐG, tối đa bằng số nhãn đã cấp còn chưa đóng. Có thể xác nhận nhiều đợt; số còn phải in, còn phải cấp và tiến độ từng lệnh tiếp tục hiển thị cho đến khi đủ.
 5. Chỉ khi toàn bộ số nhãn yêu cầu đã được in, cấp và xác nhận đóng gói đủ, Sản xuất mới nhận thông báo báo sản lượng. Vào **Sản xuất → Xác nhận sản lượng** (trang riêng), mở đúng lệnh rồi nhập **Sản lượng thực tế** và lượng nguyên liệu chưa dùng dự kiến trả theo từng lô. Sản lượng phải khớp tổng khối lượng đã đóng gói; phần chênh phải khai báo là hao hụt và ghi lý do.
-6. Số lượng nguyên liệu trả không vượt lượng đã xuất từ lô đó. Chọn **Gửi xác nhận sản lượng**. Kho xác nhận nguyên liệu trả và hoàn tất lệnh trước khi nhập thành phẩm theo sản lượng thực tế.
+6. Số lượng nguyên liệu trả không vượt lượng đã xuất từ lô đó. Chọn **Gửi xác nhận sản lượng**. Nếu có nguyên liệu trả, lệnh chờ Kho lập phiếu nhập nguyên liệu trả rồi hoàn tất; nếu không có nguyên liệu trả, lệnh tự hoàn tất và chuyển sang chờ Kho lập phiếu nhập thành phẩm / bán thành phẩm theo sản lượng thực tế.
 
 ### 8.3. QA quản lý mã lô sản xuất và cập nhật PKN
 
@@ -338,13 +338,13 @@ Trong chi tiết phiếu nhận sản phẩm mua ngoài, chọn **In phiếu** �
 4. Khi đã có nhãn được cấp, Sản xuất nhận thông báo và có thể xác nhận đóng gói từng phần theo số nhãn thực nhận còn lại. Hàng đợi hiển thị số yêu cầu, đã in, đã cấp, đã đóng gói, phần còn thiếu và tiến độ theo từng lệnh. Không dùng **In Nhãn Tay** cho yêu cầu này.
 5. Chỉ sau khi toàn bộ nhãn yêu cầu đã được in, cấp và xác nhận đóng gói đủ, Sản xuất mới nhận thông báo và được mở trang xác nhận sản lượng. Trước đó, trang báo sản lượng không hiển thị lệnh và không cho mở trực tiếp. Nếu hộp thoại in bị hủy hoặc số nhãn giấy thực tế không khớp, kiểm tra lịch sử tại **Quản lý nhãn** trước khi in lại.
 
-### 9.2. Kho đóng hàng và xác nhận gửi
+### 9.2. Sản xuất đóng hàng theo đơn và Kho xác nhận gửi
 
-1. Mở **Kho → Đóng gói và xuất hàng**, mở đơn đã sẵn sàng giao.
-2. Nếu chưa đóng, đối chiếu lô đã giữ, số lượng theo đơn và thành phẩm dự kiến. Nhập **SL đóng hàng đợt này** theo từng sản phẩm, không vượt lượng còn có thể xuất/được giữ.
-3. Chọn **Xác nhận đóng hàng**; Kế hoạch nhận việc điều xe sau bước này. Đơn thành phẩm có thể giao nhiều đợt; phần chưa giao tiếp tục xử lý và mỗi đợt phải đóng hàng rồi điều xe lại.
-4. Khi Kế hoạch đã phân bổ xe cho lần đóng hàng hiện tại, kiểm tra số lượng và thông tin giao nhận, sau đó chọn **Xác nhận đã gửi hàng**. Đơn dược liệu thô được đóng theo mục 6.5 và gửi đủ cả đơn.
-5. Xác nhận gửi hàng là thời điểm ghi nhận giao dịch **SALE_SHIPMENT** và trừ tồn kho. Mỗi lần gửi mới có phiếu xuất riêng tại chi tiết đơn hoặc **Kho → Phiếu xuất kho**; các giao dịch trước khi có chức năng này không tự tạo phiếu. Nếu gửi một phần, phần còn lại tiếp tục chờ xử lý và cần chuyến xe mới; không bấm trước khi hàng thực sự rời kho.
+1. Sau khi Kho phân bổ đủ lô, đơn sẵn sàng giao sẽ xuất hiện tại **Sản xuất → Đóng hàng theo đơn**. Đây là đóng hàng theo đơn bán, tách biệt với **Đóng gói theo lệnh** (xác nhận nhãn/QCĐG).
+2. Sản xuất đối chiếu lô đã phân bổ, lượng còn lại theo đơn và nhập **Đóng đợt này** cho từng dòng. Có thể đóng một phần; số lượng không vượt lượng lô đã giữ còn lại hoặc lượng chưa giao. Việc ghi nhận này chưa trừ tồn kho.
+3. Chọn **Xác nhận đóng hàng theo đơn**. Đơn chuyển sang Kế hoạch để phân bổ xe; nếu giao nhiều đợt, Sản xuất xác nhận lượng của từng đợt trước khi Kế hoạch điều xe cho đợt đó.
+4. Sau khi có xe, Kho mở **Kho → Đóng gói và xuất hàng**, kiểm tra lượng đóng và thông tin xe, rồi chọn **Xác nhận đã gửi hàng** khi hàng thực sự rời kho. Đơn DLT vẫn được Kho đóng theo lô nguyên liệu tại mục 6.5.
+5. Xác nhận gửi hàng là thời điểm ghi nhận giao dịch **SALE_SHIPMENT**, trừ tồn và lập phiếu xuất riêng. Nếu gửi một phần, phần còn lại tiếp tục chờ Sản xuất đóng và cần phân bổ xe mới; không bấm xác nhận trước khi hàng thực sự rời kho.
 
 ### 9.3. In Nhãn Tay
 
@@ -393,7 +393,7 @@ Trong chi tiết phiếu nhận sản phẩm mua ngoài, chọn **In phiếu** �
 
 #### Phân bổ xe
 
-1. Mở **Kế hoạch → Phân bổ xe giao hàng**. Danh sách chỉ gồm các đơn đã được Kho đóng hàng; tìm bằng mã đơn hoặc tên khách hàng.
+1. Mở **Kế hoạch → Phân bổ xe giao hàng**. Danh sách gồm các đơn bán Sản xuất đã xác nhận đóng và đơn DLT Kho đã đóng; tìm bằng mã đơn hoặc tên khách hàng.
 2. Kiểm tra mã đơn, khách hàng, địa chỉ/tỉnh thành và ngày hẹn giao trước khi phân bổ.
 3. Chọn **xe công ty** đã khai báo hoặc nhập **biển số xe khác**. Khi chọn xe công ty, hệ thống gợi ý tài xế phụ trách; có thể chọn nhân viên khác hoặc nhập lái xe ngoài. Kiểm tra tài xế, nhập thêm số điện thoại, **Ngày giao** và ghi chú nếu cần rồi chọn **Phân bổ xe**. Nếu có lịch liên quan cùng ngày, hệ thống cảnh báo nhưng vẫn lưu; màn hình này không ghi giờ nên không xác định chính xác lịch có trùng giờ hay không.
 4. Đơn chưa có xe/chuyến phân bổ sau lần đóng hàng hiện tại sẽ chưa thể được Kho xác nhận gửi. Nếu cần thay đổi phân bổ chưa xuất hoặc xe cũ được phân bổ trước khi đóng hàng, dùng **Hủy xe** rồi phân bổ lại. Xe đã gửi không thể hủy tại màn hình này.

@@ -1,8 +1,8 @@
 <x-app-layout>
     <x-slot name="header">
         <div class="flex items-center justify-between">
-                            <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Đơn bán chờ đóng hàng / xác nhận gửi</h2>
-            <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">Sẵn sàng xuất giao</span>
+            <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">Đơn bán chờ Kho xác nhận gửi</h2>
+            <span class="px-2.5 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-semibold">Kho xác nhận xuất sau khi có xe</span>
         </div>
     </x-slot>
 
@@ -51,15 +51,20 @@
                                     @if($canManageWarehouse)
                                         @php
                                             $hasVehicle = $order->deliveryAssignments->contains(fn ($assignment) => $assignment->belongsToCurrentPacking($order));
+                                            $isPackedForShipment = (bool) $order->current_packing_timestamp;
                                         @endphp
-                                        <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $order->warehouse_packed_at ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ !$order->warehouse_packed_at ? 'Đóng hàng' : ($hasVehicle ? 'Xác nhận đã gửi' : 'Chờ điều xe') }}</a>
+                                        @if(!$isPackedForShipment && $order->order_type !== 'DLT')
+                                            <span class="inline-block px-3 py-1.5 bg-amber-50 text-amber-800 text-[10px] font-bold uppercase">Chờ Sản xuất đóng hàng</span>
+                                        @else
+                                            <a href="{{ route('warehouse.sales-orders.confirm-form', $order) }}" class="inline-block px-3 py-1.5 {{ $isPackedForShipment ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-blue-600 hover:bg-blue-700' }} text-white text-[10px] font-bold uppercase">{{ !$isPackedForShipment ? 'Đóng hàng DLT' : ($hasVehicle ? 'Xác nhận đã gửi' : 'Chờ điều xe') }}</a>
+                                        @endif
                                     @else
                                         <span class="text-slate-400">Chỉ xem</span>
                                     @endif
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="7" class="p-8 text-center text-slate-500">Không có đơn bán nào đang chờ Kho xác nhận.</td></tr>
+                            <tr><td colspan="7" class="p-8 text-center text-slate-500">Không có đơn bán nào đang chờ Kho xác nhận gửi.</td></tr>
                         @endforelse
                     </tbody>
                 </table>

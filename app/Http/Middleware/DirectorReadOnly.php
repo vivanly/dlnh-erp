@@ -18,6 +18,8 @@ class DirectorReadOnly
         'production-planning.reject',
         'production-monthly-plans.approve',
         'production-monthly-plans.reject',
+        'production-makeup-plans.approve',
+        'production-makeup-plans.reject',
     ];
 
     public function handle(Request $request, Closure $next): Response

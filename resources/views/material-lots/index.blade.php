@@ -11,77 +11,77 @@
     </x-slot>
 
     <div class="material-lots-page">
-        <div class="material-lots-content space-y-4 px-4 py-4">
-            @if(session('success'))<div class="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-medium">{{ session('success') }}</div>@endif
-            @if(session('error'))<div class="p-3 bg-red-50 border border-red-300 text-red-800 text-xs font-medium">{{ session('error') }}</div>@endif
-            @if($errors->any())<div class="p-3 bg-red-50 border border-red-300 text-red-800 text-xs font-medium">{{ $errors->first() }}</div>@endif
+        <div class="material-lots-content space-y-3 px-2 py-2">
+            @if(session('success'))<div class="border border-emerald-300 bg-emerald-50 p-2 text-xs font-semibold text-emerald-700">{{ session('success') }}</div>@endif
+            @if(session('error'))<div class="border border-rose-300 bg-rose-50 p-2 text-xs font-semibold text-rose-700">{{ session('error') }}</div>@endif
+            @if($errors->any())<div class="border border-rose-300 bg-rose-50 p-2 text-xs font-semibold text-rose-700">{{ $errors->first() }}</div>@endif
 
             @unless($canQc)
                 <div class="border border-blue-200 bg-blue-50 p-3 text-xs text-blue-900">Chế độ chỉ xem. Chỉ QC và IT được ghi nhận kết quả kiểm tra.</div>
             @endunless
-            <p class="text-xs text-slate-600">
+            <div class="border-l-4 border-blue-500 bg-blue-50 px-3 py-2 text-xs text-blue-900">
                 @if(request('menu') === 'warehouse')
-                    Các lô cùng phiếu nhập được nhóm lại; mở nhóm để xem chi tiết từng lô.
+                    <strong>Cách xem:</strong> Mỗi dòng bên dưới là một lô hoặc nhóm lô. Nhóm lô có nút “Mở chi tiết các lô”; nhấn mã phiếu nhập kho để xem hoặc in phiếu.
                 @else
-                    Chọn mã phiếu tiếp nhận tạm hoặc phiếu nhập kho trên từng lô để xem và in.
+                    <strong>Cách xem:</strong> Mỗi dòng là một lô. Nhấn mã phiếu tiếp nhận tạm hoặc phiếu nhập kho để xem hoặc in chứng từ.
                 @endif
-            </p>
+            </div>
 
             @if($stage === 'qc')
             @php
                 $menuContext = request('menu') === 'warehouse' ? ['menu' => 'warehouse'] : [];
             @endphp
             <div class="material-lots-tabs overflow-x-auto border border-slate-200 bg-white">
-                <div class="flex min-w-max gap-1 p-2">
-                    <a href="{{ route('qc.material-lots.index', ['type' => 'raw_material'] + $menuContext) }}" class="shrink-0 px-4 py-2 text-xs font-semibold {{ $type === 'raw_material' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Dược liệu thô</a>
-                    <a href="{{ route('qc.material-lots.index', ['type' => 'ingredient'] + $menuContext) }}" class="shrink-0 px-4 py-2 text-xs font-semibold {{ $type === 'ingredient' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Nguyên liệu</a>
-                    <a href="{{ route('qc.material-lots.index', ['type' => 'accessory'] + $menuContext) }}" class="shrink-0 px-4 py-2 text-xs font-semibold {{ $type === 'accessory' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Phụ liệu</a>
-                    <a href="{{ route('qc.material-lots.index', ['type' => 'excipient'] + $menuContext) }}" class="shrink-0 px-4 py-2 text-xs font-semibold {{ $type === 'excipient' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Tá dược</a>
-                    <a href="{{ route('qc.material-lots.index', ['type' => 'packaging'] + $menuContext) }}" class="shrink-0 px-4 py-2 text-xs font-semibold {{ $type === 'packaging' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Bao bì</a>
+                <div class="flex min-w-max gap-1 p-1">
+                    <a href="{{ route('qc.material-lots.index', ['type' => 'raw_material'] + $menuContext) }}" class="shrink-0 rounded px-3 py-1.5 text-xs font-semibold {{ $type === 'raw_material' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Dược liệu thô</a>
+                    <a href="{{ route('qc.material-lots.index', ['type' => 'ingredient'] + $menuContext) }}" class="shrink-0 rounded px-3 py-1.5 text-xs font-semibold {{ $type === 'ingredient' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Nguyên liệu</a>
+                    <a href="{{ route('qc.material-lots.index', ['type' => 'accessory'] + $menuContext) }}" class="shrink-0 rounded px-3 py-1.5 text-xs font-semibold {{ $type === 'accessory' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Phụ liệu</a>
+                    <a href="{{ route('qc.material-lots.index', ['type' => 'excipient'] + $menuContext) }}" class="shrink-0 rounded px-3 py-1.5 text-xs font-semibold {{ $type === 'excipient' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Tá dược</a>
+                    <a href="{{ route('qc.material-lots.index', ['type' => 'packaging'] + $menuContext) }}" class="shrink-0 rounded px-3 py-1.5 text-xs font-semibold {{ $type === 'packaging' ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-slate-100' }}">Bao bì</a>
                 </div>
             </div>
             @endif
 
-            <form method="GET" action="{{ route('qc.material-lots.index') }}" class="material-lots-filter bg-white border border-slate-300 p-4 flex flex-wrap items-end gap-3">
+            <form method="GET" action="{{ route('qc.material-lots.index') }}" class="material-lots-filter flex flex-wrap items-center gap-2 border border-slate-300 bg-white p-3">
                 <input type="hidden" name="type" value="{{ $type }}">
                 @if(request('menu') === 'warehouse')
                     <input type="hidden" name="menu" value="warehouse">
                 @endif
-                <label class="block w-full sm:w-80">
+                <label class="block w-full sm:w-72">
                     <span class="mb-1 block text-xs font-semibold text-slate-600">Tìm vật tư hoặc số lô</span>
-                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Nhập tên, mã vật tư hoặc số lô..." class="w-full text-sm border-slate-300 py-2">
+                    <input type="text" name="search" value="{{ request('search') }}" placeholder="Nhập tên, mã vật tư hoặc số lô..." class="w-full border-slate-300 py-1.5 text-xs">
                 </label>
                 <label class="block w-full sm:w-auto">
                     <span class="mb-1 block text-xs font-semibold text-slate-600">Trạng thái</span>
-                    <select name="status" class="w-full sm:min-w-64 text-sm border-slate-300 py-2">
+                    <select name="status" class="w-full border-slate-300 py-1.5 text-xs sm:min-w-56">
                         <option value="">Tất cả trạng thái</option>
-                        <option value="pending_sensory_inspection" @selected(request('status') === 'pending_sensory_inspection')>Chờ QC cảm quan</option>
-                        <option value="pending_lab_inspection" @selected(request('status') === 'pending_lab_inspection')>Chờ QC kiểm nghiệm</option>
-                        <option value="pending_purchase_decision" @selected(request('status') === 'pending_purchase_decision')>Chờ Kinh doanh quyết định</option>
-                        <option value="pending_supplier_return" @selected(request('status') === 'pending_supplier_return')>QC không đạt · Chờ trả NCC</option>
-                        <option value="returned_supplier" @selected(request('status') === 'returned_supplier')>Đã giao trả NCC</option>
-                        <option value="qc_passed_pending_receipt" @selected(request('status') === 'qc_passed_pending_receipt')>QC đạt · Chờ Kho nhập</option>
+                        <option value="pending_sensory_inspection" @selected(request('status') === 'pending_sensory_inspection')>Chờ kiểm tra cảm quan</option>
+                        <option value="pending_lab_inspection" @selected(request('status') === 'pending_lab_inspection')>Chờ kiểm nghiệm</option>
+                        <option value="pending_purchase_decision" @selected(request('status') === 'pending_purchase_decision')>Chờ quyết định giữ hoặc trả hàng</option>
+                        <option value="pending_supplier_return" @selected(request('status') === 'pending_supplier_return')>Không đạt · Chờ trả nhà cung cấp</option>
+                        <option value="returned_supplier" @selected(request('status') === 'returned_supplier')>Đã trả nhà cung cấp</option>
+                        <option value="qc_passed_pending_receipt" @selected(request('status') === 'qc_passed_pending_receipt')>Đạt · Chờ nhập kho</option>
                         <option value="active" @selected(request('status') === 'active')>Đã nhập kho</option>
                     </select>
                 </label>
-                <button class="material-lots-filter-button px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white font-semibold text-sm">Lọc danh sách</button>
+                <button class="material-lots-filter-button px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold uppercase tracking-wider">Lọc danh sách</button>
             </form>
 
             <section class="material-lots-list bg-white border border-slate-300">
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
                     <h3 class="text-sm font-semibold text-slate-800">Danh sách lô vật tư</h3>
-                    <span class="text-xs text-slate-500">{{ $lots->total() }} {{ request('menu') === 'warehouse' ? 'mục' : 'lô' }}</span>
+                    <span class="text-xs text-slate-500">{{ $lots->total() }} {{ request('menu') === 'warehouse' ? 'dòng kết quả' : 'lô' }}</span>
                 </div>
                 <div class="overflow-x-auto">
                     <table class="material-lots-table w-full text-left border-collapse text-xs">
                         <thead>
                             <tr class="bg-slate-200/80 font-bold uppercase text-[11px] text-slate-700 border-b border-slate-300">
-                                <th class="p-3">{{ $typeLabel }}</th>
+                                <th class="p-3">Vật tư / sản phẩm</th>
                                 <th class="p-3">Đơn mua / nhà cung cấp</th>
                                 <th class="p-3 text-center">Số lượng</th>
-                                <th class="p-3">Lô / NSX / HSD</th>
-                                <th class="p-3">Trạng thái QC</th>
-                                <th class="p-3">Thao tác</th>
+                                <th class="p-3">Số lô &amp; hạn sử dụng</th>
+                                <th class="p-3">Trạng thái kiểm tra</th>
+                                <th class="p-3">Phiếu nhập kho</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -103,16 +103,16 @@
                                         <div class="material-lots-group-content">
                                             <div>
                                                 <div class="material-lots-group-heading">
-                                                    <span class="material-lots-group-badge">{{ $lotGroup->count() }} lô phù hợp</span>
+                                                    <span class="material-lots-group-badge">{{ $lotGroup->count() }} lô trong phiếu này</span>
                                                     <a href="{{ route('material-lots.stock-receipt', $firstGroupLot) }}" target="_blank" rel="noopener" class="material-lots-group-receipt">
-                                                        Phiếu nhập {{ $firstGroupLot->stockReceipt?->receipt_code ?? $firstGroupLot->stock_receipt_code }}
+                                                        Xem phiếu nhập kho: {{ $firstGroupLot->stockReceipt?->receipt_code ?? $firstGroupLot->stock_receipt_code }}
                                                     </a>
                                                 </div>
-                                                <p>{{ $firstGroupLot->purchaseOrderItem->purchaseOrder->po_number ?? '---' }} · {{ $firstGroupLot->purchaseOrderItem->purchaseOrder->supplier->name ?? '---' }}</p>
-                                                <p>{{ $lotGroup->take(2)->map(fn ($item) => $item->catalog_item->name ?? '---')->implode(' · ') }}@if($lotGroup->count() > 2) · ... @endif</p>
+                                                <p>Đơn mua: {{ $firstGroupLot->purchaseOrderItem->purchaseOrder->po_number ?? '---' }} · Nhà cung cấp: {{ $firstGroupLot->purchaseOrderItem->purchaseOrder->supplier->name ?? '---' }}</p>
+                                                <p>Mặt hàng: {{ $lotGroup->take(2)->map(fn ($item) => $item->catalog_item->name ?? '---')->implode(' · ') }}@if($lotGroup->count() > 2) · ... @endif</p>
                                             </div>
                                             <button type="button" class="material-lots-group-toggle" data-lot-group-toggle="{{ $firstGroupLot->material_stock_receipt_id }}" aria-expanded="false" aria-controls="{{ $lotGroup->map(fn ($item) => 'lot-group-row-'.$item->id)->implode(' ') }}" hidden>
-                                                Xem {{ $lotGroup->count() }} lô
+                                                Mở chi tiết {{ $lotGroup->count() }} lô
                                             </button>
                                         </div>
                                     </td>
@@ -137,7 +137,7 @@
                                 ];
                             @endphp
                             <tr class="align-top hover:bg-slate-50" @if($groupedReceipt) id="lot-group-row-{{ $lot->id }}" data-lot-group-row="{{ $firstGroupLot->material_stock_receipt_id }}" @endif>
-                                <td class="p-3 font-medium" data-label="Vật tư">
+                                <td class="p-3 font-medium" data-label="Vật tư / sản phẩm">
                                     <span class="inline-block mb-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded {{ $isRaw ? 'bg-emerald-100 text-emerald-800' : 'bg-violet-100 text-violet-800' }}">
                                         {{ \App\Models\CatalogItem::labelForType($lot->material_type) }}
                                     </span>
@@ -153,15 +153,16 @@
                                     @if($lot->parent_lot_id)<div class="text-[10px] text-slate-500">Tách từ lô nhập #{{ $lot->parent_lot_id }}</div>@endif
                                 </td>
                                 <td class="p-3 text-center font-mono font-bold tabular-nums" data-label="Số lượng">{{ rtrim(rtrim(number_format($lot->quantity, 2), '0'), '.') }}<br><span class="text-slate-500 text-[10px]">{{ $lot->unit }}</span></td>
-                                <td class="p-3 text-sm" data-label="Lô / NSX / HSD">
+                                <td class="p-3 text-sm" data-label="Số lô & hạn sử dụng">
                                     @if($isRaw)
                                         <div class="font-mono font-bold text-blue-700">{{ $lot->batch_number ?: 'Chưa có lô' }}</div>
-                                        <div class="text-[10px] text-slate-500">NSX: {{ $lot->mfg_date?->format('d/m/Y') ?? '---' }} | HSD: {{ $lot->exp_date?->format('d/m/Y') ?? '---' }}</div>
+                                        <div class="text-[10px] text-slate-500">Ngày sản xuất: {{ $lot->mfg_date?->format('d/m/Y') ?? '---' }}</div>
+                                        <div class="text-[10px] text-slate-500">Hạn sử dụng: {{ $lot->exp_date?->format('d/m/Y') ?? '---' }}</div>
                                     @else
-                                        <div class="text-[10px] text-slate-500">Không yêu cầu nhập COA / số lô NCC</div>
+                                        <div class="text-[10px] text-slate-500">Không cần COA hoặc số lô nhà cung cấp</div>
                                     @endif
                                 </td>
-                                <td class="p-3" data-label="Trạng thái QC">
+                                <td class="p-3" data-label="Trạng thái kiểm tra">
                                     <span class="inline-block border px-2 py-1 text-[10px] font-bold rounded {{ $statusColors[$lot->status] ?? 'bg-slate-100 text-slate-800' }}">{{ $lot->status_label }}</span>
                                     @if($lot->status === 'pending_purchase_decision')
                                         <div class="mt-1 text-[10px] text-slate-700">Đạt {{ number_format((float) $lot->qc_passed_quantity, 2) }} · Không đạt {{ number_format((float) $lot->quantity - (float) $lot->qc_passed_quantity, 2) }} {{ $lot->unit }}</div>

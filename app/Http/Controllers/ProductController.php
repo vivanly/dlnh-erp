@@ -303,31 +303,61 @@ class ProductController extends Controller
     public function searchAjax(Request $request)
     {
         $keyword = $request->get('q');
-        $classificationByOrderType = [
-            'DL' => 'DL',
-            'DLSC' => 'DLSC',
-            'VTCT' => 'VTCT',
-            'VT' => 'VT',
-            'TCT' => 'TCT',
-            'TPCN' => 'TPCN',
+        $classificationsByOrderType = [
+            'DL' => ['DL'],
+            'DLSC' => ['DLSC'],
+            'VTCT' => ['VTCT'],
+            'VT' => ['VT'],
+            'DLVTCT' => ['DL', 'VTCT'],
+            'DLVT' => ['DL', 'VT'],
+            'TCT' => ['TCT'],
+            'TPCN' => ['TPCN'],
         ];
         $orderType = $request->get('order_type');
-        if ($orderType && ! isset($classificationByOrderType[$orderType])) {
+        if ($orderType && ! isset($classificationsByOrderType[$orderType])) {
             abort(422, 'Loại đơn bán không hợp lệ.');
         }
-        $classification = $classificationByOrderType[$orderType] ?? null;
+        $classifications = $classificationsByOrderType[$orderType] ?? null;
 
-        $products = Product::when($classification, fn ($query) => $query->where('classification', $classification))
-            ->when($keyword, function ($query, $keyword) {
+        $applySearch = function ($query) use ($keyword) {
+            return $query
+                ->when($keyword, function ($query, $keyword) {
                 return $query->where(function ($search) use ($keyword) {
                     $search->where('name', 'like', "%{$keyword}%")
                         ->orWhere('sku', 'like', "%{$keyword}%")
                         ->orWhere('scientific_name', 'like', "%{$keyword}%");
                 });
-            })
-            ->orderBy('name')
-            ->limit(20)
-            ->get();
+                })
+                ->orderBy('name');
+        };
+
+        if (count($classifications ?? []) > 1) {
+            $productsByClassification = collect($classifications)
+                ->map(fn ($classification) => $applySearch(Product::where('classification', $classification))
+                    ->limit(20)
+                    ->get());
+            $products = collect();
+
+            for ($index = 0; $products->count() < 20; $index++) {
+                $foundAtIndex = false;
+                foreach ($productsByClassification as $classificationProducts) {
+                    if ($products->count() >= 20) {
+                        break;
+                    }
+                    if ($classificationProducts->has($index)) {
+                        $products->push($classificationProducts->get($index));
+                        $foundAtIndex = true;
+                    }
+                }
+                if (! $foundAtIndex) {
+                    break;
+                }
+            }
+        } else {
+            $products = $applySearch(Product::when($classifications, fn ($query) => $query->whereIn('classification', $classifications)))
+                ->limit(20)
+                ->get();
+        }
 
         return response()->json($products->map(function ($product) {
             return [

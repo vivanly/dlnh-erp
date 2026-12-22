@@ -117,7 +117,7 @@
         if (!(event.target instanceof Element)) return;
 
         var link = event.target.closest('a[href]');
-        if (!link || link.target === '_blank' || link.hasAttribute('download') || link.hasAttribute('data-open-order-create')) return;
+        if (!link || link.target === '_blank' || link.target === '_top' || link.hasAttribute('download') || link.hasAttribute('data-open-order-create')) return;
 
         var url;
         try {
