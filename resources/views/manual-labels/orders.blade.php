@@ -5,7 +5,11 @@
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">In Nhãn Tay / Lệnh sản xuất</h2>
                 <p class="mt-1 text-xs text-slate-500">Tìm theo mã nhãn, lệnh SX, tên hàng hoặc số lô. In theo lệnh để chọn số lượng cho từng mã nhãn.</p>
             </div>
-            <div class="flex flex-wrap items-center gap-3"><a href="{{ route('manual-labels.batch.create') }}" class="text-[11px] font-semibold text-blue-700 hover:underline">In theo lệnh SX</a><a href="{{ route('manual-labels.create') }}" class="text-[11px] font-semibold text-blue-700 hover:underline">In nhãn nhập tay</a><a href="{{ route('manual-labels.orders.import.form') }}" class="rounded-md bg-emerald-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-emerald-600">Import Excel</a><a href="{{ route('manual-labels.orders.create') }}" class="rounded-md bg-blue-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-blue-600">+ Thêm lệnh</a></div>
+            @if($canPrintLabels)
+                <div class="flex flex-wrap items-center gap-3"><a href="{{ route('manual-labels.batch.create') }}" class="text-[11px] font-semibold text-blue-700 hover:underline">In theo lệnh SX</a><a href="{{ route('manual-labels.create') }}" class="text-[11px] font-semibold text-blue-700 hover:underline">In nhãn nhập tay</a><a href="{{ route('manual-labels.orders.import.form') }}" class="rounded-md bg-emerald-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-emerald-600">Import Excel</a><a href="{{ route('manual-labels.orders.create') }}" class="rounded-md bg-blue-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-blue-600">+ Thêm lệnh</a></div>
+            @else
+                <span class="text-[11px] text-slate-500">Chế độ chỉ xem</span>
+            @endif
         </div>
     </x-slot>
 
@@ -18,6 +22,7 @@
                 <button class="h-8 bg-blue-700 px-4 text-[11px] font-bold uppercase text-white hover:bg-blue-600">Tìm</button>
                 @if($q !== '')<a href="{{ route('manual-labels.orders') }}" class="text-[11px] font-semibold text-slate-500 hover:underline">Bỏ lọc</a>@endif
             </form>
+            @if($canPrintLabels)
             <form method="GET" action="{{ route('manual-labels.orders.export') }}" x-data="{ period: 'day' }" class="flex flex-wrap items-end gap-2 border border-slate-300 bg-white p-3 text-xs">
                 <div><label for="export-period" class="block font-semibold">Xuất Excel theo</label><select id="export-period" name="period" x-model="period" class="mt-1 h-8 border-slate-300 py-0 text-xs"><option value="day">Ngày</option><option value="week">Tuần</option><option value="month">Tháng</option><option value="range">Khoảng thời gian</option></select></div>
                 <div><label for="export-start" class="block font-semibold" x-text="period === 'range' ? 'Từ ngày' : 'Chọn ngày'"></label><input id="export-start" name="start" inputmode="numeric" placeholder="dd/mm/yyyy" pattern="[0-9]{2}/[0-9]{2}/[0-9]{4}" maxlength="10" value="{{ \App\Services\ManualLabelOrders::dateForDisplay(old('start', today()->toDateString())) }}" required class="mt-1 h-8 border-slate-300 py-0 text-xs"></div>
@@ -25,9 +30,10 @@
                 <button class="h-8 bg-emerald-700 px-4 text-[11px] font-bold uppercase text-white hover:bg-emerald-600">Export Excel</button>
                 <span class="text-slate-500">Lọc theo ngày lệnh; tuần từ thứ Hai đến Chủ nhật.</span>
             </form>
+            @endif
 
             @if(! $hasData)
-                <div class="border-l-4 border-amber-500 bg-amber-50 p-3 text-xs text-amber-900">Chưa có lệnh sản xuất. Chọn <a href="{{ route('manual-labels.orders.create') }}" class="font-semibold underline">Thêm lệnh</a> để bắt đầu.</div>
+                <div class="border-l-4 border-amber-500 bg-amber-50 p-3 text-xs text-amber-900">Chưa có lệnh sản xuất.@if($canPrintLabels) Chọn <a href="{{ route('manual-labels.orders.create') }}" class="font-semibold underline">Thêm lệnh</a> để bắt đầu.@endif</div>
             @endif
 
             <div class="border border-slate-300 bg-white">
@@ -69,7 +75,7 @@
                                     @elseif($done >= $need)<span class="font-semibold text-emerald-700">Đã in</span>
                                     @else<span class="font-semibold text-amber-700">In thiếu {{ number_format($need - $done) }}</span>@endif
                                 </td>
-                                <td class="px-2 py-1 text-right"><div class="flex flex-wrap justify-end gap-x-1">@if($o->production_order)<a href="{{ route('manual-labels.batch.create', ['order' => $o->production_order]) }}" class="px-1.5 text-[11px] font-bold text-blue-700 hover:underline">In theo lệnh</a>@endif<a href="{{ route('manual-labels.orders.edit', $o) }}" class="px-1.5 text-[11px] font-bold text-slate-600 hover:underline">Sửa</a><form method="POST" action="{{ route('manual-labels.orders.destroy', $o) }}" class="inline" data-confirm="{{ 'Xóa mã nhãn ' . $o->label_code . '?' }}">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form></div></td>
+                                <td class="px-2 py-1 text-right">@if($canPrintLabels)<div class="flex flex-wrap justify-end gap-x-1">@if($o->production_order)<a href="{{ route('manual-labels.batch.create', ['order' => $o->production_order]) }}" class="px-1.5 text-[11px] font-bold text-blue-700 hover:underline">In theo lệnh</a>@endif<a href="{{ route('manual-labels.orders.edit', $o) }}" class="px-1.5 text-[11px] font-bold text-slate-600 hover:underline">Sửa</a><form method="POST" action="{{ route('manual-labels.orders.destroy', $o) }}" class="inline" data-confirm="{{ 'Xóa mã nhãn ' . $o->label_code . '?' }}">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form></div>@else<span class="text-slate-400">Chỉ xem</span>@endif</td>
                             </tr>
                         @empty
                             <tr><td colspan="12" class="px-4 py-10 text-center text-slate-500">Không có lệnh sản xuất nào.</td></tr>

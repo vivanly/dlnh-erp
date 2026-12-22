@@ -139,7 +139,6 @@
                                     <th class="py-2 px-1.5 w-20 text-center">SL thành phẩm</th>
                                     <th class="py-2 px-1.5 w-28 text-center">Yêu cầu PPCB</th>
                                     <th class="py-2 px-1.5 w-24 text-center">Mã PPCB</th>
-                                    <th class="py-2 px-1.5 w-24 text-center">QA: Lô / NCC</th>
                                     <th class="py-2 px-1.5 w-32 text-center">Ghi chú</th>
                                     <th class="py-2 px-1.5 text-center w-10">Xóa</th>
                                 </tr>
@@ -165,7 +164,6 @@
                                         </select>
                                     </td>
                                     <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
-                                    <td class="py-2 px-1.5 text-center text-[11px] text-slate-500 italic font-semibold">(QA chỉ định)</td>
                                     <td class="py-2 px-1.5"><input type="text" name="items[0][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
                                     <td class="py-2 px-1.5 text-center">
                                         <button type="button" class="erp-action-delete remove-row p-1 rounded transition" aria-label="Xóa dòng sản phẩm">
@@ -375,7 +373,6 @@
                             </select>
                         </td>
                         <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
-                        <td class="py-2 px-1.5 text-center text-[11px] text-slate-500 italic font-semibold">(QA chỉ định)</td>
                         <td class="py-2 px-1.5"><input type="text" name="items[${rowIndex}][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
                         <td class="py-2 px-1.5 text-center">
                             <button type="button" class="erp-action-delete remove-row p-1 rounded transition" aria-label="Xóa dòng sản phẩm">

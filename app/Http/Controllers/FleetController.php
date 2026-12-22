@@ -20,7 +20,7 @@ class FleetController extends Controller
 {
     private function authorizeView(): void
     {
-        abort_unless(auth()->user()->canPlanDelivery() || auth()->user()->isExecutiveBoardMember(), 403);
+        abort_unless(auth()->check(), 403);
     }
 
     private function authorizeManage(): void

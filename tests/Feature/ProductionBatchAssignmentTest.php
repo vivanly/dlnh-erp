@@ -112,7 +112,8 @@ class ProductionBatchAssignmentTest extends TestCase
             ->assertOk()->assertSee('name="actual_quantity"', false);
         $this->actingAs($qa)->get(route('production.work-orders.show', $order))
             ->assertOk()->assertDontSee('name="actual_quantity"', false);
-        $this->actingAs($qa)->get(route('production.output-reports.show', $order))->assertForbidden();
+        $this->actingAs($qa)->get(route('production.output-reports.show', $order))
+            ->assertRedirect(route('production.work-orders.show', $order));
         $this->actingAs($production)->post(route('production-orders.confirm-completion', $order), [])
             ->assertForbidden();
 

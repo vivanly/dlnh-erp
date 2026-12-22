@@ -131,14 +131,8 @@ class OrderController extends Controller
 
     public function salesApprovalQueue(Request $request)
     {
-        $user = auth()->user();
-        abort_unless($this->canApproveSalesOrder($user), 403);
-
         $orders = Order::with(['customer', 'items.product.ppcb', 'items.rawMaterial', 'items.ppcb', 'salesApprover'])
             ->where('status', 'pending_sales_approval')
-            ->when(! $this->isItOrAdmin($user), fn ($query) => $query->where(fn ($approverQuery) => $approverQuery
-                ->whereNull('sales_approver_id')
-                ->orWhere('sales_approver_id', $user->id)))
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {

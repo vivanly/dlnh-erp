@@ -37,7 +37,7 @@
                                                         <td class="p-2">{{ $item->product->name ?? '---' }}<span class="block text-[10px] text-slate-500">{{ $item->product->unit ?? '' }}</span></td>
                                                         <td class="p-2 font-mono">{{ $batch->batch_number ?? 'Không rõ lô' }}</td>
                                                         <td class="p-2 text-right font-mono">{{ number_format((float) $allocation->returnable_quantity, 4) }}</td>
-                                                        <td class="p-2 text-right"><input type="number" name="items[{{ $allocation->id }}][quantity]" min="0" max="{{ $allocation->returnable_quantity }}" step="0.0001" value="{{ old('items.'.$allocation->id.'.quantity', 0) }}" class="w-36 border-slate-300 text-right font-mono text-xs"></td>
+                                                        <td class="p-2 text-right">@if($canReceiveReturns)<input type="number" name="items[{{ $allocation->id }}][quantity]" min="0" max="{{ $allocation->returnable_quantity }}" step="0.0001" value="{{ old('items.'.$allocation->id.'.quantity', 0) }}" class="w-36 border-slate-300 text-right font-mono text-xs">@else<span class="text-slate-500">Chỉ xem</span>@endif</td>
                                                     </tr>
                                                 @endif
                                             @endforeach
@@ -46,8 +46,8 @@
                                 </table>
                             </div>
                             <div class="flex flex-wrap items-end justify-between gap-3 p-3">
-                                <label class="min-w-[240px] flex-1 text-[10px] font-semibold text-slate-600">Ghi chú tiếp nhận<textarea name="note" rows="2" maxlength="2000" class="mt-1 w-full border-slate-300 text-xs">{{ old('note') }}</textarea></label>
-                                @if(auth()->user()->isWarehouseDepartment() || auth()->user()->isITDepartment())
+                                @if($canReceiveReturns)
+                                    <label class="min-w-[240px] flex-1 text-[10px] font-semibold text-slate-600">Ghi chú tiếp nhận<textarea name="note" rows="2" maxlength="2000" class="mt-1 w-full border-slate-300 text-xs">{{ old('note') }}</textarea></label>
                                     <button class="bg-amber-600 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-amber-700">Nhận vào khu cách ly</button>
                                 @else
                                     <span class="text-[10px] text-slate-500">Chỉ Kho được tiếp nhận hàng trả.</span>
@@ -76,7 +76,7 @@
                                     <td class="p-2 text-right font-mono">{{ number_format((float) $item->quantity, 4) }}</td>
                                     <td class="p-2">{{ ['pending_inspection' => 'Chờ QC kiểm tra', 'restocked' => 'Đã nhập lại đúng lô', 'rework' => 'Chờ tái sản xuất', 'discarded' => 'Đã hủy'][$item->status] ?? $item->status }}</td>
                                     <td class="p-2">
-                                        @if($item->status === 'pending_inspection' && (auth()->user()->isQCDepartment() || auth()->user()->isITDepartment()))
+                                        @if($item->status === 'pending_inspection' && $canInspectReturns)
                                             <form method="POST" action="{{ route('warehouse.customer-returns.inspect', $item) }}" class="flex min-w-[440px] flex-wrap items-end gap-2">
                                                 @csrf @method('PATCH')
                                                 <label class="text-[10px]">Quyết định<select name="decision" required class="mt-1 block border-slate-300 text-xs"><option value="">-- Chọn --</option><option value="restock">Đạt · nhập lại tồn đúng lô</option><option value="rework">Tái sản xuất</option><option value="discard">Hủy</option></select></label>

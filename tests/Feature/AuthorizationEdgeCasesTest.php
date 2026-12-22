@@ -166,11 +166,13 @@ class AuthorizationEdgeCasesTest extends TestCase
         $this->get(route('production-planning.approvals'))
             ->assertOk()
             ->assertDontSee(route('production-planning.approve', ['order' => 1]));
-        $this->get(route('sales-order-approvals.index'))->assertForbidden();
+        $this->get(route('sales-order-approvals.index'))
+            ->assertOk()
+            ->assertDontSee(route('orders.approve-sales', ['order' => 1]));
         $this->get(route('customers.create'))->assertForbidden();
         $this->get(route('orders.create'))->assertForbidden();
         $this->get(route('qa.internal-lots.create'))->assertForbidden();
-        $this->get(route('users.index'))->assertForbidden();
+        $this->get(route('users.index'))->assertOk()->assertDontSee(route('users.create'), false);
         $this->get(route('dashboard'))->assertDontSee('href="'.route('users.index').'"', false);
         $this->post(route('customers.store'), [])->assertForbidden();
     }

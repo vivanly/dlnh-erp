@@ -19,10 +19,10 @@ class LabelPermissionController extends Controller
 
     public function index()
     {
-        $this->ensureItAccess();
         $users = User::with('department')->orderBy('name')->get();
+        $canManagePermissions = auth()->user()?->isITDepartment() ?? false;
 
-        return view('permissions.label-printing', compact('users'));
+        return view('permissions.label-printing', compact('users', 'canManagePermissions'));
     }
 
     public function update(Request $request)

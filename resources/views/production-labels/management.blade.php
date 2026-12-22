@@ -140,7 +140,7 @@
                                             </summary>
                                             <div class="space-y-3 border-t border-slate-200 bg-slate-50/70 p-3">
                                                 <div class="grid gap-3 xl:grid-cols-2">
-                                                    @if ($stock['stock'] > 0)
+                                                    @if ($canPrintLabels && $stock['stock'] > 0)
                                                         <form method="POST" action="{{ route('production-labels.deliver', $print) }}" class="rounded-md border border-blue-100 bg-white p-3">
                                                             @csrf
                                                             <input type="hidden" name="kind" value="out">
@@ -163,7 +163,7 @@
                                                         </form>
                                                     @endif
 
-                                                    @if ($stock['returnable'] > 0)
+                                                    @if ($canPrintLabels && $stock['returnable'] > 0)
                                                         <form method="POST" action="{{ route('production-labels.deliver', $print) }}" class="rounded-md border border-amber-100 bg-white p-3">
                                                             @csrf
                                                             <input type="hidden" name="kind" value="return">

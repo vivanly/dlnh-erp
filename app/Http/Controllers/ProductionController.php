@@ -123,8 +123,6 @@ class ProductionController extends Controller
 
     public function outputReports(Request $request)
     {
-        abort_unless($this->userCanWorkInProduction(), 403);
-
         $query = ProductionOrder::with([
             'order',
             'orderItem',
@@ -163,8 +161,6 @@ class ProductionController extends Controller
 
     public function salesOrderPackingQueue(Request $request)
     {
-        abort_unless($this->userCanWorkInProduction(), 403);
-
         $orders = Order::with(['customer', 'items.product', 'items.lotAllocations.supplierBatch', 'items.lotAllocations.finishedBatch'])
             ->awaitingShipment()
             ->where('order_type', '!=', 'DLT')
@@ -183,7 +179,9 @@ class ProductionController extends Controller
             ->paginate($this->perPage($request))
             ->withQueryString();
 
-        return view('production.sales-order-packings', compact('orders'));
+        $canConfirmPacking = $this->userCanWorkInProduction();
+
+        return view('production.sales-order-packings', compact('orders', 'canConfirmPacking'));
     }
 
     public function confirmSalesOrderPacking(Request $request, Order $order)
@@ -260,7 +258,6 @@ class ProductionController extends Controller
 
     public function showOutputReport(ProductionOrder $productionOrder)
     {
-        abort_unless($this->userCanWorkInProduction(), 403);
         if ($productionOrder->status !== 'production_started') {
             return redirect()->route('production.output-reports.index')
                 ->with('error', 'Chỉ lệnh đang sản xuất mới được xác nhận sản lượng.');
@@ -286,7 +283,9 @@ class ProductionController extends Controller
             });
         });
 
-        return view('production.output-reports.show', compact('productionOrder'));
+        $canReportOutput = $this->userCanWorkInProduction();
+
+        return view('production.output-reports.show', compact('productionOrder', 'canReportOutput'));
     }
 
     public function qaFinishedBatches(Request $request)
@@ -314,7 +313,6 @@ class ProductionController extends Controller
     public function finishedBatchesAwaitingQaRelease(Request $request)
     {
         $canReleaseBatches = $this->userCanReleaseFinishedBatches();
-        abort_unless($canReleaseBatches, 403);
 
         $batches = ProductionFinishedBatch::with(['product', 'qcApprover'])
             ->awaitingQaRelease()

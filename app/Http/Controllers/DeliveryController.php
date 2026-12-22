@@ -15,30 +15,11 @@ use Illuminate\Validation\Rule;
 
 class DeliveryController extends Controller
 {
-    private function canViewPlanning(): bool
-    {
-        $user = auth()->user();
-
-        return $user && (
-            $user->isPlanningDepartment()
-            || $user->isWarehouseDepartment()
-            || $user->isExecutiveBoardMember()
-            || $user->isITDepartment()
-        );
-    }
-
     private function canManagePlanning(): bool
     {
         $user = auth()->user();
 
         return $user && $user->canPlanDelivery();
-    }
-
-    private function canViewTracking(): bool
-    {
-        $user = auth()->user();
-
-        return $user && ($user->canConfirmDelivery() || $user->isExecutiveBoardMember());
     }
 
     private function canManageTracking(): bool
@@ -50,8 +31,6 @@ class DeliveryController extends Controller
 
     public function planning(Request $request)
     {
-        abort_unless($this->canViewPlanning(), 403);
-
         $orders = Order::with(['customer', 'deliveryAssignments.driver'])
             ->awaitingShipment()
             ->packedForShipment()
@@ -161,8 +140,6 @@ class DeliveryController extends Controller
 
     public function tracking(Request $request)
     {
-        abort_unless($this->canViewTracking(), 403);
-
         $stage = in_array($request->input('stage'), ['pending', 'tracking', 'locked'], true) ? $request->input('stage') : 'pending';
 
         $orders = Order::with(['customer', 'deliveryAssignments.driver', 'deliveryConfirmedBy', 'lockedBy'])

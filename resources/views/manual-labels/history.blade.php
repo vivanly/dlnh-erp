@@ -6,7 +6,11 @@
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">In Nhãn Tay / Quản lý nhãn</h2>
                 <p class="mt-1 text-xs text-slate-500">Theo dõi từng lần in: số nhãn in, thực xuất, nhãn trả và tồn. Tồn = In − Thực xuất + Nhãn trả.</p>
             </div>
-            <a href="{{ route('manual-labels.create') }}" class="rounded-md bg-blue-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white shadow-sm hover:bg-blue-600">+ In nhãn mới</a>
+            @if($canPrintLabels)
+                <a href="{{ route('manual-labels.create') }}" class="rounded-md bg-blue-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white shadow-sm hover:bg-blue-600">+ In nhãn mới</a>
+            @else
+                <span class="text-[11px] text-slate-500">Chế độ chỉ xem</span>
+            @endif
         </div>
     </x-slot>
 
@@ -80,14 +84,19 @@
                                 <td class="{{ $td }}">{{ $print->mfg_date }}<br><span class="text-slate-500">{{ $print->exp_date }}</span></td><td class="{{ $td }} break-all font-mono">{{ $print->registration }}</td><td class="{{ $td }}">{{ $print->created_at->format('d/m/Y') }}<br><span class="text-slate-500">{{ $print->printedBy->name ?? '---' }}</span></td>
                                 <td class="{{ $td }}">
                                     <div class="flex flex-wrap items-center justify-end gap-x-1 gap-y-0.5">
-                                        @unless($empty)<button type="button" @click="form = form === 'out' ? null : 'out'; log = false" class="{{ $btn }} text-emerald-600 hover:underline">Xuất</button>@endunless
-                                        @if($print->returnable_count > 0)<button type="button" @click="form = form === 'return' ? null : 'return'; log = false" class="{{ $btn }} text-amber-600 hover:underline">Trả</button>@endif
+                                        @if($canPrintLabels)
+                                            @unless($empty)<button type="button" @click="form = form === 'out' ? null : 'out'; log = false" class="{{ $btn }} text-emerald-600 hover:underline">Xuất</button>@endunless
+                                            @if($print->returnable_count > 0)<button type="button" @click="form = form === 'return' ? null : 'return'; log = false" class="{{ $btn }} text-amber-600 hover:underline">Trả</button>@endif
+                                        @endif
                                         @if($print->deliveries->isNotEmpty())<button type="button" @click="log = !log; form = null" class="{{ $btn }} text-slate-500 hover:underline">Nhật ký ({{ $print->deliveries->count() }})</button>@endif
+                                        @if($canPrintLabels)
                                         <form method="POST" action="{{ route('manual-labels.reprint', $print) }}" target="_blank">@csrf<button class="{{ $btn }} text-blue-600 hover:underline">In lại</button></form>
                                         <form method="POST" action="{{ route('manual-labels.destroy', $print) }}" data-confirm="{{ 'Xóa lần in này' . ($print->delivered_count > 0 ? ' cùng nhật ký xuất/trả nhãn' : '') . '? Không thể hoàn tác.' }}">@csrf @method('DELETE')<button class="{{ $btn }} text-rose-600 hover:underline">Xóa</button></form>
+                                        @endif
                                     </div>
                                 </td>
                             </tr>
+                            @if($canPrintLabels)
                             <tr x-show="form" x-cloak class="bg-emerald-50/60">
                                 <td colspan="16" class="px-2.5 py-1">
                                     <form method="POST" action="{{ route('manual-labels.deliver', $print) }}" class="flex flex-wrap items-center gap-1.5">
@@ -103,6 +112,7 @@
                                     </form>
                                 </td>
                             </tr>
+                            @endif
                             @if($print->deliveries->isNotEmpty())
                                 <tr x-show="log" x-cloak class="bg-slate-50">
                                     <td colspan="16" class="px-2.5 py-1 text-[11px] text-slate-600">

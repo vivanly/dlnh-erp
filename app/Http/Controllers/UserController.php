@@ -15,11 +15,15 @@ use Maatwebsite\Excel\Facades\Excel;
 
 class UserController extends Controller implements HasMiddleware
 {
-    // Chỉ IT được xem hoặc quản lý hồ sơ nhân sự.
+    // Mọi tài khoản có thể xem danh sách; chỉ IT mới được quản lý hồ sơ nhân sự.
     public static function middleware(): array
     {
         return [
             new Middleware(function ($request, $next) {
+                if ($request->routeIs('users.index')) {
+                    return $next($request);
+                }
+
                 if (auth()->check() && auth()->user()->isExecutiveBoardMember() && $request->isMethodSafe()) {
                     return $next($request);
                 }
@@ -32,7 +36,7 @@ class UserController extends Controller implements HasMiddleware
         ];
     }
 
-    // Hiển thị danh sách nhân viên kèm tìm kiếm & lọc (Chỉ IT)
+    // Hiển thị danh sách nhân viên kèm tìm kiếm và lọc.
     public function index(Request $request)
     {
         $query = $this->usersQuery($request);

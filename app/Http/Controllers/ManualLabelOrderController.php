@@ -32,7 +32,6 @@ class ManualLabelOrderController extends Controller
 
     public function index(Request $request)
     {
-        abort_unless(auth()->user()?->canPrintLabels(), 403);
         $q = trim((string) $request->query('q'));
 
         $orders = ManualLabelProductionOrder::query()
@@ -51,6 +50,7 @@ class ManualLabelOrderController extends Controller
             'printed' => $printed,
             'products' => $products,
             'hasData' => ManualLabelProductionOrder::exists(),
+            'canPrintLabels' => (bool) auth()->user()?->canPrintLabels(),
         ]);
     }
 

@@ -87,6 +87,7 @@
                                     </div>
                                 </div>
 
+                                @if($canPrintLabels)
                                 <form method="POST" action="{{ route('production-labels.print', $line) }}" class="min-w-0">
                                     @csrf
                                     <div class="grid max-w-sm grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
@@ -120,6 +121,9 @@
                                         </div>
                                     </details>
                                 </form>
+                                @else
+                                    <span class="text-xs text-slate-500">Chỉ xem · còn {{ number_format($remaining) }} nhãn cần in</span>
+                                @endif
                             </div>
                         @endforeach
                     </div>

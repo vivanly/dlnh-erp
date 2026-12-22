@@ -12,7 +12,6 @@ class ManualLabelProductController extends Controller
 {
     public function index(Request $request)
     {
-        $this->authorizePrinting();
         $q = trim((string) $request->query('q'));
         $like = '%'.addcslashes($q, '%_\\').'%';
 
@@ -20,7 +19,11 @@ class ManualLabelProductController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('name', 'like', $like)->orWhere('scientific_name', 'like', $like)->orWhere('registration', 'like', $like)))
             ->orderBy('name')->paginate($this->perPage($request))->withQueryString();
 
-        return view('manual-labels.products', ['products' => $products, 'q' => $q]);
+        return view('manual-labels.products', [
+            'products' => $products,
+            'q' => $q,
+            'canPrintLabels' => (bool) auth()->user()?->canPrintLabels(),
+        ]);
     }
 
     public function create()

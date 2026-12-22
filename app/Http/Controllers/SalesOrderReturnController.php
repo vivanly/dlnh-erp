@@ -19,8 +19,6 @@ class SalesOrderReturnController extends Controller
 {
     public function index()
     {
-        abort_unless($this->canViewReturns(), 403);
-
         $orders = Order::with([
             'customer',
             'items.product',
@@ -54,7 +52,10 @@ class SalesOrderReturnController extends Controller
             ->latest()
             ->paginate(30);
 
-        return view('warehouse.customer-returns', compact('orders', 'returnItems'));
+        $canReceiveReturns = $this->canReceiveReturns();
+        $canInspectReturns = $this->canInspectReturns();
+
+        return view('warehouse.customer-returns', compact('orders', 'returnItems', 'canReceiveReturns', 'canInspectReturns'));
     }
 
     public function receive(Request $request, Order $order)
@@ -232,18 +233,6 @@ class SalesOrderReturnController extends Controller
         }
 
         return back()->with('success', 'Đã ghi nhận kết quả kiểm tra hàng trả.');
-    }
-
-    private function canViewReturns(): bool
-    {
-        $user = auth()->user();
-
-        return $user && (
-            $user->isExecutiveBoardMember()
-            || $user->isITDepartment()
-            || $user->isWarehouseDepartment()
-            || $user->isQCDepartment()
-        );
     }
 
     private function canReceiveReturns(): bool

@@ -521,6 +521,14 @@ class SalesOrderShipmentTest extends TestCase
         ]);
 
         $this->actingAs($warehouseUser)
+            ->get(route('production.sales-orders.packing'))
+            ->assertOk()
+            ->assertSee($order->order_code)
+            ->assertSee('Chỉ bộ phận Sản xuất mới có thể xác nhận đóng hàng.')
+            ->assertDontSee(route('production.sales-orders.packing.confirm', $order), false)
+            ->assertDontSee('name="items['.$item->id.']"', false);
+
+        $this->actingAs($warehouseUser)
             ->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 4]])
             ->assertForbidden();
 
@@ -859,7 +867,8 @@ class SalesOrderShipmentTest extends TestCase
         $qaUser = User::factory()->create(['role' => 'qa']);
         $this->actingAs($qcUser)
             ->get(route('qa.production-batch-releases.index'))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertDontSee(route('qa.production-batches.release', $batch), false);
         $this->actingAs($warehouseUser)
             ->from(route('warehouse.sales-orders.confirm-form', $order))
             ->post(route('warehouse.sales-orders.ship', $order))

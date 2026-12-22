@@ -55,6 +55,7 @@
                 @endif
             </section>
 
+            @if($canReportOutput)
             <form method="POST" action="{{ route('production-orders.report-output', $productionOrder) }}" class="space-y-3 border border-slate-300 bg-white p-4" data-confirm="{{ 'Xác nhận sản lượng thực tế và nguyên liệu dự kiến trả kho?' }}">
                 @csrf
                 <input type="hidden" name="issued_lot_snapshot_present" value="1">
@@ -93,6 +94,9 @@
                 </div>
                 <div class="flex justify-end border-t border-slate-200 pt-3"><button class="bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Gửi xác nhận sản lượng</button></div>
             </form>
+            @else
+                <div class="border-l-4 border-blue-600 bg-blue-50 p-3 text-xs text-blue-900">Bạn có quyền xem thông tin sản lượng. Chỉ bộ phận Sản xuất mới có thể gửi xác nhận sản lượng.</div>
+            @endif
         </div>
     </div>
 </x-app-layout>

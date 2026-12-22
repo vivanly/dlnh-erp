@@ -38,8 +38,10 @@
                             </div>
                             <span class="text-slate-600">Hẹn giao {{ $order->delivery_date ? date('d/m/Y', strtotime($order->delivery_date)) : '---' }}</span>
                         </div>
-                        <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" data-confirm="{{ 'Xác nhận số lượng đã đóng theo đơn '.$order->order_code.' và chuyển đơn cho Kế hoạch phân bổ xe?' }}">
-                            @csrf
+                        @if($canConfirmPacking)
+                            <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" data-confirm="{{ 'Xác nhận số lượng đã đóng theo đơn '.$order->order_code.' và chuyển đơn cho Kế hoạch phân bổ xe?' }}">
+                                @csrf
+                        @endif
                             <div class="overflow-x-auto">
                                 <table class="w-full min-w-[800px] border-collapse text-left text-xs">
                                     <thead class="bg-slate-50 text-[10px] uppercase text-slate-600">
@@ -77,7 +79,11 @@
                                                 <td class="p-2 text-right font-mono">{{ number_format((float) $item->actual_quantity, 4) }}</td>
                                                 <td class="p-2 text-right font-mono font-semibold text-emerald-700">{{ number_format($availableToPack, 4) }}</td>
                                                 <td class="p-2">
+                                                    @if($canConfirmPacking)
                                                     <input type="number" name="items[{{ $item->id }}]" value="{{ old('items.'.$item->id, $availableToPack) }}" min="0" max="{{ number_format($availableToPack, 4, '.', '') }}" step="0.0001" required class="w-full border-slate-300 text-right font-mono text-xs" aria-label="Số lượng đóng đợt này {{ $item->product->name ?? '' }}">
+                                                    @else
+                                                    <span class="text-slate-600">{{ number_format($availableToPack, 4) }}</span>
+                                                    @endif
                                                 </td>
                                             </tr>
                                         @endforeach
@@ -86,9 +92,15 @@
                             </div>
                             <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 p-3">
                                 <span class="text-[11px] text-slate-600">Có thể đóng một phần. Phần chưa đóng tiếp tục chờ ở đơn và không bị trừ tồn.</span>
+                                @if($canConfirmPacking)
                                 <button class="bg-emerald-700 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-800">Xác nhận đóng hàng theo đơn</button>
+                                @else
+                                <span class="text-[11px] text-blue-800">Chỉ bộ phận Sản xuất mới có thể xác nhận đóng hàng.</span>
+                                @endif
                             </div>
-                        </form>
+                        @if($canConfirmPacking)
+                            </form>
+                        @endif
                     </section>
                 @empty
                     <div class="border border-slate-300 bg-white p-8 text-center text-xs text-slate-500">Không có đơn bán nào chờ Sản xuất đóng hàng.</div>

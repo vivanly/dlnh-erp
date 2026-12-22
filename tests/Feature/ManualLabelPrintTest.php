@@ -35,7 +35,25 @@ class ManualLabelPrintTest extends TestCase
 
         $this->actingAs($user)->get(route('manual-labels.create'))->assertForbidden();
         $this->actingAs($user)->post(route('manual-labels.store'), $this->payload())->assertForbidden();
-        $this->actingAs($user)->get(route('manual-labels.history'))->assertForbidden();
+        $this->actingAs($user)->get(route('manual-labels.history'))->assertOk()
+            ->assertSee('Chế độ chỉ xem')
+            ->assertDontSee(route('manual-labels.deliver', 1), false);
+    }
+
+    public function test_label_print_permissions_are_readable_but_not_editable_for_other_users(): void
+    {
+        $viewer = User::factory()->create(['role' => 'staff']);
+
+        $this->actingAs($viewer)
+            ->get(route('permissions.label-printing.index'))
+            ->assertOk()
+            ->assertSee('Chế độ chỉ xem')
+            ->assertDontSee('name="permissions[', false)
+            ->assertDontSee('Lưu phân quyền');
+
+        $this->actingAs($viewer)
+            ->put(route('permissions.label-printing.update'), [])
+            ->assertForbidden();
     }
 
     public function test_manual_orders_prefill_print_form_and_search_sources_without_excel_import(): void
@@ -69,7 +87,8 @@ class ManualLabelPrintTest extends TestCase
             ->assertOk()->assertSee('TRẦN BÌ SAO VÀNG')->assertSee('Chưa in')->assertSee('Import Excel');
         $this->actingAs($user)->get(route('manual-labels.orders', ['q' => 'NH000002']))
             ->assertOk()->assertSee('chưa có mã hàng');
-        $this->actingAs($blocked)->get(route('manual-labels.orders'))->assertForbidden();
+        $this->actingAs($blocked)->get(route('manual-labels.orders'))
+            ->assertOk()->assertSee('Chế độ chỉ xem')->assertDontSee(route('manual-labels.orders.create'), false);
 
         $order = ManualLabelProductionOrder::where('label_code', 'NH000001')->firstOrFail();
         $this->actingAs($user)->get(route('manual-labels.create', ['order' => $order->id]))->assertOk()
@@ -103,7 +122,8 @@ class ManualLabelPrintTest extends TestCase
         $user = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
         $blocked = User::factory()->create(['role' => 'production', 'can_print_labels' => false]);
 
-        $this->actingAs($blocked)->get(route('manual-labels.products'))->assertForbidden();
+        $this->actingAs($blocked)->get(route('manual-labels.products'))
+            ->assertOk()->assertSee('Chế độ chỉ xem')->assertDontSee(route('manual-labels.products.create'), false);
         $this->actingAs($blocked)->post(route('manual-labels.orders.store'), [])->assertForbidden();
 
         $this->actingAs($user)->get(route('manual-labels.products.create'))->assertOk();

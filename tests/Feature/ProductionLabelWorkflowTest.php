@@ -55,6 +55,13 @@ class ProductionLabelWorkflowTest extends TestCase
 
         $requestLine = ProductionLabelRequest::with('lines')->firstOrFail()->lines->first();
         $this->assertSame(5, $requestLine->labels_requested);
+        $viewer = User::factory()->create(['role' => 'sales']);
+        $this->actingAs($viewer)
+            ->get(route('production-labels.index'))
+            ->assertOk()
+            ->assertSee($productionOrder->production_code)
+            ->assertDontSee(route('production-labels.print', $requestLine), false);
+        $this->actingAs($user);
         $this->get(route('production-labels.management', ['search' => $productionOrder->production_code]))
             ->assertOk()
             ->assertSee($productionOrder->production_code)
@@ -107,6 +114,13 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Cấp nhãn cho sản xuất')
             ->assertSee('Lần in #');
+        $this->actingAs($viewer)
+            ->get(route('production-labels.management'))
+            ->assertOk()
+            ->assertSee($productionOrder->production_code)
+            ->assertDontSee(route('production-labels.deliver', $print), false)
+            ->assertDontSee('name="quantity"', false);
+        $this->actingAs($user);
 
         $this->post(route('production-labels.deliver', $print), [
             'kind' => 'out',
@@ -182,6 +196,21 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('Xác nhận sản lượng');
 
+        $qa = User::factory()->create(['role' => 'qa']);
+        $this->actingAs($qa)
+            ->get(route('production.output-reports.index'))
+            ->assertOk()
+            ->assertSee($productionOrder->production_code);
+        $this->get(route('production.output-reports.show', $productionOrder))
+            ->assertOk()
+            ->assertSee('Tình trạng nhãn trước khi báo sản lượng')
+            ->assertSee('Chỉ bộ phận Sản xuất mới có thể gửi xác nhận sản lượng.')
+            ->assertDontSee('name="actual_quantity"', false);
+        $this->post(route('production-orders.report-output', $productionOrder), [
+            'actual_quantity' => 10,
+        ])->assertForbidden();
+
+        $this->actingAs($user);
         $this->post(route('production-orders.report-output', $productionOrder), [
             'actual_quantity' => 10,
         ])->assertRedirect()->assertSessionMissing('error');

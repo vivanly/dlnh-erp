@@ -99,7 +99,6 @@ class ManualLabelController extends Controller
 
     public function history(Request $request)
     {
-        $this->authorizePrinting();
         $q = trim((string) $request->query('q'));
         $status = (string) $request->query('status');
         $orderCode = trim((string) $request->query('order_code'));
@@ -130,6 +129,7 @@ class ManualLabelController extends Controller
             'status' => $status,
             'orderCode' => $orderCode,
             'labelCode' => $labelCode,
+            'canPrintLabels' => (bool) auth()->user()?->canPrintLabels(),
             'orderCodes' => ManualLabelPrint::whereNotNull('order_code')->where('order_code', '<>', '')->distinct()->orderByDesc('order_code')->pluck('order_code'),
             'totals' => ['printed' => $printed, 'delivered' => $delivered, 'returned' => $returned, 'stock' => max(0, $printed - $delivered + $returned)],
         ]);

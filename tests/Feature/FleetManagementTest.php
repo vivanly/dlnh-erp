@@ -34,7 +34,9 @@ class FleetManagementTest extends TestCase
             ->assertSee('29C-OLD')->assertSee($order->order_code);
         $this->actingAs($director)->get(route('fleet.index', ['tab' => 'legacy']))->assertOk()->assertSee('29C-OLD');
         $this->actingAs($director)->post(route('fleet.vehicles.store'), [])->assertForbidden();
-        $this->actingAs($warehouse)->get(route('fleet.index'))->assertForbidden();
+        $this->actingAs($warehouse)->get(route('fleet.index'))
+            ->assertOk()
+            ->assertDontSee(route('fleet.vehicles.store'), false);
         $this->assertNull($assignment->fresh()->fleet_trip_id);
     }
 

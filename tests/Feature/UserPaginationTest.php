@@ -47,12 +47,13 @@ class UserPaginationTest extends TestCase
             ->assertViewHas('users', fn ($users) => $users->perPage() === 100);
     }
 
-    public function test_non_it_users_cannot_view_employee_list(): void
+    public function test_non_it_users_can_view_employee_list(): void
     {
         $viewer = User::factory()->create(['role' => 'staff']);
 
         $this->actingAs($viewer)
             ->get(route('users.index'))
-            ->assertForbidden();
+            ->assertOk()
+            ->assertDontSee(route('users.create'), false);
     }
 }

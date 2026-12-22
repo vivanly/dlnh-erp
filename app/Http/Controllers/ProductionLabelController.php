@@ -82,18 +82,18 @@ class ProductionLabelController extends Controller
 
     public function index(Request $request)
     {
-        $this->ensureLabelUser();
         $requests = $this->labelRequests(true, trim((string) $request->query('search', '')));
+        $canPrintLabels = (bool) auth()->user()?->canPrintLabels();
 
-        return view('production-labels.index', compact('requests'));
+        return view('production-labels.index', compact('requests', 'canPrintLabels'));
     }
 
     public function management(Request $request)
     {
-        $this->ensureLabelUser();
         $requests = $this->labelRequests(false, trim((string) $request->query('search', '')));
+        $canPrintLabels = (bool) auth()->user()?->canPrintLabels();
 
-        return view('production-labels.management', compact('requests'));
+        return view('production-labels.management', compact('requests', 'canPrintLabels'));
     }
 
     public function create(ProductionOrder $productionOrder)

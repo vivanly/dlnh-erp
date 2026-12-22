@@ -5,10 +5,14 @@
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">In Nhãn Tay / Mã hàng</h2>
                 <p class="mt-1 text-xs text-slate-500">Thông tin sản phẩm (tên khoa học, nguồn gốc, số đăng ký…) dùng để tự điền khi in nhãn từ lệnh sản xuất.</p>
             </div>
+            @if($canPrintLabels)
             <div class="flex items-center gap-2">
                 <a href="{{ route('manual-labels.products.import.form') }}" class="rounded-md bg-emerald-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-emerald-600">Import Excel</a>
                 <a href="{{ route('manual-labels.products.create') }}" class="rounded-md bg-blue-700 px-3.5 py-2 text-[11px] font-bold uppercase text-white hover:bg-blue-600">+ Thêm mã hàng</a>
             </div>
+            @else
+                <span class="text-[11px] text-slate-500">Chế độ chỉ xem</span>
+            @endif
         </div>
     </x-slot>
 
@@ -36,8 +40,12 @@
                                 <td class="px-2 py-1 text-slate-600">{{ $p->part_used }}</td>
                                 <td class="px-2 py-1 font-mono text-slate-600">{{ $p->registration }}</td>
                                 <td class="whitespace-nowrap px-2 py-1 text-right">
+                                    @if($canPrintLabels)
                                     <a href="{{ route('manual-labels.products.edit', $p) }}" class="px-1.5 text-[11px] font-bold text-slate-600 hover:underline">Sửa</a>
                                     <form method="POST" action="{{ route('manual-labels.products.destroy', $p) }}" class="inline" data-confirm="{{ 'Xóa mã hàng ' . $p->name . '?' }}">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form>
+                                    @else
+                                        <span class="text-slate-400">Chỉ xem</span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
