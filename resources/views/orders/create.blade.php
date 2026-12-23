@@ -370,25 +370,24 @@
                 updateLabelPrintingVisibility();
                 MixOrderHandler.updateUIForMixOrder();
                 
-                // Clear all rows and keep only the default row
+                // Clear all rows except the first one, then reset first row
                 const tbody = $('#itemsTable tbody');
                 
-                // Store a copy of the first row template before clearing
-                const $defaultRow = tbody.find('tr:first').clone();
+                // Remove all rows except first
+                tbody.find('tr:not(:first)').remove();
                 
-                // Clear all rows
-                tbody.empty();
-                
-                // Reset and re-add the default row
-                $defaultRow.find('select, input[type="text"], input[type="number"], input[type="checkbox"]').val('').prop('checked', false);
-                $defaultRow.find('.product-sku, .product-unit, .product-classification, .product-origin, .ppcb-code').val('');
-                $defaultRow.find('.stt').text('1');
-                
-                tbody.append($defaultRow);
-                
-                // Initialize autocomplete for the new row
+                // Reset the first row's data only (not HTML structure)
                 const $firstRow = tbody.find('tr:first');
-                initRowAutocomplete($firstRow[0]);
+                
+                // Reset selects and inputs
+                $firstRow.find('select').val('');
+                $firstRow.find('input[type="text"]').val('');
+                $firstRow.find('input[type="number"]').val('0');
+                $firstRow.find('input[type="checkbox"]').prop('checked', false);
+                
+                // For autocomplete fields, we need to trigger clear to update wrapper
+                $firstRow.find('select.product-select').trigger('change');
+                $firstRow.find('select.ppcb-select').trigger('change');
                 
                 // Trigger line_type change to update visibility
                 $firstRow.find('select.line-type-select').trigger('change');
