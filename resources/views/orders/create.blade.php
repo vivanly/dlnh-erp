@@ -377,9 +377,9 @@
                     const $ppcbSelect = $tr.find('select.ppcb-select');  // Find select specifically
                     
                     // Clear autocomplete init flag and wrapper
-                    $productSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                    $productSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
                     $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
-                    $ppcbSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                    $ppcbSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
                     $ppcbSelect.siblings('.ajax-autocomplete-wrapper').remove();
                     
                     if ($productSelect.data('select2')) {
@@ -402,7 +402,7 @@
                 $productSelect.val('').trigger('change');
                 
                 // Clear autocomplete init flag and wrapper for reinit
-                $productSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                $productSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
                 $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
                 
                 // Destroy old autocomplete and reinit with new URL based on line_type
