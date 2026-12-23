@@ -47,7 +47,7 @@ class ManualLabelPrint extends Model
         }
         $total = (float) str_replace(',', '.', $m[1]) * $this->copies_count;
 
-        return rtrim(rtrim(number_format($total, 2, '.', ''), '0'), '.') . ' ' . strtolower($m[2]);
+        return \App\Support\QuantityFormatter::format($total) . ' ' . strtolower($m[2]);
     }
 
     public function toLabelArray(): array

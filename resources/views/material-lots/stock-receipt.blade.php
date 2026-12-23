@@ -109,7 +109,7 @@
                                         @endif
                                     </td>
                                     <td class="stock-receipt-center">{{ $materialLot->unit ?: '---' }}</td>
-                                    <td class="stock-receipt-right stock-receipt-quantity">{{ number_format((float) $materialLot->quantity, 4, ',', '.') }}</td>
+                                    <td class="stock-receipt-right stock-receipt-quantity">{{ \App\Support\QuantityFormatter::format($materialLot->quantity) }}</td>
                                 </tr>
                             @endforeach
                         </tbody>

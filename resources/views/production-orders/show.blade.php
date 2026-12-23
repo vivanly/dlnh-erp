@@ -12,7 +12,7 @@
                     @elseif($productionOrder->monthlyPlanLine?->plan)
                         · Kế hoạch tháng {{ $productionOrder->monthlyPlanLine->plan->plan_month->format('m/Y') }}
                     @endif
-                    · Sản lượng kế hoạch {{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}
+                    · Sản lượng kế hoạch {{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}
                 </p>
             </div>
             <a href="{{ match ($workArea) {
@@ -69,8 +69,8 @@
                         <div class="flex flex-wrap items-center justify-between gap-2 p-3 text-xs">
                             <strong class="font-mono">{{ $finishedBatch->batch_number }}</strong>
                             <span>
-                                Kế hoạch {{ number_format((float) $finishedBatch->planned_quantity, 4) }} {{ $finishedBatch->unit }}
-                                · Sản lượng ghi nhận {{ number_format((float) $finishedBatch->initial_quantity, 4) }}
+                                Kế hoạch {{ \App\Support\QuantityFormatter::format($finishedBatch->planned_quantity) }} {{ $finishedBatch->unit }}
+                                · Sản lượng ghi nhận {{ \App\Support\QuantityFormatter::format($finishedBatch->initial_quantity) }}
                                 · NSX {{ optional($finishedBatch->mfg_date)->format('d/m/Y') ?: '---' }}
                                 · HSD {{ optional($finishedBatch->exp_date)->format('d/m/Y') ?: '---' }}
                                 · PPCB {{ $finishedBatch->ppcb ? $finishedBatch->ppcb->ma.' · '.$finishedBatch->ppcb->ten_ppcb : '---' }}
@@ -119,7 +119,7 @@
                         @foreach($productionOrder->materials as $material)
                             <div class="flex items-center justify-between gap-3 p-3 text-xs">
                                 <strong>{{ $material->display_name }}</strong>
-                                <span>Đã xuất: <strong class="font-mono">{{ number_format($material->issued_quantity, 4) }} {{ $material->unit }}</strong></span>
+                                <span>Đã xuất: <strong class="font-mono">{{ \App\Support\QuantityFormatter::format($material->issued_quantity) }} {{ $material->unit }}</strong></span>
                             </div>
                         @endforeach
                     </div>
@@ -188,7 +188,7 @@
                                                             <td class="p-2">{{ $lot->mfg_date ? \Illuminate\Support\Carbon::parse($lot->mfg_date)->format('d/m/Y') : '---' }}</td>
                                                             <td class="p-2">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : '---' }}</td>
                                                             <td class="p-2">{{ $lot->first_received_at ? \Illuminate\Support\Carbon::parse($lot->first_received_at)->format('d/m/Y') : '---' }}</td>
-                                                            <td class="p-2 text-right font-mono">{{ number_format($lot->balance, 4) }} {{ $item->unit }}</td>
+                                                            <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->balance) }} {{ $item->unit }}</td>
                                                             <td class="p-2">
                                                                 <input type="hidden" name="material_lots[{{ $key }}][type]" value="raw_material">
                                                                 <input type="hidden" name="material_lots[{{ $key }}][id]" value="{{ $item->id }}">
@@ -275,7 +275,7 @@
                                                     <td class="px-2 py-1.5 font-mono font-semibold">{{ $first->type === 'raw_material' ? ($lot->batch ?: '(không số lô)') : ($lot->material_lot_id ? 'Lần nhập #'.$lot->material_lot_id : 'Tồn cũ') }}</td>
                                                     <td class="px-2 py-1.5 font-mono text-blue-700">{{ $lot->item->sku ?: '---' }}</td>
                                                     <td class="px-2 py-1.5">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : 'Không hạn' }}</td>
-                                                    <td class="px-2 py-1.5 text-right font-mono">{{ number_format($lot->balance, 4) }} {{ $lot->item->unit }}</td>
+                                                    <td class="px-2 py-1.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->balance) }} {{ $lot->item->unit }}</td>
                                                     <td class="px-2 py-1.5">
                                                         <input type="hidden" name="material_lots[{{ $i }}][type]" value="{{ $lot->type }}"><input type="hidden" name="material_lots[{{ $i }}][id]" value="{{ $lot->id }}"><input type="hidden" name="material_lots[{{ $i }}][batch]" value="{{ $lot->batch }}"><input type="hidden" name="material_lots[{{ $i }}][material_lot_id]" value="{{ $lot->material_lot_id }}">
                                                         <input type="number" name="material_lots[{{ $i }}][quantity]" value="0" min="0" max="{{ $lot->balance }}" step="0.0001" class="w-full text-right font-mono text-xs border-slate-300 rounded-none">
@@ -327,11 +327,11 @@
                                             @endphp
                                             <tr>
                                                 <td class="p-2 font-mono">YC #{{ $labelRequest->id }} · {{ $line->pack_spec }}</td>
-                                                <td class="p-2 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
-                                                <td class="p-2 text-right font-mono">{{ number_format($stats['printed']) }}</td>
-                                                <td class="p-2 text-right font-mono">{{ number_format($stats['issued']) }}</td>
-                                                <td class="p-2 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
-                                                <td class="p-2 text-right font-mono text-amber-700">{{ number_format($remainingToIssue) }}</td>
+                                                <td class="p-2 text-right font-mono">{{ number_format($line->labels_requested, 0, ',', '.') }}</td>
+                                                <td class="p-2 text-right font-mono">{{ number_format($stats['printed'], 0, ',', '.') }}</td>
+                                                <td class="p-2 text-right font-mono">{{ number_format($stats['issued'], 0, ',', '.') }}</td>
+                                                <td class="p-2 text-right font-mono">{{ number_format($stats['packaged'], 0, ',', '.') }}</td>
+                                                <td class="p-2 text-right font-mono text-amber-700">{{ number_format($remainingToIssue, 0, ',', '.') }}</td>
                                                 <td class="p-2">{{ $stats['packaged'] >= $line->labels_requested
                                                     ? 'Đã đóng gói đủ'
                                                     : ($availableToPackage > 0
@@ -388,7 +388,7 @@
                     @csrf
                     <div class="border-b border-slate-200 p-3">
                         <h3 class="text-xs font-bold uppercase text-emerald-900">Kho lập phiếu nhập nguyên liệu trả</h3>
-                        <p class="mt-1 text-xs text-slate-600">Sản xuất đã báo cáo {{ number_format((float) $productionOrder->actual_quantity, 4) }} {{ $productionOrder->unit }}. Kho xác nhận lượng nguyên liệu thực tế nhận lại; lượng tiêu hao được tính bằng lượng đã xuất trừ lượng trả kho.</p>
+                        <p class="mt-1 text-xs text-slate-600">Sản xuất đã báo cáo {{ \App\Support\QuantityFormatter::format($productionOrder->actual_quantity) }} {{ $productionOrder->unit }}. Kho xác nhận lượng nguyên liệu thực tế nhận lại; lượng tiêu hao được tính bằng lượng đã xuất trừ lượng trả kho.</p>
                     </div>
                     <div class="space-y-2">
                         @foreach($productionOrder->materials as $material)
@@ -396,7 +396,7 @@
                                 @if((float) $allocation->issued_quantity > 0)
                                     @php $sourceLotCode = $allocation->supplierBatch?->batch_number ?? $allocation->batch_number ?? 'Lô nhà cung cấp'; @endphp
                                     <label class="flex items-center justify-between gap-3 border border-slate-200 p-2 text-xs">
-                                            <span>{{ $material->display_name }} <span class="font-mono text-blue-700">· Mã SP: {{ $material->product?->sku ?? $material->catalog_item?->sku ?? '---' }}</span> · {{ $sourceLotCode }}<span class="block text-[10px] text-slate-500">SX dự kiến trả {{ number_format((float) $allocation->reported_returned_quantity, 4) }} / đã xuất {{ number_format((float) $allocation->issued_quantity, 4) }} {{ $material->unit }}</span></span>
+                                            <span>{{ $material->display_name }} <span class="font-mono text-blue-700">· Mã SP: {{ $material->product?->sku ?? $material->catalog_item?->sku ?? '---' }}</span> · {{ $sourceLotCode }}<span class="block text-[10px] text-slate-500">SX dự kiến trả {{ \App\Support\QuantityFormatter::format($allocation->reported_returned_quantity) }} / đã xuất {{ \App\Support\QuantityFormatter::format($allocation->issued_quantity) }} {{ $material->unit }}</span></span>
                                             <input type="number" name="returned_materials[{{ $allocation->id }}]" value="{{ old('returned_materials.'.$allocation->id, $allocation->reported_returned_quantity) }}" min="0" max="{{ $allocation->issued_quantity }}" step="0.0001" class="w-32 text-right font-mono text-xs border-slate-300 rounded-none" aria-label="Kho xác nhận lượng trả của lô {{ $sourceLotCode }}">
                                     </label>
                                 @endif
@@ -413,12 +413,12 @@
 
             @if($productionOrder->status === 'completed')
                 <section class="border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                    Còn {{ number_format((float) $productionOrder->pending_finished_quantity, 4) }} {{ $productionOrder->unit }} sản lượng thực tế chưa nhập vào lô thành phẩm.
+                    Còn {{ \App\Support\QuantityFormatter::format($productionOrder->pending_finished_quantity) }} {{ $productionOrder->unit }} sản lượng thực tế chưa nhập vào lô thành phẩm.
                 </section>
             @endif
 
             @if($productionOrder->status === 'completed')
-                <div class="bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">Lệnh đã hoàn tất với sản lượng thực tế {{ number_format($productionOrder->actual_quantity, 4) }} {{ $productionOrder->unit }}.</div>
+                <div class="bg-emerald-50 border border-emerald-200 p-3 text-xs text-emerald-800">Lệnh đã hoàn tất với sản lượng thực tế {{ \App\Support\QuantityFormatter::format($productionOrder->actual_quantity) }} {{ $productionOrder->unit }}.</div>
             @endif
         </div>
     </div>

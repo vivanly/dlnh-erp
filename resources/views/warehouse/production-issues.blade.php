@@ -23,7 +23,7 @@
                                 <td class="p-2 border-r font-mono font-bold text-blue-700">{{ $po->production_code }}</td>
                                 <td class="p-2 border-r">{{ $po->order->order_code ?? '---' }} · {{ $po->order->customer->name ?? '---' }}</td>
                                 <td class="p-2 border-r">{{ $po->product->name ?? '---' }}<span class="block font-mono text-[10px] text-blue-700">Mã SP: {{ $po->product->sku ?? '---' }}</span></td>
-                                <td class="p-2 border-r text-right font-mono">{{ number_format($po->planned_quantity, 4) }} {{ $po->unit }}</td>
+                                <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($po->planned_quantity) }} {{ $po->unit }}</td>
                                 <td class="p-2 text-right"><a href="{{ route('warehouse.production-issues.show', $po) }}" class="px-3 py-1.5 font-bold uppercase {{ $isSupplementaryIssue ? 'border border-amber-500 bg-amber-300 text-amber-950 hover:bg-amber-400' : 'bg-emerald-600 text-white hover:bg-emerald-700' }}">{{ $actionLabel }}</a></td>
                             </tr>
                         @empty

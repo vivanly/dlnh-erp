@@ -43,15 +43,15 @@
             </div>
             <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <article class="erp-panel dashboard-stat-card flex items-center justify-between gap-3 border-l-[3px] border-l-blue-600 px-3 py-2">
-                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Phòng ban</p><p class="text-xl font-bold leading-none text-blue-800">{{ number_format($totalDepartments) }}</p></div>
+                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Phòng ban</p><p class="text-xl font-bold leading-none text-blue-800">{{ number_format($totalDepartments, 0, ',', '.') }}</p></div>
                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-blue-100 bg-blue-50 text-blue-700"><svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01M9 18v.01" /></svg></span>
                 </article>
                 <article class="erp-panel dashboard-stat-card flex items-center justify-between gap-3 border-l-[3px] border-l-indigo-600 px-3 py-2">
-                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Tổng nhân sự</p><p class="text-xl font-bold leading-none text-indigo-800">{{ number_format($totalUsers) }}</p></div>
+                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Tổng nhân sự</p><p class="text-xl font-bold leading-none text-indigo-800">{{ number_format($totalUsers, 0, ',', '.') }}</p></div>
                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-indigo-100 bg-indigo-50 text-indigo-700"><svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2m16 0v-2a4 4 0 00-3-3.87M10 11a4 4 0 100-8 4 4 0 000 8zm10-4a4 4 0 11-8 0 4 4 0 018 0z" /></svg></span>
                 </article>
                 <article class="erp-panel dashboard-stat-card flex items-center justify-between gap-3 border-l-[3px] border-l-emerald-600 px-3 py-2">
-                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Đang làm việc</p><p class="text-xl font-bold leading-none text-emerald-800">{{ number_format($workingUsers) }}</p></div>
+                    <div class="flex min-w-0 items-baseline gap-3"><p class="truncate text-[10px] font-bold uppercase tracking-wider text-slate-500">Đang làm việc</p><p class="text-xl font-bold leading-none text-emerald-800">{{ number_format($workingUsers, 0, ',', '.') }}</p></div>
                     <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-emerald-100 bg-emerald-50 text-emerald-700"><svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5-1a8 8 0 11-16 0 8 8 0 0116 0z" /></svg></span>
                 </article>
             </div>
@@ -70,32 +70,32 @@
                 </div>
                 <div class="grid gap-3 pt-3 md:grid-cols-2">
                     <section class="border border-blue-100 bg-white p-3" aria-labelledby="purchase-order-chart">
-                        <div class="flex items-baseline justify-between gap-2"><h3 id="purchase-order-chart" class="text-sm font-bold text-slate-800">Đơn mua</h3><span class="text-lg font-bold text-blue-800">{{ number_format($purchaseOrderCount) }}</span></div>
+                        <div class="flex items-baseline justify-between gap-2"><h3 id="purchase-order-chart" class="text-sm font-bold text-slate-800">Đơn mua</h3><span class="text-lg font-bold text-blue-800">{{ number_format($purchaseOrderCount, 0, ',', '.') }}</span></div>
                         <p class="mt-0.5 text-[11px] text-slate-500">Theo ngày dự kiến nhận hàng trong kỳ đã chọn</p>
 
                         <div class="mt-3 overflow-x-auto">
                             <div class="flex h-28 min-w-max items-end gap-1 border-b border-slate-200 px-1">
                                 @foreach($purchaseOrderTrend as $point)
-                                    <div class="flex h-full w-9 shrink-0 items-end justify-center" title="{{ $point['label'] }}: {{ $point['count'] }} đơn ({{ $purchaseOrderCount > 0 ? number_format($point['count'] * 100 / $purchaseOrderCount, 1) : 0 }}%)"><div class="w-5 bg-blue-600" style="height: {{ $purchaseOrderCount > 0 ? max(1, 112 * $point['count'] / $purchaseOrderCount) : 0 }}px"></div></div>
+                                    <div class="flex h-full w-9 shrink-0 items-end justify-center" title="{{ $point['label'] }}: {{ $point['count'] }} đơn ({{ $purchaseOrderCount > 0 ? number_format($point['count'] * 100 / $purchaseOrderCount, 1, ',', '.') : 0 }}%)"><div class="w-5 bg-blue-600" style="height: {{ $purchaseOrderCount > 0 ? max(1, 112 * $point['count'] / $purchaseOrderCount) : 0 }}px"></div></div>
                                 @endforeach
                             </div>
                             <div class="mt-1 flex min-w-max gap-1 px-1 text-center text-[9px] text-slate-500">
-                                @foreach($purchaseOrderTrend as $point)<span class="w-9 shrink-0">{{ $point['label'] }}<small class="block">{{ $purchaseOrderCount > 0 ? number_format($point['count'] * 100 / $purchaseOrderCount, 1) : 0 }}%</small></span>@endforeach
+                                @foreach($purchaseOrderTrend as $point)<span class="w-9 shrink-0">{{ $point['label'] }}<small class="block">{{ $purchaseOrderCount > 0 ? number_format($point['count'] * 100 / $purchaseOrderCount, 1, ',', '.') : 0 }}%</small></span>@endforeach
                             </div>
                         </div>
                     </section>
                     <section class="border border-emerald-100 bg-white p-3" aria-labelledby="sales-order-chart">
-                        <div class="flex items-baseline justify-between gap-2"><h3 id="sales-order-chart" class="text-sm font-bold text-slate-800">Đơn bán</h3><span class="text-lg font-bold text-emerald-800">{{ number_format($salesOrderCount) }}</span></div>
+                        <div class="flex items-baseline justify-between gap-2"><h3 id="sales-order-chart" class="text-sm font-bold text-slate-800">Đơn bán</h3><span class="text-lg font-bold text-emerald-800">{{ number_format($salesOrderCount, 0, ',', '.') }}</span></div>
                         <p class="mt-0.5 text-[11px] text-slate-500">Theo ngày hẹn giao khách trong kỳ đã chọn</p>
 
                         <div class="mt-3 overflow-x-auto">
                             <div class="flex h-28 min-w-max items-end gap-1 border-b border-slate-200 px-1">
                                 @foreach($salesOrderTrend as $point)
-                                    <div class="flex h-full w-9 shrink-0 items-end justify-center" title="{{ $point['label'] }}: {{ $point['count'] }} đơn ({{ $salesOrderCount > 0 ? number_format($point['count'] * 100 / $salesOrderCount, 1) : 0 }}%)"><div class="w-5 bg-emerald-600" style="height: {{ $salesOrderCount > 0 ? max(1, 112 * $point['count'] / $salesOrderCount) : 0 }}px"></div></div>
+                                    <div class="flex h-full w-9 shrink-0 items-end justify-center" title="{{ $point['label'] }}: {{ $point['count'] }} đơn ({{ $salesOrderCount > 0 ? number_format($point['count'] * 100 / $salesOrderCount, 1, ',', '.') : 0 }}%)"><div class="w-5 bg-emerald-600" style="height: {{ $salesOrderCount > 0 ? max(1, 112 * $point['count'] / $salesOrderCount) : 0 }}px"></div></div>
                                 @endforeach
                             </div>
                             <div class="mt-1 flex min-w-max gap-1 px-1 text-center text-[9px] text-slate-500">
-                                @foreach($salesOrderTrend as $point)<span class="w-9 shrink-0">{{ $point['label'] }}<small class="block">{{ $salesOrderCount > 0 ? number_format($point['count'] * 100 / $salesOrderCount, 1) : 0 }}%</small></span>@endforeach
+                                @foreach($salesOrderTrend as $point)<span class="w-9 shrink-0">{{ $point['label'] }}<small class="block">{{ $salesOrderCount > 0 ? number_format($point['count'] * 100 / $salesOrderCount, 1, ',', '.') : 0 }}%</small></span>@endforeach
                             </div>
                         </div>
                     </section>

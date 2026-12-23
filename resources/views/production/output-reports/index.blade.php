@@ -36,7 +36,7 @@
                                 <td class="p-2 font-mono font-semibold">{{ $productionOrder->production_code }}</td>
                                 <td class="p-2">{{ $productionOrder->product->name }} <span class="font-mono text-blue-700">· {{ $productionOrder->product->sku ?: '---' }}</span></td>
                                 <td class="p-2 font-mono">{{ $productionOrder->order?->order_code ?? '—' }}</td>
-                                <td class="p-2 text-right font-mono">{{ number_format((float) $productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</td>
+                                <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</td>
                                 <td class="p-2">{{ $productionOrder->production_started_at?->format('d/m/Y H:i') ?? '—' }}</td>
                                 <td class="p-2 text-right">
                                     <a href="{{ route('production.output-reports.show', $productionOrder) }}" class="inline-block bg-emerald-700 px-3 py-1.5 text-[10px] font-bold uppercase text-white hover:bg-emerald-800">Xác nhận sản lượng</a>

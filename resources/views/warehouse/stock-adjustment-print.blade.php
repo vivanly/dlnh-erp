@@ -36,8 +36,8 @@
                         <td><strong>{{ $item->item_name }}</strong><span class="subline">Mã: {{ $item->item_sku ?: '---' }}</span></td>
                         <td>{{ $item->location_label }}<span class="subline">{{ $item->lot_label }}</span></td>
                         <td>{{ $item->unit ?: '---' }}</td>
-                        <td class="right">{{ number_format((float) $item->balance_before, 4, ',', '.') }}</td>
-                        <td class="right">{{ number_format((float) $item->quantity, 4, ',', '.') }}</td>
+                        <td class="right">{{ \App\Support\QuantityFormatter::format($item->balance_before) }}</td>
+                        <td class="right">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
                     </tr>
                 @endforeach
             </tbody>

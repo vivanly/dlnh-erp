@@ -77,7 +77,7 @@ class GoodsReceiptConsistencyTest extends TestCase
         $this->actingAs($warehouseUser)->get(route('goods-receipts.print', GoodsReceipt::sole()))
             ->assertOk()->assertSee('PHIẾU NHẬP KHO SẢN PHẨM MUA NGOÀI')
             ->assertSee('GRN-GR-CHECK-1')->assertSee('GR-CHECK-LOT-1')
-            ->assertSee('8,0000')->assertSee('2,0000');
+            ->assertSee('8,00')->assertSee('2,00');
 
         Storage::fake('local');
         $qaUser = User::factory()->create(['role' => 'qa']);
@@ -236,7 +236,7 @@ class GoodsReceiptConsistencyTest extends TestCase
         $this->actingAs($warehouseUser)
             ->get(route('goods-receipts.create', $purchaseOrder))
             ->assertOk()
-            ->assertSee('5.00 kg');
+            ->assertSee('5,00 kg');
 
         $this->actingAs($warehouseUser)
             ->post(route('goods-receipts.store', $purchaseOrder), [

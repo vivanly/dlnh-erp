@@ -135,13 +135,7 @@ class MaterialLotController extends Controller
     public function temporaryStorage(Request $request)
     {
         $user = auth()->user();
-        abort_unless($user && (
-            $user->isExecutiveBoardMember()
-            || $user->isWarehouseDepartment()
-            || $user->isWarehouseManager()
-            || $user->isQCDepartment()
-            || $user->isITDepartment()
-        ), 403);
+        abort_unless($user, 403);
 
         $validated = $request->validate([
             'type' => ['nullable', 'in:raw_material,ingredient,accessory,excipient,packaging'],
@@ -418,12 +412,7 @@ class MaterialLotController extends Controller
     public function readyForStockReceipt()
     {
         $user = auth()->user();
-        abort_unless($user && (
-            $user->isExecutiveBoardMember()
-            || $user->isWarehouseDepartment()
-            || $user->isWarehouseManager()
-            || $user->isITDepartment()
-        ), 403);
+        abort_unless($user, 403);
 
         $orders = PurchaseOrder::whereHas('items.materialLots', function ($query) {
             $query->where('status', 'qc_passed_pending_receipt');

@@ -46,11 +46,11 @@
                                 <td class="p-2.5 whitespace-nowrap">{{ optional($batch->mfg_date)->format('d/m/Y') ?: '---' }}<span class="block text-slate-500">{{ optional($batch->exp_date)->format('d/m/Y') ?: '---' }}</span></td>
                                 <td class="p-2.5">{{ $batch->qc_test_report ?: 'Chưa có PKN' }}<span class="block text-slate-500">{{ optional($batch->qc_date)->format('d/m/Y') ?: '---' }} · {{ $batch->qc_result === 'passed' ? 'Đạt' : ($batch->qc_result === 'failed' ? 'Không đạt' : 'Chờ QC') }}</span></td>
                                 <td class="p-2.5">{{ $batch->license_number ?: '---' }}</td>
-                                <td class="p-2.5 text-right font-mono whitespace-nowrap">{{ number_format((float) $batch->current_quantity, 4) }} / {{ number_format((float) $batch->pending_warehouse_quantity, 4) }} / {{ number_format((float) $batch->planned_quantity, 4) }} {{ $batch->unit }}</td>
+                                <td class="p-2.5 text-right font-mono whitespace-nowrap">{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }} / {{ \App\Support\QuantityFormatter::format($batch->pending_warehouse_quantity) }} / {{ \App\Support\QuantityFormatter::format($batch->planned_quantity) }} {{ $batch->unit }}</td>
                                 <td class="p-2.5">
                                     @if($batch->orderAllocations->isNotEmpty())
                                         @foreach($batch->orderAllocations as $allocation)
-                                            <span class="block font-mono">{{ $allocation->productionOrder?->production_code }} · {{ number_format((float) $allocation->quantity, 4) }} {{ $batch->unit }}</span>
+                                            <span class="block font-mono">{{ $allocation->productionOrder?->production_code }} · {{ \App\Support\QuantityFormatter::format($allocation->quantity) }} {{ $batch->unit }}</span>
                                         @endforeach
                                     @else
                                         <span>{{ $batch->productionOrder?->production_code ?? 'Lô QA tạo độc lập' }}</span>
@@ -70,7 +70,7 @@
                                             <select name="production_order_id" required class="w-full border-slate-300 py-1 text-[10px]">
                                                 <option value="">Chọn lệnh sản xuất</option>
                                                 @foreach($appendableOrders as $availableOrder)
-                                                    <option value="{{ $availableOrder->id }}">{{ $availableOrder->production_code }} · {{ number_format((float) $availableOrder->pending_finished_quantity, 4) }} {{ $availableOrder->unit }} còn</option>
+                                                    <option value="{{ $availableOrder->id }}">{{ $availableOrder->production_code }} · {{ \App\Support\QuantityFormatter::format($availableOrder->pending_finished_quantity) }} {{ $availableOrder->unit }} còn</option>
                                                 @endforeach
                                             </select>
                                             <div class="flex gap-1">

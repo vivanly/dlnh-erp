@@ -59,9 +59,9 @@
                                         <td class="p-2.5 font-mono">{{ $item->catalog_item?->sku ?? '—' }}</td>
                                         <td class="p-2.5">{{ $item->catalog_item?->origin ?? '—' }}</td>
                                         <td class="p-2.5">{{ $item->ppcb?->ten_ppcb ?? $item->product?->ppcb?->ten_ppcb ?? '—' }}</td>
-                                        <td class="p-2.5 text-right font-mono">{{ number_format((float) $item->quantity, 2) }} {{ $item->catalog_item?->unit ?? '' }}</td>
+                                        <td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->catalog_item?->unit ?? '' }}</td>
                                         <td class="p-2.5">{{ $item->packaging_spec ?: '—' }}</td>
-                                        <td class="p-2.5 text-right font-mono">{{ $item->finished_quantity !== null ? number_format((float) $item->finished_quantity, 2) : '—' }}</td>
+                                        <td class="p-2.5 text-right font-mono">{{ $item->finished_quantity !== null ? \App\Support\QuantityFormatter::format($item->finished_quantity) : '—' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

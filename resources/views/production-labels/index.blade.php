@@ -40,7 +40,7 @@
                 </div>
             </form>
 
-            <p class="px-1 text-xs text-slate-500">{{ number_format($requests->total()) }} lệnh đang chờ in</p>
+            <p class="px-1 text-xs text-slate-500">{{ number_format($requests->total(), 0, ',', '.') }} lệnh đang chờ in</p>
 
             @forelse ($requests as $labelRequest)
                 @php
@@ -62,7 +62,7 @@
                             </div>
                             <div class="flex shrink-0 items-center gap-1.5">
                                 <span class="whitespace-nowrap rounded-full bg-blue-50 px-1.5 text-[11px] leading-4 font-medium text-blue-700">{{ $pendingSpecCount }} QCĐG</span>
-                                <span class="whitespace-nowrap rounded-full bg-amber-100 px-1.5 text-[11px] leading-4 font-semibold text-amber-800">Còn {{ number_format($pendingPrintTotal) }} nhãn</span>
+                                <span class="whitespace-nowrap rounded-full bg-amber-100 px-1.5 text-[11px] leading-4 font-semibold text-amber-800">Còn {{ number_format($pendingPrintTotal, 0, ',', '.') }} nhãn</span>
                                 <span class="whitespace-nowrap rounded-full bg-slate-200 px-1.5 text-[11px] leading-4 font-semibold text-slate-700">Chờ in</span>
                             </div>
                         </div>
@@ -83,7 +83,7 @@
                                 <div class="min-w-0">
                                     <div class="truncate text-sm font-semibold text-blue-800" title="{{ $product->name }} · QCĐG {{ $line->pack_spec }}">QCĐG {{ $line->pack_spec }}</div>
                                     <div class="mt-0.5 whitespace-nowrap text-xs text-slate-500">
-                                        YC {{ number_format($line->labels_requested) }} · In {{ number_format($stats['printed']) }} · Còn <strong class="text-amber-700">{{ number_format($remaining) }}</strong>
+                                        YC {{ number_format($line->labels_requested, 0, ',', '.') }} · In {{ number_format($stats['printed'], 0, ',', '.') }} · Còn <strong class="text-amber-700">{{ number_format($remaining, 0, ',', '.') }}</strong>
                                     </div>
                                 </div>
 
@@ -122,7 +122,7 @@
                                     </details>
                                 </form>
                                 @else
-                                    <span class="text-xs text-slate-500">Chỉ xem · còn {{ number_format($remaining) }} nhãn cần in</span>
+                                    <span class="text-xs text-slate-500">Chỉ xem · còn {{ number_format($remaining, 0, ',', '.') }} nhãn cần in</span>
                                 @endif
                             </div>
                         @endforeach

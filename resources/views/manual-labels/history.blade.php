@@ -38,10 +38,10 @@
                 <button class="h-8 bg-blue-700 px-4 text-[11px] font-bold uppercase text-white hover:bg-blue-600">Lọc</button>
                 @if($q !== '' || $status !== '' || $orderCode !== '' || $labelCode !== '')<a href="{{ route('manual-labels.history') }}" class="text-[11px] font-semibold text-slate-500 hover:underline">Bỏ lọc</a>@endif
                 <div class="ml-auto flex flex-wrap items-center gap-x-5 text-[11px] text-slate-500">
-                    <span>Số nhãn in: <strong class="text-slate-800">{{ number_format($totals['printed']) }}</strong></span>
-                    <span>Thực xuất: <strong class="text-emerald-700">{{ number_format($totals['delivered']) }}</strong></span>
-                    <span>Nhãn trả: <strong class="text-slate-800">{{ number_format($totals['returned']) }}</strong></span>
-                    <span>Tồn: <strong class="text-amber-600">{{ number_format($totals['stock']) }}</strong></span>
+                    <span>Số nhãn in: <strong class="text-slate-800">{{ number_format($totals['printed'], 0, ',', '.') }}</strong></span>
+                    <span>Thực xuất: <strong class="text-emerald-700">{{ number_format($totals['delivered'], 0, ',', '.') }}</strong></span>
+                    <span>Nhãn trả: <strong class="text-slate-800">{{ number_format($totals['returned'], 0, ',', '.') }}</strong></span>
+                    <span>Tồn: <strong class="text-amber-600">{{ number_format($totals['stock'], 0, ',', '.') }}</strong></span>
                 </div>
             </form>
 
@@ -73,12 +73,12 @@
                                 <td class="{{ $td }} font-mono font-semibold text-slate-700">{{ $print->order_code ?: '—' }}</td>
                                 <td class="{{ $td }} font-mono text-slate-700">{{ $print->label_code ?: '—' }}</td>
                                 <td class="{{ $td }} font-semibold text-slate-800" title="{{ $print->note }}">{{ $print->product_name }}</td>
-                                <td class="{{ $td }} text-right font-mono">{{ number_format($print->copies_count) }}</td>
+                                <td class="{{ $td }} text-right font-mono">{{ number_format($print->copies_count, 0, ',', '.') }}</td>
                                 <td class="{{ $td }}">{{ $print->net_weight }}</td>
                                 <td class="{{ $td }} break-all font-mono">{{ $print->batch }}</td>
-                                <td class="{{ $td }} bg-yellow-50 text-right font-mono">{{ number_format($print->delivered_count) }}</td>
-                                <td class="{{ $td }} text-right font-mono">{{ $print->returned_count ? number_format($print->returned_count) : '' }}</td>
-                                <td class="{{ $td }} text-right font-mono font-semibold {{ $empty ? 'text-emerald-700' : 'text-amber-600' }}" title="{{ $empty ? 'Đã giao hết' : 'Còn tồn' }}">{{ number_format($print->remaining_count) }}</td>
+                                <td class="{{ $td }} bg-yellow-50 text-right font-mono">{{ number_format($print->delivered_count, 0, ',', '.') }}</td>
+                                <td class="{{ $td }} text-right font-mono">{{ $print->returned_count ? number_format($print->returned_count, 0, ',', '.') : '' }}</td>
+                                <td class="{{ $td }} text-right font-mono font-semibold {{ $empty ? 'text-emerald-700' : 'text-amber-600' }}" title="{{ $empty ? 'Đã giao hết' : 'Còn tồn' }}">{{ number_format($print->remaining_count, 0, ',', '.') }}</td>
                                 <td class="{{ $td }}">{{ $print->customer }}</td>
                                 <td class="{{ $td }} text-right">{{ $print->total_weight }}</td>
                                 <td class="{{ $td }}">{{ $print->mfg_date }}<br><span class="text-slate-500">{{ $print->exp_date }}</span></td><td class="{{ $td }} break-all font-mono">{{ $print->registration }}</td><td class="{{ $td }}">{{ $print->created_at->format('d/m/Y') }}<br><span class="text-slate-500">{{ $print->printedBy->name ?? '---' }}</span></td>
@@ -117,7 +117,7 @@
                                 <tr x-show="log" x-cloak class="bg-slate-50">
                                     <td colspan="16" class="px-2.5 py-1 text-[11px] text-slate-600">
                                         @foreach($print->deliveries as $delivery)
-                                            <div><strong class="{{ $delivery->kind === 'return' ? 'text-amber-700' : 'text-slate-800' }}">{{ $delivery->kind === 'return' ? 'Trả' : 'Xuất' }} {{ number_format($delivery->quantity) }} nhãn</strong> · {{ $delivery->delivered_at->format('d/m/Y H:i') }}@if($delivery->received_by) · Nhận: {{ $delivery->received_by }}@endif · Thực hiện: {{ $delivery->deliveredBy->name ?? '---' }}@if($delivery->note) · <em>{{ $delivery->note }}</em>@endif</div>
+                                            <div><strong class="{{ $delivery->kind === 'return' ? 'text-amber-700' : 'text-slate-800' }}">{{ $delivery->kind === 'return' ? 'Trả' : 'Xuất' }} {{ number_format($delivery->quantity, 0, ',', '.') }} nhãn</strong> · {{ $delivery->delivered_at->format('d/m/Y H:i') }}@if($delivery->received_by) · Nhận: {{ $delivery->received_by }}@endif · Thực hiện: {{ $delivery->deliveredBy->name ?? '---' }}@if($delivery->note) · <em>{{ $delivery->note }}</em>@endif</div>
                                         @endforeach
                                     </td>
                                 </tr>

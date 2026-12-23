@@ -188,7 +188,7 @@ class FleetManagementTest extends TestCase
             'status' => 'completed', 'cost' => 300000, 'odometer_km' => 10300,
         ])->assertSessionHas('success');
         $this->assertSame(10300, (int) $vehicle->fresh()->odometer_km);
-        $this->actingAs($planning)->get(route('fleet.index', ['tab' => 'fuel']))->assertOk()->assertSee('510,000.00');
+        $this->actingAs($planning)->get(route('fleet.index', ['tab' => 'fuel']))->assertOk()->assertSee('510.000,00');
         $fuel = FleetFuelEntry::sole();
         $this->actingAs($planning)->put(route('fleet.fuel.update', $fuel), [
             'vehicle_id' => $vehicle->id, 'filled_on' => today()->toDateString(),

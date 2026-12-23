@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-start justify-between gap-2">
         <div>
             <span class="font-mono font-bold text-slate-800">{{ $returnOrder->return_code }}</span>
-            <span class="ml-1 font-semibold">{{ number_format($returnOrder->quantity, 4) }} {{ $returnOrder->unit }}</span>
+            <span class="ml-1 font-semibold">{{ \App\Support\QuantityFormatter::format($returnOrder->quantity) }} {{ $returnOrder->unit }}</span>
             <p class="mt-1 text-slate-500">
                 {{ $returnOrder->materialLot->batch_number ?? $returnOrder->supplierBatch->batch_number ?? ($returnOrder->material_lot_id ? 'Lô nhập #'.$returnOrder->material_lot_id : 'Lô NCC #'.$returnOrder->supplier_batch_id) }}
                 · {{ $returnOrder->reason }}
@@ -37,7 +37,7 @@
         </details>
     @endif
     @if($returnOrder->status === 'pending_dispatch' && $canManage)
-        <form method="POST" action="{{ route('supplier-returns.dispatch', $returnOrder) }}" data-confirm="{{ 'Xác nhận đã giao trả '.$returnOrder->quantity.' '.$returnOrder->unit.' của phiếu '.$returnOrder->return_code.' cho NCC?' }}" class="mt-3">
+        <form method="POST" action="{{ route('supplier-returns.dispatch', $returnOrder) }}" data-confirm="{{ 'Xác nhận đã giao trả '.\App\Support\QuantityFormatter::format($returnOrder->quantity).' '.$returnOrder->unit.' của phiếu '.$returnOrder->return_code.' cho NCC?' }}" class="mt-3">
             @csrf
             <button @disabled(! $returnOrder->resolution) class="rounded bg-emerald-700 px-2 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Xác nhận đã giao trả</button>
             @if(! $returnOrder->resolution)

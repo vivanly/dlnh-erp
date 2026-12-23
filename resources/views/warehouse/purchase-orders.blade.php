@@ -42,9 +42,9 @@
                             @if($purchaseOrder->warehouse_confirmed_at)
                                 <div><span class="block text-[10px] text-slate-500 uppercase">Kho xác nhận hàng đến</span>{{ $purchaseOrder->warehouse_confirmed_at->format('d/m/Y H:i') }}</div>
                             @endif
-                            <div><span class="block text-[10px] text-slate-500 uppercase">Tiền hàng</span><span class="font-mono">{{ number_format($purchaseOrder->subtotal, 0, ',', '.') }} đ</span></div>
-                            <div><span class="block text-[10px] text-slate-500 uppercase">Thuế</span><span class="font-mono">{{ number_format($purchaseOrder->tax_amount, 0, ',', '.') }} đ</span></div>
-                            <div><span class="block text-[10px] text-slate-500 uppercase">Tổng thanh toán</span><span class="font-mono font-bold">{{ number_format($purchaseOrder->grand_total, 0, ',', '.') }} đ</span></div>
+                            <div><span class="block text-[10px] text-slate-500 uppercase">Tiền hàng</span><span class="font-mono">{{ number_format($purchaseOrder->subtotal, 2, ',', '.') }} đ</span></div>
+                            <div><span class="block text-[10px] text-slate-500 uppercase">Thuế</span><span class="font-mono">{{ number_format($purchaseOrder->tax_amount, 2, ',', '.') }} đ</span></div>
+                            <div><span class="block text-[10px] text-slate-500 uppercase">Tổng thanh toán</span><span class="font-mono font-bold">{{ number_format($purchaseOrder->grand_total, 2, ',', '.') }} đ</span></div>
                             <div><span class="block text-[10px] text-slate-500 uppercase">Ghi chú</span>{{ $purchaseOrder->notes ?: '---' }}</div>
                         </div>
                         <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -84,16 +84,16 @@
                                 @foreach($purchaseOrder->items as $item)
                                     <tr>
                                         <td class="p-2 border-r font-medium">{{ $item->catalog_item->name ?? 'Sản phẩm' }} <span class="text-slate-500">({{ $item->catalog_item->sku ?? '---' }})</span> <span class="text-[10px] text-slate-500">[{{ $item->item_type_label }}]</span></td>
-                                        <td class="p-2 border-r text-right font-mono">{{ number_format($item->quantity, 2) }} {{ $item->unit }}</td>
-                                        <td class="p-2 border-r text-right font-mono">{{ number_format($item->unit_price, 0, ',', '.') }} đ</td>
-                                        <td class="p-2 border-r text-right font-mono">{{ number_format($item->total_price, 0, ',', '.') }} đ</td>
+                                        <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}</td>
+                                        <td class="p-2 border-r text-right font-mono">{{ number_format($item->unit_price, 2, ',', '.') }} đ</td>
+                                        <td class="p-2 border-r text-right font-mono">{{ number_format($item->total_price, 2, ',', '.') }} đ</td>
                                         <td class="p-2">
                                             @forelse($item->goodsReceiptItems as $receiptItem)
                                                 <div class="flex flex-wrap gap-x-3 gap-y-1 {{ !$loop->first ? 'mt-1 pt-1 border-t border-slate-100' : '' }}">
                                                     <a href="{{ route('goods-receipts.show', $receiptItem->goodsReceipt) }}" class="font-mono font-semibold text-blue-600 hover:underline">{{ $receiptItem->goodsReceipt->receipt_code ?? 'Phiếu nhập' }}</a>
                                                     <span>{{ $receiptItem->goodsReceipt?->receipt_date ? date('d/m/Y', strtotime($receiptItem->goodsReceipt->receipt_date)) : '' }}</span>
-                                                    <span>Đạt: <strong>{{ number_format($receiptItem->received_quantity, 2) }}</strong></span>
-                                                    <span>Trả: <strong class="text-rose-600">{{ number_format($receiptItem->returned_quantity, 2) }}</strong></span>
+                                                    <span>Đạt: <strong>{{ \App\Support\QuantityFormatter::format($receiptItem->received_quantity) }}</strong></span>
+                                                    <span>Trả: <strong class="text-rose-600">{{ \App\Support\QuantityFormatter::format($receiptItem->returned_quantity) }}</strong></span>
                                                     <span>Người nhận: {{ $receiptItem->goodsReceipt->receiver->name ?? '---' }}</span>
                                                     @if($receiptItem->return_reason)<span class="text-rose-600">Lý do: {{ $receiptItem->return_reason }}</span>@endif
                                                 </div>
@@ -102,7 +102,7 @@
                                                     @forelse($item->materialMovements()->get() as $movement)
                                                         <div class="flex flex-wrap gap-x-3 {{ !$loop->first ? 'mt-1 pt-1 border-t border-slate-100' : '' }}">
                                                             <span>{{ $movement->created_at?->format('d/m/Y') }}</span>
-                                                            <span>{{ $movement->movement_type === 'RECEIVE_PURCHASE' ? 'Đạt' : 'Trả' }}: <strong class="{{ $movement->movement_type === 'RECEIVE_PURCHASE' ? '' : 'text-rose-600' }}">{{ number_format((float) $movement->quantity, 2) }}</strong></span>
+                                                            <span>{{ $movement->movement_type === 'RECEIVE_PURCHASE' ? 'Đạt' : 'Trả' }}: <strong class="{{ $movement->movement_type === 'RECEIVE_PURCHASE' ? '' : 'text-rose-600' }}">{{ \App\Support\QuantityFormatter::format($movement->quantity) }}</strong></span>
                                                             @if($movement->batch_number)<span>Lô: {{ $movement->batch_number }}</span>@endif
                                                         </div>
                                                     @empty

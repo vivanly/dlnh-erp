@@ -130,7 +130,7 @@ class MaterialLotViewTest extends TestCase
         ])->render();
 
         foreach (['NK-01', 'PO-01', 'Nhà cung cấp A', 'Hà Nội', 'DL-01', 'Dược liệu A',
-            'PL-01', 'Phụ liệu B', 'LO-01', '01/01/2027', '2,5000', 'Cái',
+            'PL-01', 'Phụ liệu B', 'LO-01', '01/01/2027', '2,50', 'Cái',
             'QC-01', 'Nhân viên kho', 'TN-01', 'Bản tổng hợp', 'FIFO', 'OLD-1', 'OLD-2'] as $value) {
             $this->assertStringContainsString($value, $html);
         }

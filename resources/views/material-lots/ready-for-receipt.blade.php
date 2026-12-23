@@ -62,7 +62,7 @@
                                             </span>
                                         @endforeach
                                     </td>
-                                    <td class="p-2 text-right font-mono font-bold">{{ number_format((float) $lot->quantity, 4) }} {{ $lot->unit }}</td>
+                                    <td class="p-2 text-right font-mono font-bold">{{ \App\Support\QuantityFormatter::format($lot->quantity) }} {{ $lot->unit }}</td>
                                     <td class="p-2">QC: {{ $lot->qcBy->name ?? 'Đã kết luận đạt' }}<span class="block text-[10px] text-slate-500">{{ $lot->qc_at?->format('d/m/Y H:i') }}</span></td>
                                 </tr>
                             @endforeach

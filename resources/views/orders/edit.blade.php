@@ -126,6 +126,18 @@
                             <label class="block text-xs font-semibold text-slate-800 mb-1">Ghi Chú Đơn Hàng</label>
                             <textarea name="notes" rows="1" {{ !$canEditGeneralInfo ? 'readonly' : '' }} class="w-full text-xs border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 {{ !$canEditGeneralInfo ? 'bg-slate-50 text-slate-600' : '' }}">{{ old('notes', $order->notes) }}</textarea>
                         </div>
+
+                        @if($order->order_type === 'DLT')
+                        <div class="sm:col-span-3">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="require_label_printing" value="1" {{ old('require_label_printing', $order->require_label_printing) ? 'checked' : '' }} {{ !$canEditGeneralInfo ? 'disabled' : '' }} class="border-slate-300 text-blue-700 rounded focus:ring-blue-500">
+                                <span class="text-xs font-semibold text-slate-800">Yêu cầu in nhãn khi xuất nguyên liệu</span>
+                            </label>
+                            @if(!$canEditGeneralInfo)
+                                <input type="hidden" name="require_label_printing" value="{{ $order->require_label_printing ? '1' : '0' }}">
+                            @endif
+                        </div>
+                        @endif
                     </div>
                 </div>
 

@@ -51,10 +51,10 @@
                                         <span class="block text-[10px] text-slate-500">{{ $item->item_type_label }}</span>
                                         @if($pendingDecisionLots->isNotEmpty())<span class="block text-[10px] text-amber-700">Chờ Kinh doanh xử lý QC</span>@endif
                                     </td>
-                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ number_format($item->returnable, 2) }} {{ $item->unit }}</td>
-                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ number_format($item->supplierReturns->sum('quantity'), 2) }} {{ $item->unit }}</td>
-                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ number_format($item->supplierReturns->where('status', 'pending_dispatch')->sum('quantity'), 2) }} {{ $item->unit }}</td>
-                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ number_format($item->supplierReturns->where('status', 'dispatched')->sum('quantity'), 2) }} {{ $item->unit }}</td>
+                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ \App\Support\QuantityFormatter::format($item->returnable) }} {{ $item->unit }}</td>
+                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ \App\Support\QuantityFormatter::format($item->supplierReturns->sum('quantity')) }} {{ $item->unit }}</td>
+                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ \App\Support\QuantityFormatter::format($item->supplierReturns->where('status', 'pending_dispatch')->sum('quantity')) }} {{ $item->unit }}</td>
+                                    <td class="px-3 py-2 text-right font-mono whitespace-nowrap">{{ \App\Support\QuantityFormatter::format($item->supplierReturns->where('status', 'dispatched')->sum('quantity')) }} {{ $item->unit }}</td>
                                     <td class="px-3 py-2">
                                         <button type="button" data-open-return-dialog="return-item-{{ $item->id }}" class="rounded bg-blue-700 px-3 py-1 text-[11px] font-semibold text-white hover:bg-blue-800">Xử lý</button>
                                         <dialog id="return-item-{{ $item->id }}" class="supplier-return-dialog erp-form-modal w-[min(48rem,calc(100%-2rem))] max-h-[90vh] p-0" aria-labelledby="return-item-title-{{ $item->id }}">
@@ -70,7 +70,7 @@
                                                 @foreach($pendingDecisionLots as $lot)
                                                     <section data-return-lot-id="{{ $lot->id }}" class="rounded border border-amber-200 bg-amber-50 p-3">
                                                         <h5 class="font-bold text-amber-900">Kinh doanh quyết định hàng QC không đạt · {{ $lot->batch_number ?: 'Lô nhập #'.$lot->id }}</h5>
-                                                        <p class="mt-1">Tổng {{ number_format((float) $lot->quantity, 2) }} {{ $lot->unit }} · Đạt {{ number_format((float) $lot->qc_passed_quantity, 2) }} · Không đạt {{ number_format((float) $lot->quantity - (float) $lot->qc_passed_quantity, 2) }}</p>
+                                                        <p class="mt-1">Tổng {{ \App\Support\QuantityFormatter::format($lot->quantity) }} {{ $lot->unit }} · Đạt {{ \App\Support\QuantityFormatter::format($lot->qc_passed_quantity) }} · Không đạt {{ \App\Support\QuantityFormatter::format((float) $lot->quantity - (float) $lot->qc_passed_quantity) }}</p>
                                                         @if($lot->qc_note)<p class="mt-1">QC: {{ $lot->qc_note }}</p>@endif
                                                         @if($canResolve)
                                                             <form method="POST" action="{{ route('purchase-orders.quality-issues.resolve', [$item->purchaseOrder, $lot]) }}" class="mt-2 flex flex-wrap gap-2">
@@ -86,14 +86,14 @@
 
                                                 @if($canManage && $returnableLots->isNotEmpty())
                                                     <details data-return-entry class="rounded border border-slate-200 p-3" @if($openReturnForm) open @endif>
-                                                        <summary class="cursor-pointer font-bold text-blue-700">Lập phiếu trả hàng · còn {{ number_format($item->returnable, 2) }} {{ $item->unit }}</summary>
+                                                        <summary class="cursor-pointer font-bold text-blue-700">Lập phiếu trả hàng · còn {{ \App\Support\QuantityFormatter::format($item->returnable) }} {{ $item->unit }}</summary>
                                                         <form method="POST" action="{{ route('supplier-returns.store', $item) }}" class="mt-3 grid grid-cols-2 gap-3">
                                                             @csrf
                                                             <input type="hidden" name="_return_item" value="{{ $item->id }}">
                                                             <label class="col-span-2 block font-semibold text-slate-600">Lô hàng
                                                                 <select name="material_lot_id" required class="mt-1 w-full rounded border-slate-300 py-1 text-xs">
                                                                     @foreach($returnableLots as $lot)
-                                                                        <option value="{{ $lot->id }}" data-returnable="{{ $lot->returnable }}" @selected($openReturnForm && (string) old('material_lot_id') === (string) $lot->id)>{{ $lot->batch }} · Còn có thể trả {{ number_format($lot->returnable, 2) }} · {{ $lot->qc_note }}</option>
+                                                                        <option value="{{ $lot->id }}" data-returnable="{{ $lot->returnable }}" @selected($openReturnForm && (string) old('material_lot_id') === (string) $lot->id)>{{ $lot->batch }} · Còn có thể trả {{ \App\Support\QuantityFormatter::format($lot->returnable) }} · {{ $lot->qc_note }}</option>
                                                                     @endforeach
                                                                 </select>
                                                             </label>
@@ -150,7 +150,7 @@
                                         <td class="px-3 py-2 font-mono">{{ $returnOrder->return_code }}</td>
                                         <td class="px-3 py-2 font-mono">{{ $returnOrder->purchaseOrder->po_number ?? '---' }}</td>
                                         <td class="px-3 py-2">{{ $returnOrder->supplier->name ?? '---' }} · {{ $returnOrder->catalog_item->name ?? $returnOrder->supplierBatch->product->name ?? 'Lô NCC #'.$returnOrder->supplier_batch_id }}</td>
-                                        <td class="px-3 py-2 font-mono">{{ number_format($returnOrder->quantity, 4) }} {{ $returnOrder->unit }}</td>
+                                        <td class="px-3 py-2 font-mono">{{ \App\Support\QuantityFormatter::format($returnOrder->quantity) }} {{ $returnOrder->unit }}</td>
                                         <td class="px-3 py-2">
                                             <button type="button" data-open-return-dialog="legacy-return-{{ $returnOrder->id }}" class="rounded bg-blue-700 px-3 py-1 font-semibold text-white">Xử lý</button>
                                             <dialog id="legacy-return-{{ $returnOrder->id }}" class="supplier-return-dialog erp-form-modal w-[min(40rem,calc(100%-2rem))] max-h-[90vh] p-0" aria-labelledby="legacy-return-title-{{ $returnOrder->id }}">

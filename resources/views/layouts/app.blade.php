@@ -157,6 +157,14 @@
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path>
                             </svg>
                         </label>
+                        <button type="button" id="erp-sidebar-toggle" class="erp-sidebar-toggle" aria-label="Thu gọn menu" title="Thu gọn menu">
+                            <svg class="erp-sidebar-toggle-collapse h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M11 18l-6-6 6-6M19 18l-6-6 6-6"></path>
+                            </svg>
+                            <svg class="erp-sidebar-toggle-expand h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 18l6-6-6-6M5 18l6-6-6-6"></path>
+                            </svg>
+                        </button>
                         <nav class="erp-breadcrumb" aria-label="Breadcrumb">
                             <a href="{{ route('dashboard') }}" class="erp-breadcrumb-home">ERP</a>
                             <svg class="h-3.5 w-3.5 text-slate-300" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">

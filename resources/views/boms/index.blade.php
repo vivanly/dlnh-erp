@@ -46,13 +46,13 @@
                             <tr>
                                 <td class="p-2.5 border-r font-semibold">{{ $bom->product->name ?? 'Sản phẩm' }}<span class="block text-[10px] text-slate-500">{{ $bom->product->sku ?? '' }}</span></td>
                                 <td class="p-2.5 border-r text-center font-mono">v{{ $bom->version }}</td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($bom->output_quantity, 4) }} {{ $bom->output_unit }}</td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($bom->yield_rate * 100, 2) }}%</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($bom->output_quantity) }} {{ $bom->output_unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($bom->yield_rate * 100, 2, ',', '.') }}%</td>
                                 <td class="p-2.5 border-r">
                                     @foreach($bom->items as $item)
                                         <div class="{{ !$loop->first ? 'mt-1 pt-1 border-t border-slate-100' : '' }}">
                                             {{ $item->component_type_label }} · {{ $item->component->name ?? 'Nguyên liệu' }}:
-                                            <span class="font-mono font-semibold">{{ number_format($item->quantity, 4) }} {{ $item->unit }}</span>
+                                            <span class="font-mono font-semibold">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}</span>
                                         </div>
                                     @endforeach
                                 </td>

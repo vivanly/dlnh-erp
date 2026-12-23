@@ -90,12 +90,12 @@
 
                             <!-- Số lượng nhận -->
                             <td class="p-2.5 border-r text-center font-mono font-bold text-emerald-600">
-                                {{ $item->received_quantity }}
+                                {{ \App\Support\QuantityFormatter::format($item->received_quantity) }}
                             </td>
 
                             <!-- Số lượng lỗi -->
                             <td class="p-2.5 border-r text-center font-mono text-rose-600">
-                                {{ $item->returned_quantity }}
+                                {{ \App\Support\QuantityFormatter::format($item->returned_quantity) }}
                             </td>
 
                             <!-- Khu vực Quản lý Lô & COA cho từng SupplierBatch thuộc dòng nhận hàng này -->
@@ -126,7 +126,7 @@
 
                                                 <div>
                                                     <label class="text-[10px] text-slate-500 uppercase block font-bold">Tồn hiện tại:</label>
-                                                    <span class="font-mono font-bold text-blue-600 text-xs block py-1">{{ $batch->current_quantity }}</span>
+                                                    <span class="font-mono font-bold text-blue-600 text-xs block py-1">{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }}</span>
                                                 </div>
                                             </div>
 
@@ -154,7 +154,7 @@
                                                 <div><span class="text-slate-500 text-[10px] block uppercase">Số lô:</span> <span class="font-mono font-bold text-slate-800">{{ $batch->batch_number ?? 'N/A' }}</span></div>
                                                 <div><span class="text-slate-500 text-[10px] block uppercase">NSX:</span> <span class="font-mono text-slate-800">{{ $batch->mfg_date ? date('d/m/Y', strtotime($batch->mfg_date)) : 'N/A' }}</span></div>
                                                 <div><span class="text-slate-500 text-[10px] block uppercase">HSD:</span> <span class="font-mono text-slate-800">{{ $batch->exp_date ? date('d/m/Y', strtotime($batch->exp_date)) : 'N/A' }}</span></div>
-                                                <div><span class="text-slate-500 text-[10px] block uppercase">Tồn:</span> <span class="font-mono font-bold text-blue-600">{{ $batch->current_quantity }}</span></div>
+                                                <div><span class="text-slate-500 text-[10px] block uppercase">Tồn:</span> <span class="font-mono font-bold text-blue-600">{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }}</span></div>
                                             </div>
                                             <div class="pt-1 flex items-center justify-between border-t border-slate-200">
                                                 <div>

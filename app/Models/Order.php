@@ -10,7 +10,7 @@ class Order extends Model
 {
     use HasFactory;
 
-    public const TYPE_CODES = ['DLT', 'DL', 'DLSC', 'VTCT', 'VT', 'DLVTCT', 'DLVT', 'TCT', 'TPCN'];
+    public const TYPE_CODES = ['DLT', 'DLSC', 'VTCT', 'TCT', 'TPCN', 'MIX'];
 
     protected $table = 'orders';
 
@@ -45,6 +45,8 @@ class Order extends Model
         'delivery_issue_reported_at',
         'locked_at',
         'locked_by',
+        'require_label_printing',
+        'label_printed_at',
     ];
 
     protected $casts = [
@@ -58,6 +60,8 @@ class Order extends Model
         'delivery_confirmed_at' => 'datetime',
         'delivery_issue_reported_at' => 'datetime',
         'locked_at' => 'datetime',
+        'require_label_printing' => 'boolean',
+        'label_printed_at' => 'datetime',
     ];
 
     /**
@@ -149,17 +153,46 @@ class Order extends Model
     {
         return match ($this->order_type) {
             'DLT' => 'Dược liệu thô',
-            'DL' => 'Dược liệu',
             'DLSC' => 'Dược liệu sơ chế',
             'VTCT' => 'Vị thuốc cổ truyền',
-            'VT' => 'Vị thuốc',
-            'DLVTCT' => 'Dược liệu + Vị thuốc cổ truyền',
-            'DLVT' => 'Dược liệu + Vị thuốc',
             'TCT' => 'Thuốc cổ truyền',
             'TPCN' => 'Thực phẩm chức năng',
+            'MIX' => 'Đơn hỗn hợp (DLT + DLSC + VTCT + TPCN)',
             default => (string) $this->order_type,
         };
     }
+
+    /**
+     * Kiểm tra xem đây có phải MIX order không
+     */
+    public function isMixOrder(): bool
+    {
+        return $this->order_type === 'MIX';
+    }
+
+    /**
+     * Kiểm tra xem tất cả dòng trong MIX order có hoàn thành hay không
+     */
+    public function isMixOrderComplete(): bool
+    {
+        if ($this->order_type !== 'MIX') {
+            return true;
+        }
+
+        return $this->items()->whereRaw("
+            NOT (
+                (line_type IN ('DLT', 'DL') AND
+                 material_export_status = 'exported' AND
+                 (require_label_printing = 0 OR label_print_status = 'printed') AND
+                 production_packing_status = 'packed')
+                OR
+                (line_type NOT IN ('DLT', 'DL') AND
+                 (material_export_status = 'exported' OR material_export_status = 'skipped') AND
+                 production_packing_status = 'packed')
+            )
+        ")->doesntExist();
+    }
+
 
     public function isEditLockedAfterProgress(): bool
     {

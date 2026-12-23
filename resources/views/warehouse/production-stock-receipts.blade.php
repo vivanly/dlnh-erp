@@ -13,7 +13,7 @@
                             <td class="p-2"><strong>{{ $receipt->document_number }}</strong><span class="block text-slate-500">{{ $receipt->created_at->format('d/m/Y H:i') }}</span></td>
                             <td class="p-2">{{ $receipt->production_code }}<span class="block font-mono">{{ $receipt->batch_number }}</span></td>
                             <td class="p-2">{{ $receipt->item_name }}<span class="block text-slate-500">{{ $receipt->classification }}</span></td>
-                            <td class="p-2 text-right">{{ number_format((float) $receipt->quantity, 4, ',', '.') }} {{ $receipt->unit }}</td>
+                            <td class="p-2 text-right">{{ \App\Support\QuantityFormatter::format($receipt->quantity) }} {{ $receipt->unit }}</td>
                             <td class="p-2">{{ $receipt->receiver->name ?? '---' }}</td>
                             <td class="p-2"><a href="{{ route('warehouse.production-stock-receipts.print', $receipt) }}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">In phiếu</a></td>
                         </tr>

@@ -19,6 +19,7 @@ use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\RawMaterial;
+use App\Models\SalesOrderChangeRequest;
 use App\Models\SalesOrderLabelPrint;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SupplierBatch;
@@ -104,6 +105,49 @@ class NotificationBellTest extends TestCase
 
         $this->assertContains('Đơn hàng cần duyệt', $labels);
         $this->assertNotContains('Đơn hàng cần chốt lô', $labels);
+    }
+
+    public function test_pending_order_change_notifies_only_its_assigned_sales_approver(): void
+    {
+        $requester = $this->user('KINH-DOANH', role: 'sales_staff');
+        $approver = $this->user('KINH-DOANH', role: 'sales_staff');
+        $otherApprover = $this->user('THAU', 'Giám Đốc', 'bidding_director');
+        $order = Order::create([
+            'order_code' => 'SO-CHANGE-NOTIFY',
+            'customer_id' => Customer::create(['code' => 'CHANGE-NOTIFY-CUSTOMER', 'name' => 'Customer', 'type' => 'Retail'])->id,
+            'sales_approver_id' => $approver->id,
+            'order_type' => 'VT',
+            'province_city' => 'Hà Nội',
+            'order_date' => today(),
+            'delivery_date' => today()->addDay(),
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+        ]);
+        $changeRequest = SalesOrderChangeRequest::create([
+            'order_id' => $order->id,
+            'change_code' => 'SOC-CHANGE-NOTIFY',
+            'request_type' => 'adjust',
+            'status' => 'pending',
+            'reason' => 'Cập nhật số lượng theo xác nhận khách hàng.',
+            'original_snapshot' => ['items' => []],
+            'proposed_snapshot' => ['items' => []],
+            'requested_by' => $requester->id,
+        ]);
+
+        $items = collect($this->actingAs($approver)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $notice = $items->firstWhere('label', "Yêu cầu điều chỉnh đơn {$order->order_code}");
+
+        $this->assertSame(1, $notice['count']);
+        $this->assertSame(route('orders.show', $order), $notice['url']);
+        $this->get($notice['url'])
+            ->assertOk()
+            ->assertSee($changeRequest->change_code)
+            ->assertSee('Phê duyệt')
+            ->assertSee('Từ chối');
+        $this->assertNotContains(
+            "Yêu cầu điều chỉnh đơn {$order->order_code}",
+            $this->labels($otherApprover),
+        );
     }
 
     public function test_guest_cannot_read_notifications(): void

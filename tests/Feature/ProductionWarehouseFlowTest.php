@@ -63,7 +63,7 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Yêu cầu in nhãn')
             ->assertSee('Sản lượng dự kiến theo kế hoạch')
-            ->assertSee('5.0000 kg')
+            ->assertSee('5,00 kg')
             ->assertSee(route('production-orders.label-requests.store', $productionOrder), false)
             ->assertSee('name="lines[0][copies]"', false);
     }
@@ -512,7 +512,7 @@ class ProductionWarehouseFlowTest extends TestCase
             ->assertOk()
             ->assertSee('Lô nguyên liệu NCC cấu thành lô thành phẩm')
             ->assertSee('PROD-WH-RAW-1')
-            ->assertSee('11.3211')
+            ->assertSee('11,3211')
             ->assertSee('MO-PROD-WH-TEST');
 
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);

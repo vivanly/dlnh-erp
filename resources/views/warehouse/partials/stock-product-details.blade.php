@@ -7,13 +7,13 @@
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div class="border border-slate-200 bg-slate-50 p-3">
             <div class="text-[10px] font-bold uppercase text-slate-500">Số lô còn tồn</div>
-            <div class="mt-1 font-mono text-lg font-bold text-slate-800">{{ number_format($stockRows->where('quantity', '>', 0)->count()) }}</div>
+            <div class="mt-1 font-mono text-lg font-bold text-slate-800">{{ number_format($stockRows->where('quantity', '>', 0)->count(), 0, ',', '.') }}</div>
         </div>
         <div class="border border-slate-200 bg-slate-50 p-3">
             <div class="text-[10px] font-bold uppercase text-slate-500">Tổng tồn thực tế</div>
             <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 @forelse($stockByUnit as $unit => $quantity)
-                    <span class="text-sm font-bold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                    <span class="text-sm font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                 @empty
                     <span class="text-sm font-bold text-slate-400">0</span>
                 @endforelse
@@ -23,7 +23,7 @@
             <div class="text-[10px] font-bold uppercase text-slate-500">Tồn khả dụng sau giữ chỗ</div>
             <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                 @forelse($availableStockByUnit as $unit => $quantity)
-                    <span class="text-sm font-bold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                    <span class="text-sm font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                 @empty
                     <span class="text-sm font-bold text-slate-400">0</span>
                 @endforelse
@@ -68,11 +68,11 @@
                         <td class="p-2.5 border-r font-mono font-semibold">
                             <button type="button" class="text-blue-700 hover:underline" data-product-lot-movements data-movements-url="{{ route('warehouse.stock.lot-movements') }}" data-product-id="{{ $row['product_id'] }}" data-lot-type="{{ $lotTypeKey }}" data-lot-id="{{ $row['lot_id'] }}" aria-expanded="false" aria-controls="{{ $lotHistoryId }}">{{ $row['lot_code'] ?: '---' }}</button>
                         </td>
-                        <td class="p-2.5 border-r text-right font-mono">{{ number_format($row['initial_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
-                        <td class="p-2.5 border-r text-right font-mono text-rose-700">{{ number_format($row['adjusted_quantity'], 4, ',', '.') }} {{ $row['product_unit'] }}</td>
-                        <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ number_format($row['quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
-                        <td class="p-2.5 border-r text-right font-mono">{{ number_format($row['reserved_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
-                        <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ number_format($row['available_quantity'], 2, ',', '.') }} {{ $row['product_unit'] }}</td>
+                        <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($row['initial_quantity']) }} {{ $row['product_unit'] }}</td>
+                        <td class="p-2.5 border-r text-right font-mono text-rose-700">{{ \App\Support\QuantityFormatter::format($row['adjusted_quantity']) }} {{ $row['product_unit'] }}</td>
+                        <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($row['quantity']) }} {{ $row['product_unit'] }}</td>
+                        <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($row['reserved_quantity']) }} {{ $row['product_unit'] }}</td>
+                        <td class="p-2.5 border-r text-right font-mono font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($row['available_quantity']) }} {{ $row['product_unit'] }}</td>
                         <td class="p-2.5 border-r font-mono">{{ $row['mfg_date'] ? date('d/m/Y', strtotime($row['mfg_date'])) : '---' }}</td>
                         <td class="p-2.5 border-r font-mono">{{ $row['exp_date'] ? date('d/m/Y', strtotime($row['exp_date'])) : '---' }}</td>
                         <td class="p-2.5 border-r text-[10px]">{{ $row['qa_status'] }}</td>

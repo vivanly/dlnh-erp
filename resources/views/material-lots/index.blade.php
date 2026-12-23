@@ -152,7 +152,7 @@
                                     @endif
                                     @if($lot->parent_lot_id)<div class="text-[10px] text-slate-500">Tách từ lô nhập #{{ $lot->parent_lot_id }}</div>@endif
                                 </td>
-                                <td class="p-3 text-center font-mono font-bold tabular-nums" data-label="Số lượng">{{ rtrim(rtrim(number_format($lot->quantity, 2), '0'), '.') }}<br><span class="text-slate-500 text-[10px]">{{ $lot->unit }}</span></td>
+                                <td class="p-3 text-center font-mono font-bold tabular-nums" data-label="Số lượng">{{ \App\Support\QuantityFormatter::format($lot->quantity) }}<br><span class="text-slate-500 text-[10px]">{{ $lot->unit }}</span></td>
                                 <td class="p-3 text-sm" data-label="Số lô & hạn sử dụng">
                                     @if($isRaw)
                                         <div class="font-mono font-bold text-blue-700">{{ $lot->batch_number ?: 'Chưa có lô' }}</div>
@@ -165,7 +165,7 @@
                                 <td class="p-3" data-label="Trạng thái kiểm tra">
                                     <span class="inline-block border px-2 py-1 text-[10px] font-bold rounded {{ $statusColors[$lot->status] ?? 'bg-slate-100 text-slate-800' }}">{{ $lot->status_label }}</span>
                                     @if($lot->status === 'pending_purchase_decision')
-                                        <div class="mt-1 text-[10px] text-slate-700">Đạt {{ number_format((float) $lot->qc_passed_quantity, 2) }} · Không đạt {{ number_format((float) $lot->quantity - (float) $lot->qc_passed_quantity, 2) }} {{ $lot->unit }}</div>
+                                        <div class="mt-1 text-[10px] text-slate-700">Đạt {{ \App\Support\QuantityFormatter::format($lot->qc_passed_quantity) }} · Không đạt {{ \App\Support\QuantityFormatter::format((float) $lot->quantity - (float) $lot->qc_passed_quantity) }} {{ $lot->unit }}</div>
                                     @endif
                                     @if($lot->qc_note)<div class="text-[10px] text-slate-600 mt-1 p-1 bg-slate-50">{{ $lot->qc_note }}</div>@endif
                                     @php($qcInspections = $lot->inspections->whereIn('inspection_stage', ['sensory_inspection', 'laboratory_inspection', 'passed_part_sensory', 'passed_part_laboratory', 'qc_inspection']))
@@ -219,7 +219,7 @@
                                             <div class="material-lots-qc-panel-header">
                                                 <div>
                                                     <h3 id="qc-form-title-{{ $lot->id }}">{{ $isSensory ? 'Ghi nhận cảm quan' : 'Ghi nhận kiểm nghiệm' }}</h3>
-                                                    <p>{{ $lot->catalog_item->name ?? 'Vật tư' }} · Lô {{ $lot->batch_number ?: '#'.$lot->id }} · {{ number_format((float) $lot->quantity, 2) }} {{ $lot->unit }}</p>
+                                                    <p>{{ $lot->catalog_item->name ?? 'Vật tư' }} · Lô {{ $lot->batch_number ?: '#'.$lot->id }} · {{ \App\Support\QuantityFormatter::format($lot->quantity) }} {{ $lot->unit }}</p>
                                                 </div>
                                                 <button type="button" data-qc-form-close>Đóng</button>
                                             </div>

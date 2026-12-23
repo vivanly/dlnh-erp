@@ -14,6 +14,8 @@ class DirectorReadOnly
         'purchase-orders.reject',
         'orders.approve-sales',
         'orders.reject-sales',
+        'orders.change-request.approve',
+        'orders.change-request.reject',
         'production-planning.approve',
         'production-planning.reject',
         'production-monthly-plans.approve',

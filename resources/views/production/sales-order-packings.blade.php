@@ -67,22 +67,22 @@
                                                 <td class="p-2">
                                                     @forelse($reserved as $allocation)
                                                         @if($allocation->supplierBatch)
-                                                            <span class="block font-mono">NCC {{ $allocation->supplierBatch->batch_number }} · {{ number_format(max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity), 4) }}</span>
+                                                            <span class="block font-mono">NCC {{ $allocation->supplierBatch->batch_number }} · {{ \App\Support\QuantityFormatter::format(max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity)) }}</span>
                                                         @elseif($allocation->finishedBatch)
-                                                            <span class="block font-mono">Nội bộ {{ $allocation->finishedBatch->batch_number }} · {{ number_format(max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity), 4) }}</span>
+                                                            <span class="block font-mono">Nội bộ {{ $allocation->finishedBatch->batch_number }} · {{ \App\Support\QuantityFormatter::format(max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity)) }}</span>
                                                         @endif
                                                     @empty
                                                         <span class="text-rose-600">Chưa có lô được phân bổ</span>
                                                     @endforelse
                                                 </td>
-                                                <td class="p-2 text-right font-mono">{{ number_format((float) $item->quantity, 4) }}</td>
-                                                <td class="p-2 text-right font-mono">{{ number_format((float) $item->actual_quantity, 4) }}</td>
-                                                <td class="p-2 text-right font-mono font-semibold text-emerald-700">{{ number_format($availableToPack, 4) }}</td>
+                                                <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
+                                                <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->actual_quantity) }}</td>
+                                                <td class="p-2 text-right font-mono font-semibold text-emerald-700">{{ \App\Support\QuantityFormatter::format($availableToPack) }}</td>
                                                 <td class="p-2">
                                                     @if($canConfirmPacking)
                                                     <input type="number" name="items[{{ $item->id }}]" value="{{ old('items.'.$item->id, $availableToPack) }}" min="0" max="{{ number_format($availableToPack, 4, '.', '') }}" step="0.0001" required class="w-full border-slate-300 text-right font-mono text-xs" aria-label="Số lượng đóng đợt này {{ $item->product->name ?? '' }}">
                                                     @else
-                                                    <span class="text-slate-600">{{ number_format($availableToPack, 4) }}</span>
+                                                    <span class="text-slate-600">{{ \App\Support\QuantityFormatter::format($availableToPack) }}</span>
                                                     @endif
                                                 </td>
                                             </tr>

@@ -11,6 +11,7 @@ use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionMakeupPlan;
 use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
+use App\Models\SalesOrderChangeRequest;
 use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
 use App\Models\SupplierReturnOrder;
@@ -70,6 +71,32 @@ class NotificationService
                     ->orWhere('sales_approver_id', $user->id));
             }
             $add('Đơn hàng cần duyệt', $pendingSalesOrders->count(), 'sales-order-approvals.index');
+        }
+
+        $pendingChangeRequests = SalesOrderChangeRequest::with('order')
+            ->where('status', 'pending')
+            ->whereHas('order', function ($query) use ($user) {
+                if (! $user->isITDepartment()) {
+                    $query->where(function ($query) use ($user) {
+                        $query->where('sales_approver_id', $user->id);
+                        if ($user->canApproveSalesOrder()) {
+                            $query->orWhereNull('sales_approver_id');
+                        }
+                    });
+                }
+            })
+            ->latest()
+            ->get();
+
+        foreach ($pendingChangeRequests as $changeRequest) {
+            $order = $changeRequest->order;
+            $changeType = $changeRequest->request_type === 'cancel' ? 'hủy' : 'điều chỉnh';
+            $add(
+                "Yêu cầu {$changeType} đơn {$order->order_code}",
+                1,
+                'orders.show',
+                ['order' => $order],
+            );
         }
 
         if ($user->canApproveProductionPlan()) {

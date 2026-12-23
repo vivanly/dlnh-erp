@@ -172,12 +172,18 @@ class RawMaterialFlowTest extends TestCase
     public function test_warehouse_bulk_move_sends_only_selected_temporary_lots_to_qc(): void
     {
         $warehouse = User::factory()->create(['role' => 'warehouse_manager']);
+        $viewer = User::factory()->create(['role' => 'production']);
         $lots = $this->temporaryStorageLots($warehouse, 3);
 
         $this->actingAs($warehouse)->get(route('material-lots.temporary-storage'))
             ->assertOk()
             ->assertSee('Đẩy các lô đã chọn sang QC')
             ->assertSee('name="lot_ids[]"', false);
+        $this->actingAs($viewer)->get(route('material-lots.temporary-storage'))
+            ->assertOk()
+            ->assertSee('KHO TẠM')
+            ->assertDontSee('name="lot_ids[]"', false)
+            ->assertDontSee(route('material-lots.move-from-temporary', $lots[0]), false);
 
         $this->actingAs($warehouse)->post(route('material-lots.move-selected-from-temporary'), [
             'lot_ids' => [$lots[0]->id, $lots[2]->id],
@@ -425,7 +431,7 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(10.0, MaterialStockMovement::balance('raw_material', $raw->id));
         $this->assertSame('completed', $po->fresh()->status);
         $this->actingAs($user)->get(route('warehouse.material-stock'))->assertOk()->assertSee('DLT100');
-        $this->actingAs($user)->get(route('purchase-orders.show', $po))->assertOk()->assertSee('2.00');
+        $this->actingAs($user)->get(route('purchase-orders.show', $po))->assertOk()->assertSee('2,00');
     }
 
     public function test_repeated_full_refusals_remain_due_and_legacy_refusals_keep_their_original_meaning(): void
@@ -444,7 +450,7 @@ class RawMaterialFlowTest extends TestCase
             $this->assertSame(0.0, $item->fresh()->processedQuantity());
             $this->assertSame(0.0, MaterialStockMovement::balance('accessory', $accessory->id));
             $this->assertSame(0, $item->materialLots()->count());
-            $this->actingAs($user)->get($response->headers->get('Location'))->assertOk()->assertSee('10.0000');
+            $this->actingAs($user)->get($response->headers->get('Location'))->assertOk()->assertSee('10,00');
             $this->actingAs($user)->get(route('warehouse.purchase-orders', ['search' => $order->po_number]))->assertOk()->assertSee('Chờ giao bổ sung');
             if ($delivery === 1) {
                 $this->actingAs($user)->post(route('warehouse.purchase-orders.mark-delivered', $order))->assertSessionHas('success');
@@ -879,6 +885,11 @@ class RawMaterialFlowTest extends TestCase
 
         $this->actingAs($warehouse)->get(route('warehouse.material-lots.ready'))
             ->assertOk()->assertSee('GROUP-A')->assertSee('Phụ liệu gộp')->assertSee('PO-GROUP');
+        $this->actingAs($viewer)->get(route('warehouse.material-lots.ready'))
+            ->assertOk()
+            ->assertSee('GROUP-A')
+            ->assertDontSee('name="lot_ids[]"', false)
+            ->assertDontSee($route, false);
         $this->actingAs($viewer)->post($route, ['lot_ids' => [$first->id]])->assertForbidden();
         $this->actingAs($warehouse)->post($route, [])->assertSessionHasErrors('lot_ids');
         $this->actingAs($warehouse)->post($route, ['lot_ids' => [$first->id, $first->id]])->assertSessionHasErrors('lot_ids.1');
@@ -1332,7 +1343,7 @@ class RawMaterialFlowTest extends TestCase
         $firstIssue = $mo->stockIssues()->with('items')->sole();
         $this->assertCount(3, $firstIssue->items);
         $this->actingAs($user)->get(route('warehouse.stock-issues.print', $firstIssue))
-            ->assertOk()->assertSee('MO-NL-6')->assertSee('NCC-A')->assertSee('6,0000')->assertSee('PL600');
+            ->assertOk()->assertSee('MO-NL-6')->assertSee('NCC-A')->assertSee('6,00')->assertSee('PL600');
         $firstIssuedAt = $mo->fresh()->materials_issued_at->toDateTimeString();
         $this->actingAs($user)->get(route('warehouse.production-issues.show', $mo))
             ->assertOk()->assertSee('Xuất bổ sung và trừ kho')->assertSee('Chỉ nhập lượng xuất thêm');
@@ -1430,7 +1441,7 @@ class RawMaterialFlowTest extends TestCase
         $issue = $order->stockIssues()->with('items')->sole();
         $this->assertEquals(4, $issue->items->sole()->quantity);
         $this->actingAs($user)->get(route('warehouse.stock-issues.print', $issue))
-            ->assertOk()->assertSee('LOT-Y')->assertSee('NL700')->assertSee('4,0000');
+            ->assertOk()->assertSee('LOT-Y')->assertSee('NL700')->assertSee('4,00');
         $this->assertSame(5.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'LOT-X'));
         $this->assertSame(1.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'LOT-Y'));
 

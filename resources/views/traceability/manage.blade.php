@@ -60,7 +60,7 @@
                             @endforeach
                         </select>
                         <noscript><button type="submit" class="border border-slate-300 px-2 py-1.5 text-xs">Lọc</button></noscript>
-                        <span class="text-[11px] text-slate-500">Tổng lô: {{ number_format($lots->total()) }}</span>
+                        <span class="text-[11px] text-slate-500">Tổng lô: {{ number_format($lots->total(), 0, ',', '.') }}</span>
                     </form>
                 </div>
                 <table class="w-full min-w-[950px] border-collapse text-left text-xs">
@@ -87,7 +87,7 @@
                                 <td class="p-2.5">{{ $type === 'supplier' ? 'Lô nhà cung cấp' : 'Lô thành phẩm' }}</td>
                                 <td class="p-2.5 font-mono font-semibold">{{ $lot->batch_number }}</td>
                                 <td class="p-2.5">{{ $lot->product_name }}</td>
-                                <td class="p-2.5 text-right font-mono">{{ number_format((float) $lot->current_quantity, 4) }} {{ $lot->unit }}</td>
+                                <td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->current_quantity) }} {{ $lot->unit }}</td>
                                 <td class="p-2.5">{{ $lot->status }}</td>
                                 <td class="p-2.5">
                                     @if($canManageTraceability)

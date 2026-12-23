@@ -312,12 +312,18 @@ class ProductController extends Controller
             'DLVT' => ['DL', 'VT'],
             'TCT' => ['TCT'],
             'TPCN' => ['TPCN'],
+            'MIX' => [], // MIX order: line type must be selected to get valid classifications
         ];
         $orderType = $request->get('order_type');
         if ($orderType && ! isset($classificationsByOrderType[$orderType])) {
             abort(422, 'Loại đơn bán không hợp lệ.');
         }
         $classifications = $classificationsByOrderType[$orderType] ?? null;
+        
+        // If MIX order and no line_type specified, return empty (user must select line_type first)
+        if ($orderType === 'MIX' && empty($classifications)) {
+            return response()->json([]);
+        }
 
         $applySearch = function ($query) use ($keyword) {
             return $query

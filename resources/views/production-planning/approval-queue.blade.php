@@ -29,7 +29,7 @@
                                 <div class="p-3">
                                     <div class="flex flex-wrap justify-between gap-2 text-xs">
                                         <strong>{{ $productionOrder->product->name }} · lệnh <span class="font-mono">{{ $productionOrder->production_code }}</span></strong>
-                                        <strong class="font-mono">{{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</strong>
+                                        <strong class="font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</strong>
                                     </div>
                                 </div>
                             @endforeach

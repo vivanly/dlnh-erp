@@ -53,9 +53,9 @@
                                     <a href="{{ route('production.work-orders.show', $productionOrder) }}" class="font-mono text-xs font-bold text-blue-700 hover:underline">{{ $productionOrder->production_code }}</a>
                                     <span class="ml-1 text-xs font-semibold text-slate-800">{{ $productionOrder->product->name }}</span>
                                 </div>
-                                <span class="hidden shrink-0 whitespace-nowrap text-xs text-slate-500 sm:inline">KH {{ number_format($productionOrder->planned_quantity, 3) }} {{ $productionOrder->unit }}</span>
+                                <span class="hidden shrink-0 whitespace-nowrap text-xs text-slate-500 sm:inline">KH {{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</span>
                                 <span class="shrink-0 whitespace-nowrap bg-blue-50 px-2 py-0.5 text-xs leading-4 font-medium text-blue-700">{{ $specCount }} QCĐG</span>
-                                <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">{{ number_format($issuedLabelCount) }} nhãn đã cấp</span>
+                                <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">                                {{ number_format($issuedLabelCount, 0, ',', '.') }} nhãn đã cấp</span>
                                 <span class="shrink-0 whitespace-nowrap bg-emerald-50 px-2 py-0.5 text-xs leading-4 font-semibold text-emerald-700">{{ $progress['percentage'] }}%</span>
                             </div>
                         </summary>
@@ -64,7 +64,7 @@
                             <div class="border-b border-slate-200 px-3 py-1.5">
                                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                                     <span class="font-semibold text-slate-700">Tiến độ đóng gói theo khối lượng</span>
-                                    <span class="font-mono">{{ number_format($packagedKg, 3) }} / {{ number_format($requestedKg, 3) }} kg · {{ $progress['percentage'] }}%</span>
+                                    <span class="font-mono">{{ \App\Support\QuantityFormatter::format($packagedKg) }} / {{ \App\Support\QuantityFormatter::format($requestedKg) }} kg · {{ $progress['percentage'] }}%</span>
                                 </div>
                                 <div class="mt-1 h-1.5 overflow-hidden bg-slate-200" role="progressbar" aria-label="Tiến độ đóng gói {{ $productionOrder->production_code }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ $progress['percentage'] }}">
                                     <div class="h-full bg-emerald-600" style="width: {{ $progress['percentage'] }}%"></div>
@@ -102,13 +102,13 @@
                                                             @endphp
                                                             <tr>
                                                                 <td class="whitespace-nowrap px-2 py-1 font-medium text-slate-800">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed']) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued']) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-amber-700">{{ number_format($remainingToIssue) }}</td>
-                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-emerald-700">{{ number_format($availableToPackage) }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested, 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed'], 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued'], 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged'], 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint, 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-amber-700">{{ number_format($remainingToIssue, 0, ',', '.') }}</td>
+                                                                <td class="px-2 py-1 text-right font-mono font-semibold text-emerald-700">{{ number_format($availableToPackage, 0, ',', '.') }}</td>
                                                                 <td class="px-2 py-1 text-right">
                                                                     <input type="number" name="counts[{{ $line->id }}]" value="0" min="0" max="{{ $availableToPackage }}" @disabled($availableToPackage === 0) class="h-7 w-20 border-slate-300 px-1 py-0 text-right font-mono text-xs" aria-label="Số nhãn QCĐG {{ $line->pack_spec }} đóng gói đợt này">
                                                                 </td>
@@ -153,13 +153,13 @@
                                                     @endphp
                                                     <tr>
                                                         <td class="whitespace-nowrap px-2 py-1 font-medium">{{ $productionOrder->product->name }} · QCĐG {{ $line->pack_spec }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed']) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued']) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged']) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToIssue) }}</td>
-                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($availableToPackage) }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($line->labels_requested, 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['printed'], 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['issued'], 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($stats['packaged'], 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToPrint, 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($remainingToIssue, 0, ',', '.') }}</td>
+                                                        <td class="px-2 py-1 text-right font-mono">{{ number_format($availableToPackage, 0, ',', '.') }}</td>
                                                     </tr>
                                                 @endforeach
                                             </tbody>

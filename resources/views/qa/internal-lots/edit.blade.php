@@ -71,7 +71,7 @@
                                     $maxQuantity = (float) $order->pending_finished_quantity + (float) ($currentQuantity ?: 0);
                                 @endphp
                                 <label data-edit-allocation-row data-product-id="{{ $order->product_id }}" class="grid grid-cols-1 gap-2 py-3 text-xs sm:grid-cols-[minmax(0,1fr)_10rem] sm:items-center">
-                                    <span class="min-w-0 text-slate-700"><strong class="font-mono">{{ $order->production_code }}</strong><span class="mx-1 text-slate-300">·</span>{{ $order->product->name }}<span class="mt-1 block text-[11px] text-slate-500">Còn chưa phân bổ: {{ number_format((float) $order->pending_finished_quantity, 4) }} {{ $order->unit }}@if($currentQuantity) · Đang gán vào lô này: {{ number_format((float) $currentQuantity, 4) }} {{ $order->unit }}@endif</span></span>
+                                    <span class="min-w-0 text-slate-700"><strong class="font-mono">{{ $order->production_code }}</strong><span class="mx-1 text-slate-300">·</span>{{ $order->product->name }}<span class="mt-1 block text-[11px] text-slate-500">Còn chưa phân bổ: {{ \App\Support\QuantityFormatter::format($order->pending_finished_quantity) }} {{ $order->unit }}@if($currentQuantity) · Đang gán vào lô này: {{ \App\Support\QuantityFormatter::format($currentQuantity) }} {{ $order->unit }}@endif</span></span>
                                     <span class="flex items-center gap-2"><input type="number" name="production_order_allocations[{{ $order->id }}]" value="{{ old('production_order_allocations.'.$order->id, $currentQuantity) }}" min="0" max="{{ $maxQuantity }}" step="0.0001" placeholder="Bỏ trống để gỡ" aria-label="Số lượng từ lệnh {{ $order->production_code }}" class="w-full border-slate-300 text-right font-mono text-xs"><span class="text-slate-500">{{ $order->unit }}</span></span>
                                 </label>
                             @empty
@@ -81,10 +81,10 @@
                     @else
                         <div class="space-y-2 p-3">
                             @forelse($productionFinishedBatch->orderAllocations as $allocation)
-                                <div class="flex flex-wrap items-center justify-between gap-2 border border-slate-200 p-2 text-xs"><span class="font-mono">{{ $allocation->productionOrder?->production_code }}</span><strong>{{ number_format((float) $allocation->quantity, 4) }} {{ $productionFinishedBatch->unit }}</strong></div>
+                                <div class="flex flex-wrap items-center justify-between gap-2 border border-slate-200 p-2 text-xs"><span class="font-mono">{{ $allocation->productionOrder?->production_code }}</span><strong>{{ \App\Support\QuantityFormatter::format($allocation->quantity) }} {{ $productionFinishedBatch->unit }}</strong></div>
                             @empty
                                 @if($productionFinishedBatch->productionOrder)
-                                    <div class="flex flex-wrap items-center justify-between gap-2 border border-slate-200 p-2 text-xs"><span class="font-mono">{{ $productionFinishedBatch->productionOrder->production_code }}</span><strong>{{ number_format((float) $productionFinishedBatch->initial_quantity, 4) }} {{ $productionFinishedBatch->unit }}</strong></div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 border border-slate-200 p-2 text-xs"><span class="font-mono">{{ $productionFinishedBatch->productionOrder->production_code }}</span><strong>{{ \App\Support\QuantityFormatter::format($productionFinishedBatch->initial_quantity) }} {{ $productionFinishedBatch->unit }}</strong></div>
                                 @else
                                     <p class="text-xs text-slate-600">Lô này chưa liên kết với lệnh sản xuất.</p>
                                 @endif

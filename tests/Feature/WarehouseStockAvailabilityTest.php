@@ -142,15 +142,15 @@ class WarehouseStockAvailabilityTest extends TestCase
             ->assertOk()
             ->assertSee('Đã giữ')
             ->assertSee('Khả dụng')
-            ->assertSee('9.00')
-            ->assertSee('11.00');
+            ->assertSee('9,00')
+            ->assertSee('11,00');
 
         $this->actingAs($warehouseUser)->post(route('warehouse.stock-adjustments.store'), [
             'reason' => 'Hao hụt',
             'items' => [['stock_key' => 'product:supplier:' . $batch->id, 'quantity' => 12]],
         ])->assertSessionHas('success');
         $this->actingAs($warehouseUser)->get(route('warehouse.stock-adjustments.index'))
-            ->assertOk()->assertSee('SO-STOCK-AVAILABLE')->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,0000 kg');
+            ->assertOk()->assertSee('SO-STOCK-AVAILABLE')->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,00 kg');
 
         SalesOrderLotAllocation::where('order_item_id', $orderItem->id)->update(['status' => 'shipped']);
         $this->actingAs($warehouseUser)->post(route('warehouse.stock-adjustments.store'), [
@@ -158,6 +158,6 @@ class WarehouseStockAvailabilityTest extends TestCase
             'items' => [['stock_key' => 'product:supplier:' . $batch->id, 'quantity' => 3]],
         ])->assertSessionHas('success');
         $this->actingAs($warehouseUser)->get(route('warehouse.stock-adjustments.index'))
-            ->assertOk()->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,0000 kg');
+            ->assertOk()->assertSee('MO-STOCK-AVAILABLE')->assertSee('1,00 kg');
     }
 }

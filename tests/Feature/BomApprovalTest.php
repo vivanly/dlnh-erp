@@ -235,8 +235,8 @@ class BomApprovalTest extends TestCase
             ->assertOk()
             ->assertSee('Tá dược kiểm thử')
             ->assertSee('Bao bì kiểm thử')
-            ->assertSee('4.0000')
-            ->assertSee('10.0000');
+            ->assertSee('4,00')
+            ->assertSee('10,00');
 
         $this->actingAs($planningUser)->get(route('boms.index'))
             ->assertOk()

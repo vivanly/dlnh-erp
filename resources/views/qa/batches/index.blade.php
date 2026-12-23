@@ -80,9 +80,9 @@
                                     Phiếu: {{ $batch->goodsReceiptItem->goodsReceipt->receipt_code ?? 'N/A' }}
                                 </div>
                             </td>
-                            <td class="p-2.5 border-r text-center font-mono">{{ number_format($batch->current_quantity, 2) }}</td>
-                            <td class="p-2.5 border-r text-center font-mono">{{ number_format($batch->reserved_quantity, 2) }}</td>
-                            <td class="p-2.5 border-r text-center font-mono font-bold text-emerald-700">{{ number_format($batch->available_quantity, 2) }}</td>
+                            <td class="p-2.5 border-r text-center font-mono">{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }}</td>
+                            <td class="p-2.5 border-r text-center font-mono">{{ \App\Support\QuantityFormatter::format($batch->reserved_quantity) }}</td>
+                            <td class="p-2.5 border-r text-center font-mono font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($batch->available_quantity) }}</td>
                             <td class="p-2.5 border-r text-center text-[10px]">
                                 @php
                                     $availabilityClass = match($batch->availability_status) {

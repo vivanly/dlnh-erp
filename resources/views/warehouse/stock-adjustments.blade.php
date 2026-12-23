@@ -17,7 +17,7 @@
             <div class="border border-amber-400 bg-amber-50 p-3 text-xs text-amber-900" role="alert">
                 <p class="font-bold">Cảnh báo: tồn lô sau điều chỉnh không đủ cho số lượng đang giữ.</p>
                 @foreach($reservationWarnings as $warning)
-                    <p class="mt-1">{{ $warning['product_name'] }} · Lô {{ $warning['batch_number'] }} · thiếu tổng cộng {{ number_format($warning['shortage'], 4, ',', '.') }} {{ $warning['unit'] }}.
+                    <p class="mt-1">{{ $warning['product_name'] }} · Lô {{ $warning['batch_number'] }} · thiếu tổng cộng {{ \App\Support\QuantityFormatter::format($warning['shortage']) }} {{ $warning['unit'] }}.
                         @if($warning['orders']->isNotEmpty())
                             Đơn liên quan:
                             @foreach($warning['orders'] as $affectedOrder)
@@ -78,7 +78,7 @@
                                     <optgroup label="{{ $category }}">
                                         @foreach($options as $option)
                                             <option value="{{ $option['key'] }}" data-balance="{{ $option['balance'] }}" data-unit="{{ $option['unit'] }}" @selected(($oldItem['stock_key'] ?? '') === $option['key'])>
-                                                {{ $option['name'] }}{{ $option['sku'] ? ' · '.$option['sku'] : '' }} · {{ $option['lot'] }} · Còn {{ number_format($option['balance'], 4, ',', '.') }} {{ $option['unit'] }}
+                                                {{ $option['name'] }}{{ $option['sku'] ? ' · '.$option['sku'] : '' }} · {{ $option['lot'] }} · Còn {{ \App\Support\QuantityFormatter::format($option['balance']) }} {{ $option['unit'] }}
                                             </option>
                                         @endforeach
                                     </optgroup>
@@ -105,7 +105,7 @@
                                 <optgroup label="{{ $category }}">
                                     @foreach($options as $option)
                                         <option value="{{ $option['key'] }}" data-balance="{{ $option['balance'] }}" data-unit="{{ $option['unit'] }}">
-                                            {{ $option['name'] }}{{ $option['sku'] ? ' · '.$option['sku'] : '' }} · {{ $option['lot'] }} · Còn {{ number_format($option['balance'], 4, ',', '.') }} {{ $option['unit'] }}
+                                            {{ $option['name'] }}{{ $option['sku'] ? ' · '.$option['sku'] : '' }} · {{ $option['lot'] }} · Còn {{ \App\Support\QuantityFormatter::format($option['balance']) }} {{ $option['unit'] }}
                                         </option>
                                     @endforeach
                                 </optgroup>
@@ -166,8 +166,8 @@
                                     <div>
                                         <span class="font-semibold">{{ $item->location_label }}</span> · {{ $item->item_name }}
                                         <span class="text-slate-500">{{ $item->lot_label }}</span>
-                                        <span class="font-mono font-semibold text-rose-700">-{{ number_format((float) $item->quantity, 4, ',', '.') }} {{ $item->unit }}</span>
-                                        <span class="text-slate-500">(tồn trước {{ number_format((float) $item->balance_before, 4, ',', '.') }})</span>
+                                        <span class="font-mono font-semibold text-rose-700">-{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}</span>
+                                        <span class="text-slate-500">(tồn trước {{ \App\Support\QuantityFormatter::format($item->balance_before) }})</span>
                                     </div>
                                 @endforeach
                             </td>

@@ -121,7 +121,7 @@
                                         <input type="number" step="1000" name="items[{{ $index }}][unit_price]" class="w-full text-xs border-slate-300 rounded-none focus:border-blue-600 focus:ring-0 shadow-none py-1 text-right price-input font-mono" value="{{ $item->unit_price }}" min="0" required>
                                     </td>
                                     <td class="py-2 px-3 border-r border-slate-200 text-right align-middle">
-                                        <input type="text" class="w-full text-xs border-slate-200 bg-slate-100 rounded-none text-right item-total-text font-mono font-bold text-rose-600" value="{{ number_format($item->total_price, 0, ',', '.') }}" readonly>
+                                        <input type="text" class="w-full text-xs border-slate-200 bg-slate-100 rounded-none text-right item-total-text font-mono font-bold text-rose-600" value="{{ number_format($item->total_price, 2, ',', '.') }}" readonly>
                                         <input type="hidden" name="items[{{ $index }}][total_price]" class="item-total-input" value="{{ $item->total_price }}">
                                     </td>
                                     <td class="py-2 px-3 text-center align-middle">
@@ -150,7 +150,7 @@
                         
                         <div class="flex justify-between items-center text-slate-700">
                             <span>Cộng tiền hàng:</span>
-                            <span id="subtotal-text" class="font-mono font-bold">{{ number_format($purchaseOrder->subtotal, 0, ',', '.') }} đ</span>
+                            <span id="subtotal-text" class="font-mono font-bold">{{ number_format($purchaseOrder->subtotal, 2, ',', '.') }} đ</span>
                         </div>
 
                         <div class="flex justify-between items-center text-slate-700">
@@ -166,7 +166,7 @@
 
                         <div class="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
                             <span class="font-bold text-slate-800 uppercase">Tổng thanh toán:</span>
-                            <span id="grand-total-text" class="font-mono font-bold text-rose-600 text-base">{{ number_format($purchaseOrder->grand_total, 0, ',', '.') }} đ</span>
+                            <span id="grand-total-text" class="font-mono font-bold text-rose-600 text-base">{{ number_format($purchaseOrder->grand_total, 2, ',', '.') }} đ</span>
                         </div>
                     </div>
                 </div>
@@ -354,7 +354,7 @@
         }
 
         function formatNumber(num) {
-            return num.toLocaleString('vi-VN', { maximumFractionDigits: 2 });
+            return num.toLocaleString('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         calculateGrandTotal();

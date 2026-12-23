@@ -16,7 +16,7 @@
                         <td class="p-2 border-r font-mono">{{ $movement->created_at?->format('d/m/Y H:i') }}</td>
                         <td class="p-2 border-r">{{ \App\Models\InventoryMovement::labelForType($movement->movement_type) }}</td>
                         <td class="p-2 border-r text-right font-mono {{ $movement->direction === 'out' ? 'text-rose-600' : 'text-emerald-700' }}">
-                            {{ $movement->direction === 'out' ? '-' : '+' }}{{ number_format((float) $movement->quantity, 4) }} {{ $movement->unit }}
+                            {{ $movement->direction === 'out' ? '-' : '+' }}{{ \App\Support\QuantityFormatter::format($movement->quantity) }} {{ $movement->unit }}
                         </td>
                         <td class="p-2">{{ $movement->notes ?: '---' }}</td>
                     </tr>

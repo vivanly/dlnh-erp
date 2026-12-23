@@ -53,12 +53,12 @@
                                 <p class="mt-1 text-xs text-slate-600">{{ $lotName }} · {{ $lotUnit }}</p>
                             </div>
                             <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-xs">
-                                <div><dt class="text-slate-500">Tồn hiện tại</dt><dd class="font-mono font-bold">{{ number_format($lotStock, 4) }} {{ $lotUnit }}</dd></div>
+                                <div><dt class="text-slate-500">Tồn hiện tại</dt><dd class="font-mono font-bold">{{ \App\Support\QuantityFormatter::format($lotStock) }} {{ $lotUnit }}</dd></div>
                                 <div><dt class="text-slate-500">Trạng thái</dt><dd class="font-semibold">{{ $lotStatus }}</dd></div>
                                 @if($isMaterial)
                                     <div><dt class="text-slate-500">Nhà cung cấp</dt><dd class="font-semibold">{{ $lotPo?->supplier?->name ?? '---' }}</dd></div>
                                     <div><dt class="text-slate-500">Đơn mua (PO)</dt><dd class="font-mono font-semibold">{{ $lotPo?->po_number ?? '---' }}</dd></div>
-                                    <div><dt class="text-slate-500">Số lượng nhập</dt><dd class="font-mono">{{ number_format((float) $traceBatch->quantity, 4) }} {{ $lotUnit }}</dd></div>
+                                    <div><dt class="text-slate-500">Số lượng nhập</dt><dd class="font-mono">{{ \App\Support\QuantityFormatter::format($traceBatch->quantity) }} {{ $lotUnit }}</dd></div>
                                     <div><dt class="text-slate-500">COA</dt><dd>{{ $traceBatch->coa_file ? 'Đã có' : 'Chưa có' }}</dd></div>
                                 @endif
                                 <div><dt class="text-slate-500">Ngày sản xuất</dt><dd>{{ $traceBatch->mfg_date ? date('d/m/Y', strtotime($traceBatch->mfg_date)) : '---' }}</dd></div>
@@ -97,14 +97,14 @@
                             <div class="p-3 border-b border-slate-200"><h3 class="text-xs font-bold uppercase text-slate-700">Lệnh sản xuất sử dụng lô</h3></div>
                             <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                                 <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-600"><th class="p-2.5">Mã lệnh / Đơn bán</th><th class="p-2.5">Sản phẩm</th><th class="p-2.5 text-right">Kế hoạch / Thực tế</th><th class="p-2.5">Trạng thái</th></tr></thead>
-                                <tbody class="divide-y divide-slate-200">@foreach($productionOrders as $productionOrder)<tr><td class="p-2.5 font-mono font-semibold">{{ $productionOrder->production_code }}<span class="block text-[10px] font-sans text-slate-500">{{ $productionOrder->order->order_code ?? '---' }}</span></td><td class="p-2.5">{{ $productionOrder->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $productionOrder->planned_quantity, 4) }} / {{ $productionOrder->actual_quantity !== null ? number_format((float) $productionOrder->actual_quantity, 4) : '---' }} {{ $productionOrder->unit }}</td><td class="p-2.5">{{ $productionOrder->status }}</td></tr>@endforeach</tbody>
+                                <tbody class="divide-y divide-slate-200">@foreach($productionOrders as $productionOrder)<tr><td class="p-2.5 font-mono font-semibold">{{ $productionOrder->production_code }}<span class="block text-[10px] font-sans text-slate-500">{{ $productionOrder->order->order_code ?? '---' }}</span></td><td class="p-2.5">{{ $productionOrder->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} / {{ $productionOrder->actual_quantity !== null ? \App\Support\QuantityFormatter::format($productionOrder->actual_quantity) : '---' }} {{ $productionOrder->unit }}</td><td class="p-2.5">{{ $productionOrder->status }}</td></tr>@endforeach</tbody>
                             </table></div>
                         </section>
                     @endif
 
                     @if($materialInputs->isNotEmpty())
                         <section class="bg-white border border-slate-300">
-                            <div class="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-bold uppercase text-slate-700">Lô nguyên liệu NCC cấu thành lô thành phẩm</h3><span class="text-xs text-slate-600">Tổng tiêu hao: <strong class="font-mono">{{ number_format((float) $materialInputs->sum('consumed_quantity'), 4) }}</strong></span></div>
+                            <div class="p-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2"><h3 class="text-xs font-bold uppercase text-slate-700">Lô nguyên liệu NCC cấu thành lô thành phẩm</h3><span class="text-xs text-slate-600">Tổng tiêu hao: <strong class="font-mono">{{ \App\Support\QuantityFormatter::format($materialInputs->sum('consumed_quantity')) }}</strong></span></div>
                             <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                                 <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-600"><th class="p-2.5">Lô NCC</th><th class="p-2.5">Phiếu nhập / PO</th><th class="p-2.5">Nhà cung cấp</th><th class="p-2.5">Nguyên liệu</th><th class="p-2.5 text-right">Lượng đã tiêu hao</th></tr></thead>
                                 <tbody class="divide-y divide-slate-200">@foreach($materialInputs as $input)
@@ -122,7 +122,7 @@
                                         <td class="p-2.5 font-mono">{{ $receipt?->receipt_code ?? '---' }}<span class="block text-[10px] font-sans text-slate-500">{{ $purchaseOrder?->po_number ?? 'Chưa có PO' }}</span></td>
                                         <td class="p-2.5">{{ $purchaseOrder?->supplier?->name ?? '---' }}</td>
                                         <td class="p-2.5">{{ $input->materialLot?->material?->display_name ?? $supplierBatch?->product?->name ?? '---' }}</td>
-                                        <td class="p-2.5 text-right font-mono">{{ number_format((float) $input->consumed_quantity, 4) }} {{ $input->unit }}</td>
+                                        <td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($input->consumed_quantity) }} {{ $input->unit }}</td>
                                     </tr>
                                 @endforeach</tbody>
                             </table></div>
@@ -134,7 +134,7 @@
                             <div class="p-3 border-b border-slate-200"><h3 class="text-xs font-bold uppercase text-slate-700">Lô thành phẩm nhập kho</h3></div>
                             <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                                 <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-600"><th class="p-2.5">Mã lô TP</th><th class="p-2.5">Sản phẩm</th><th class="p-2.5 text-right">Ban đầu / Tồn</th><th class="p-2.5">Hạn sử dụng</th></tr></thead>
-                                <tbody class="divide-y divide-slate-200">@foreach($finishedBatches as $batch)<tr><td class="p-2.5 font-mono font-semibold">{{ $batch->batch_number }}</td><td class="p-2.5">{{ $batch->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $batch->initial_quantity, 4) }} / {{ number_format((float) $batch->current_quantity, 4) }} {{ $batch->unit }}</td><td class="p-2.5">{{ $batch->exp_date ? date('d/m/Y', strtotime($batch->exp_date)) : '---' }}</td></tr>@endforeach</tbody>
+                                <tbody class="divide-y divide-slate-200">@foreach($finishedBatches as $batch)<tr><td class="p-2.5 font-mono font-semibold">{{ $batch->batch_number }}</td><td class="p-2.5">{{ $batch->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($batch->initial_quantity) }} / {{ \App\Support\QuantityFormatter::format($batch->current_quantity) }} {{ $batch->unit }}</td><td class="p-2.5">{{ $batch->exp_date ? date('d/m/Y', strtotime($batch->exp_date)) : '---' }}</td></tr>@endforeach</tbody>
                             </table></div>
                         </section>
                     @endif
@@ -144,7 +144,7 @@
                             <div class="p-3 border-b border-slate-200"><h3 class="text-xs font-bold uppercase text-slate-700">Đơn bán và các đợt giao</h3></div>
                             <div class="overflow-x-auto"><table class="w-full text-left text-xs">
                                 <thead><tr class="bg-slate-50 text-[10px] uppercase text-slate-600"><th class="p-2.5">Đơn / Khách hàng</th><th class="p-2.5">Sản phẩm</th><th class="p-2.5 text-right">Giữ / Đã giao</th><th class="p-2.5">Trạng thái</th></tr></thead>
-                                <tbody class="divide-y divide-slate-200">@foreach($salesAllocations as $allocation)<tr><td class="p-2.5 font-mono font-semibold">{{ $allocation->orderItem->order->order_code ?? '---' }}<span class="block text-[10px] font-sans text-slate-500">{{ $allocation->orderItem->order->customer->name ?? '---' }}</span></td><td class="p-2.5">{{ $allocation->orderItem->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $allocation->reserved_quantity, 4) }} / {{ number_format((float) $allocation->shipped_quantity, 4) }}</td><td class="p-2.5">{{ $allocation->status === 'replaced' ? 'Đã thay lô' : $allocation->status }}<span class="block text-[10px] text-slate-500">{{ $allocation->updated_at?->format('d/m/Y H:i') }}</span></td></tr>@endforeach</tbody>
+                                <tbody class="divide-y divide-slate-200">@foreach($salesAllocations as $allocation)<tr><td class="p-2.5 font-mono font-semibold">{{ $allocation->orderItem->order->order_code ?? '---' }}<span class="block text-[10px] font-sans text-slate-500">{{ $allocation->orderItem->order->customer->name ?? '---' }}</span></td><td class="p-2.5">{{ $allocation->orderItem->product->name ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($allocation->reserved_quantity) }} / {{ \App\Support\QuantityFormatter::format($allocation->shipped_quantity) }}</td><td class="p-2.5">{{ $allocation->status === 'replaced' ? 'Đã thay lô' : $allocation->status }}<span class="block text-[10px] text-slate-500">{{ $allocation->updated_at?->format('d/m/Y H:i') }}</span></td></tr>@endforeach</tbody>
                             </table></div>
                         </section>
                     @endif

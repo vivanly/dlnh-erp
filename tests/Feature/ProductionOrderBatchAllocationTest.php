@@ -54,7 +54,7 @@ class ProductionOrderBatchAllocationTest extends TestCase
         $batch->update(['batch_number' => 'BTP-LOT-NEW']);
         $this->actingAs($warehouse)->get(route('warehouse.production-stock-receipts.print', $receipt))
             ->assertOk()->assertSee('Dược liệu sơ chế')->assertSee('BTP-RECEIPT')
-            ->assertSee('BTP-LOT-1')->assertSee('2,0000')
+            ->assertSee('BTP-LOT-1')->assertSee('2,00')
             ->assertDontSee('BTP-LOT-NEW');
         auth()->logout();
         $this->get(route('warehouse.production-stock-receipts.print', $receipt))->assertRedirect(route('login'));

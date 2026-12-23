@@ -22,7 +22,7 @@
                         @forelse($plans as $plan)
                             <tr>
                                 <td class="p-2.5 font-mono font-semibold">{{ $plan->plan_month->format('m/Y') }}</td>
-                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name }} · <span class="font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</span></div>@endforeach</td>
+                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name }} · <span class="font-mono">{{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</span></div>@endforeach</td>
                                 <td class="p-2.5">{{ ['draft' => 'Nháp', 'pending_approval' => 'Chờ Ban Giám Đốc duyệt', 'approved' => 'Đã duyệt', 'rejected' => 'Cần chỉnh sửa'][$plan->status] ?? $plan->status }}</td>
                                 <td class="p-2.5 text-rose-700">{{ $plan->rejection_reason }}</td>
                                 <td class="p-2.5 text-center whitespace-nowrap">

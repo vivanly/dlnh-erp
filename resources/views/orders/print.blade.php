@@ -159,7 +159,7 @@
                                 @endif
                             </td>
                             <td class="center">{{ $isPurchase ? ($item->unit ?: '—') : ($catalog->unit ?? '—') }}</td>
-                            <td class="right number">{{ $formatNumber($item->quantity) }}</td>
+                            <td class="right number">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
                             @if($isPurchase)<td class="right number">{{ $formatMoney($item->unit_price) }}</td><td class="right number">{{ $formatMoney($item->total_price) }}</td>@endif
                         </tr>
                     @empty

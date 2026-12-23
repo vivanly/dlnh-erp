@@ -44,7 +44,7 @@
                                         @endif
                                     </td>
                                     <td class="p-2">
-                                        @if($row['calculation']){{ number_format($row['calculation']['count']) }} / {{ number_format($row['printed']) }} / {{ number_format($row['remaining']) }}@else Không tính được @endif
+                                        @if($row['calculation']){{ number_format($row['calculation']['count'], 0, ',', '.') }} / {{ number_format($row['printed'], 0, ',', '.') }} / {{ number_format($row['remaining'], 0, ',', '.') }}@else Không tính được @endif
                                         @if($row['error'])<p class="text-rose-700">{{ $row['error'] }} <a href="{{ route('manual-labels.orders.edit', $o) }}" class="underline">Sửa dòng</a> · <a href="{{ route('manual-labels.products', ['q' => $o->name]) }}" class="underline">Mã hàng</a></p>@endif
                                     </td>
                                     <td class="p-2"><input type="number" min="0" max="1000" name="counts[{{ $o->id }}]" value="{{ old('counts.' . $o->id, $row['remaining']) }}" x-model.number="counts[{{ $o->id }}]" required class="h-8 w-24 border-slate-300 text-xs"><p x-show="counts[{{ $o->id }}] > {{ $row['remaining'] }}" class="text-rose-700">Vượt số còn thiếu</p></td>

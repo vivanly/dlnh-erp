@@ -50,14 +50,11 @@
                             <select name="order_type" id="order_type" required class="w-full text-xs font-medium border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1 px-2 text-slate-900 bg-white">
                                 <option value="">-- Chọn loại đơn hàng --</option>
                                 <option value="DLT" {{ old('order_type', $orderType ?? '') == 'DLT' ? 'selected' : '' }}>DLT · Dược Liệu Thô</option>
-                                <option value="DL" {{ old('order_type', $orderType ?? 'DL') == 'DL' ? 'selected' : '' }}>DL · Dược Liệu</option>
                                 <option value="DLSC" {{ old('order_type', $orderType ?? '') == 'DLSC' ? 'selected' : '' }}>DLSC · Dược Liệu Sơ Chế</option>
                                 <option value="VTCT" {{ old('order_type', $orderType ?? '') == 'VTCT' ? 'selected' : '' }}>VTCT · Vị Thuốc Cổ Truyền</option>
-                                <option value="VT" {{ old('order_type', $orderType ?? '') == 'VT' ? 'selected' : '' }}>VT · Vị Thuốc</option>
-                                <option value="DLVTCT" {{ old('order_type', $orderType ?? '') == 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
-                                <option value="DLVT" {{ old('order_type', $orderType ?? '') == 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                                 <option value="TCT" {{ old('order_type', $orderType ?? '') == 'TCT' ? 'selected' : '' }}>TCT · Thuốc Cổ Truyền</option>
                                 <option value="TPCN" {{ old('order_type', $orderType ?? '') == 'TPCN' ? 'selected' : '' }}>TPCN · Thực Phẩm Chức Năng</option>
+                                <option value="MIX" {{ old('order_type', $orderType ?? '') == 'MIX' ? 'selected' : '' }}>MIX · Đơn Hỗn Hợp (DLT + DLSC + VTCT + TPCN)</option>
                             </select>
                                 @error('order_type') <span class="text-rose-500 text-[11px] mt-0.5 block">{{ $message }}</span> @enderror
                         </div>
@@ -94,7 +91,9 @@
                                     'business' => ['title' => 'A Đại (Giám Đốc Điều Hành)', 'channel' => 'Đơn Kinh doanh'],
                                     'tender' => ['title' => 'A Thọ (Giám Đốc Chuyên Môn)', 'channel' => 'Đơn Thầu'],
                                 ] as $channel => $choice)
-                                    @php($approver = $salesApprovers[$channel] ?? null)
+                                    @php
+                                        $approver = $salesApprovers[$channel] ?? null;
+                                    @endphp
                                     @if($approver)
                                         <label class="flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] hover:border-blue-300">
                                             <input type="radio" name="sales_approver_id" value="{{ $approver->id }}" required {{ (string) old('sales_approver_id') === (string) $approver->id ? 'checked' : '' }} class="border-slate-300 text-blue-700 focus:ring-blue-600">
@@ -108,6 +107,17 @@
                             @endif
                             @error('sales_approver_id') <span class="mt-1 block text-[11px] text-rose-600">{{ $message }}</span> @enderror
                         </fieldset>
+
+                        @php
+                            $orderTypeValue = old('order_type', $orderType ?? '');
+                        @endphp
+
+                        <div id="require-label-printing-field" class="{{ $orderTypeValue === 'DLT' ? '' : 'hidden' }} lg:col-span-2">
+                            <label class="flex items-center gap-2 cursor-pointer">
+                                <input type="checkbox" name="require_label_printing" value="1" {{ old('require_label_printing') ? 'checked' : '' }} class="border-slate-300 text-blue-700 rounded focus:ring-blue-500">
+                                <span class="text-xs font-semibold text-slate-800">Yêu cầu in nhãn khi xuất nguyên liệu</span>
+                            </label>
+                        </div>
                     </div>
                 </div>
 
@@ -129,6 +139,7 @@
                             <thead>
                                 <tr class="bg-slate-50 border-y border-slate-200 text-[11px] font-bold text-slate-700 uppercase tracking-wider">
                                     <th class="py-2 px-1.5 w-10 text-center">STT</th>
+                                    <th id="line_type_header" class="py-2 px-1.5 w-24 text-center hidden">Loại Dòng</th>
                                     <th class="py-2 px-1.5 min-w-[220px]">Vị thuốc / Dược liệu</th>
                                     <th class="py-2 px-1.5 w-24 text-center">Mã SKU</th>
                                     <th class="py-2 px-1.5 w-16 text-center">ĐVT</th>
@@ -139,6 +150,7 @@
                                     <th class="py-2 px-1.5 w-20 text-center">SL thành phẩm</th>
                                     <th class="py-2 px-1.5 w-28 text-center">Yêu cầu PPCB</th>
                                     <th class="py-2 px-1.5 w-24 text-center">Mã PPCB</th>
+                                    <th id="label_print_header" class="py-2 px-1.5 w-28 text-center hidden">In nhãn</th>
                                     <th class="py-2 px-1.5 w-32 text-center">Ghi chú</th>
                                     <th class="py-2 px-1.5 text-center w-10">Xóa</th>
                                 </tr>
@@ -146,6 +158,15 @@
                             <tbody class="divide-y divide-slate-100 text-xs font-medium">
                                 <tr>
                                     <td class="py-2 px-1.5 text-center font-bold text-slate-700 stt">1</td>
+                                    <td class="py-2 px-1.5 line-type-cell hidden">
+                                        <select name="items[0][line_type]" class="w-full text-xs line-type-select">
+                                            <option value="">-- Chọn --</option>
+                                            <option value="DLT">DLT</option>
+                                            <option value="DLSC">DLSC</option>
+                                            <option value="VTCT">VTCT</option>
+                                            <option value="TPCN">TPCN</option>
+                                        </select>
+                                    </td>
                                     <td class="py-2 px-1.5">
                                         <select name="items[0][item_id]" required class="w-full text-xs product-select">
                                             <option value="">-- Chọn vị thuốc --</option>
@@ -164,6 +185,12 @@
                                         </select>
                                     </td>
                                     <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
+                                    <td class="py-2 px-1.5 label-print-cell hidden">
+                                        <label class="flex items-center justify-center gap-1.5 cursor-pointer">
+                                            <input type="checkbox" name="items[0][require_label_printing]" value="1" class="border-slate-300 text-blue-600 rounded focus:ring-blue-500">
+                                            <span class="text-[10px] text-slate-700">In nhãn</span>
+                                        </label>
+                                    </td>
                                     <td class="py-2 px-1.5"><input type="text" name="items[0][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
                                     <td class="py-2 px-1.5 text-center">
                                         <button type="button" class="erp-action-delete remove-row p-1 rounded transition" aria-label="Xóa dòng sản phẩm">
@@ -191,6 +218,7 @@
     </div>
 
     @push('scripts')
+    <script src="{{ asset('js/mix-order-handler.js') }}"></script>
     <script>
         $(document).ready(function() {
             let codeRequest = 0;
@@ -270,16 +298,33 @@
                 calculateFinishedQuantity(row);
             });
 
+            function getProductSelectUrl(lineType) {
+                // If order_type is not MIX, use order_type; otherwise use line_type
+                const orderType = $('select[name=order_type]').val();
+                const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
+                return (effectiveType === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}');
+            }
+
             function initRowAutocomplete(tr) {
                 $(tr).find('.product-select').autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn vị thuốc --',
                     allowClear: true,
                     ajax: {
-                        url: () => ($('select[name=order_type]').val() === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}'),
+                        url: () => {
+                            const $tr = $(tr);
+                            const lineType = $tr.find('.line-type-select').val();
+                            return getProductSelectUrl(lineType);
+                        },
                         dataType: 'json',
                         delay: 250,
-                        data: params => ({ q: params.term, order_type: $('select[name=order_type]').val() }),
+                        data: params => {
+                            const $tr = $(tr);
+                            const lineType = $tr.find('.line-type-select').val();
+                            const orderType = $('select[name=order_type]').val();
+                            const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
+                            return { q: params.term, order_type: effectiveType };
+                        },
                         processResults: data => ({
                             results: data.map(item => ({
                                 id: item.id,
@@ -334,13 +379,45 @@
 
             initRowAutocomplete($('#itemsTable tbody tr')[0]);
 
+            const labelPrintingField = $('#require-label-printing-field');
+            function updateLabelPrintingVisibility() {
+                const isRawMaterialOrder = $('#order_type').val() === 'DLT';
+                labelPrintingField.toggleClass('hidden', !isRawMaterialOrder);
+                if (!isRawMaterialOrder) {
+                    labelPrintingField.find('input[type="checkbox"]').prop('checked', false);
+                }
+            }
+            updateLabelPrintingVisibility();
+
             $('select[name=order_type]').on('change', function () {
+                updateLabelPrintingVisibility();
+                MixOrderHandler.updateUIForMixOrder();
                 $('#itemsTable tbody .ajax-autocomplete-clear').trigger('click');
+                $('#itemsTable tbody').find('.line-type-select').trigger('change');
+            });
+
+            // Handle line_type change in MIX orders
+            $(document).on('change', '.line-type-select', function () {
+                const $tr = $(this).closest('tr');
+                MixOrderHandler.updateLineTypeVisibility($tr);
+                
+                // Reinitialize product select autocomplete with new line_type
+                const $productSelect = $tr.find('.product-select');
+                $productSelect.val('').trigger('change');
+                // Destroy old autocomplete and reinit with new URL based on line_type
+                $productSelect.data('select2') && $productSelect.select2('destroy');
+                initRowAutocomplete($tr[0]);
+            });
+
+            // Initialize MIX order UI on page load
+            $(document).ready(function() {
+                MixOrderHandler.updateUIForMixOrder();
             });
 
             function updateSTT() {
                 $('#itemsTable tbody tr').each(function(index, tr) {
-                    $(tr).find('.stt').text(index + 1);$(tr).find('input, select, textarea').each(function() {
+                    $(tr).find('.stt').text(index + 1);
+                    $(tr).find('input, select, textarea').each(function() {
                         let name = $(this).attr('name');
                         if (name) {
                             $(this).attr('name', name.replace(/\[\d+\]/, `[${index}]`));
@@ -373,6 +450,18 @@
                             </select>
                         </td>
                         <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
+                        <td class="py-2 px-1.5 line-type-cell hidden">
+                            <select name="items[${rowIndex}][line_type]" class="w-full text-xs line-type-select">
+                                <option value="">-- Chọn loại dòng --</option>
+                                <option value="DLT">DLT</option>
+                                <option value="DLSC">DLSC</option>
+                                <option value="VTCT">VTCT</option>
+                                <option value="TPCN">TPCN</option>
+                            </select>
+                        </td>
+                        <td class="py-2 px-1.5 label-print-cell hidden text-center">
+                            <input type="checkbox" name="items[${rowIndex}][require_label_printing]" class="form-check-input">
+                        </td>
                         <td class="py-2 px-1.5"><input type="text" name="items[${rowIndex}][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
                         <td class="py-2 px-1.5 text-center">
                             <button type="button" class="erp-action-delete remove-row p-1 rounded transition" aria-label="Xóa dòng sản phẩm">

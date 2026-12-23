@@ -225,7 +225,7 @@ class SalesOrderPlannerTest extends TestCase
             ->get(route('warehouse.sales-order-stock-checks'))
             ->assertOk()
             ->assertSee($order->order_code)
-            ->assertSee('Khả dụng 6.0000');
+            ->assertSee('Khả dụng 6,00');
 
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
@@ -343,7 +343,7 @@ class SalesOrderPlannerTest extends TestCase
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.sales-order-stock-checks'))
             ->assertOk()
-            ->assertSee('Khả dụng 10.0000')
+            ->assertSee('Khả dụng 10,00')
             ->assertSee('Thiếu');
 
         $this->actingAs($warehouseUser)
@@ -377,9 +377,9 @@ class SalesOrderPlannerTest extends TestCase
         $this->actingAs($warehouseUser)
             ->get(route('orders.show', $order))
             ->assertOk()
-            ->assertSee('Thiếu 13.0000')
-            ->assertSee('Kho xác nhận 7.0000 / cần 20.0000')
-            ->assertSee('Tồn hệ thống lúc kiểm: 10.0000')
+            ->assertSee('Thiếu 13,00')
+            ->assertSee('Kho xác nhận 7,00 / cần 20,00')
+            ->assertSee('Tồn hệ thống lúc kiểm: 10,00')
             ->assertSee('Kho xác nhận');
 
         $planningUser = User::factory()->create(['role' => 'production_planner']);
@@ -387,7 +387,7 @@ class SalesOrderPlannerTest extends TestCase
             ->get(route('production-planning.index'))
             ->assertOk()
             ->assertSee($order->order_code)
-            ->assertSee('13.0000');
+            ->assertSee('13,00');
 
         $this->assertSame('pending_planning', $order->fresh()->status);
         $this->assertSame(0, ProductionOrder::count());
@@ -567,7 +567,7 @@ class SalesOrderPlannerTest extends TestCase
             ->assertSee('Nhu cầu')
             ->assertSee('Đã có lô')
             ->assertSee('Còn thiếu')
-            ->assertSee('100.0000')
+            ->assertSee('100,00')
             ->assertSee('Sản lượng sản xuất dự kiến');
 
         $hasProductionShortage = app(SalesOrderPlanner::class)->plan($order, null, [$orderItem->id => 150]);

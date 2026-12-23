@@ -29,8 +29,8 @@
                         <div class="mb-3 grid grid-cols-2 gap-3 text-xs text-slate-700 md:grid-cols-4">
                             <div>Sản phẩm: <strong>{{ $batch->product->name }}</strong></div>
                             <div>Mã lô: <strong class="font-mono">{{ $batch->batch_number }}</strong></div>
-                            <div>Tồn kho: <strong>{{ number_format((float) $batch->current_quantity, 4) }} {{ $batch->unit }}</strong></div>
-                            <div>Chờ nhập: <strong>{{ number_format((float) $batch->pending_warehouse_quantity, 4) }} {{ $batch->unit }}</strong></div>
+                            <div>Tồn kho: <strong>{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }} {{ $batch->unit }}</strong></div>
+                            <div>Chờ nhập: <strong>{{ \App\Support\QuantityFormatter::format($batch->pending_warehouse_quantity) }} {{ $batch->unit }}</strong></div>
                             <div>Kết quả PKN: <strong class="text-rose-700">Không đạt</strong></div>
                             @if($batch->qc_test_report)<div>Số PKN: <strong>{{ $batch->qc_test_report }}</strong></div>@endif
                             @if($batch->qc_test_report_file)<div><a href="{{ route('private-documents.production-qc-report', $batch) }}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">Xem file PKN hiện tại</a></div>@endif
@@ -44,7 +44,7 @@
                             <strong class="text-xs">{{ $batch->product->name }}</strong>
                             <span class="block font-mono text-[10px] text-slate-500">{{ $batch->product->sku ?: '---' }} · {{ $batch->product->classification ? $batch->product->classification . ' · ' . $batch->product->classification_label : '---' }} · {{ $batch->unit }}</span>
                             <span class="block text-[10px] text-slate-500">Nguồn gốc: {{ $batch->origin ?: '---' }} · PPCB: {{ $batch->ppcb ? $batch->ppcb->ma . ' · ' . $batch->ppcb->ten_ppcb : '---' }}</span>
-                            <span class="block text-[10px] text-slate-500">@if($batch->orderAllocations->isNotEmpty()) @foreach($batch->orderAllocations as $allocation){{ $allocation->productionOrder?->production_code }} · {{ number_format((float) $allocation->quantity, 4) }} {{ $batch->unit }} @endforeach @else {{ $batch->productionOrder ? $batch->productionOrder->production_code . ' · ' . ($batch->productionOrder->order->order_code ?? '---') : 'Lô độc lập' }} @endif</span>
+                            <span class="block text-[10px] text-slate-500">@if($batch->orderAllocations->isNotEmpty()) @foreach($batch->orderAllocations as $allocation){{ $allocation->productionOrder?->production_code }} · {{ \App\Support\QuantityFormatter::format($allocation->quantity) }} {{ $batch->unit }} @endforeach @else {{ $batch->productionOrder ? $batch->productionOrder->production_code . ' · ' . ($batch->productionOrder->order->order_code ?? '---') : 'Lô độc lập' }} @endif</span>
                         </div>
                         <label class="text-xs">Mã dự trù
                             <input value="{{ $batch->provisional_batch_number ?: $batch->batch_number }}" readonly class="mt-1 w-full text-xs bg-slate-100 border-slate-300 rounded-none">
@@ -65,8 +65,8 @@
                         <div>NSX: <strong>{{ optional($batch->mfg_date)->format('d/m/Y') ?: '---' }}</strong></div>
                         <div>HSD: <strong>{{ optional($batch->exp_date)->format('d/m/Y') ?: '---' }}</strong></div>
                         <div>Giấy phép: <strong>{{ $batch->license_number ?: '---' }}</strong></div>
-                        <div>Tồn kho: <strong>{{ number_format((float) $batch->current_quantity, 4) }} {{ $batch->unit }}</strong></div>
-                        <div>Chờ nhập: <strong>{{ number_format((float) $batch->pending_warehouse_quantity, 4) }} {{ $batch->unit }}</strong></div>
+                        <div>Tồn kho: <strong>{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }} {{ $batch->unit }}</strong></div>
+                        <div>Chờ nhập: <strong>{{ \App\Support\QuantityFormatter::format($batch->pending_warehouse_quantity) }} {{ $batch->unit }}</strong></div>
                         <div>PKN hiện tại: <strong>{{ $batch->qc_result === 'passed' ? 'Đạt' : ($batch->qc_result === 'failed' ? 'Không đạt' : 'Chưa có kết quả') }}</strong></div>
                         @if($batch->qc_test_report_file)<div><a href="{{ route('private-documents.production-qc-report', $batch) }}" target="_blank" rel="noopener" class="font-semibold text-blue-700 underline">Xem file PKN hiện tại</a></div>@endif
                     </div>

@@ -6,6 +6,8 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected $loadEnvironmentVariables = true;
+
     protected function assignVehicle(\App\Models\Order $order): \App\Models\DeliveryAssignment
     {
         return $order->deliveryAssignments()->create([

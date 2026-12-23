@@ -55,7 +55,7 @@ class ProductionLabelWorkflowTest extends TestCase
 
         $requestLine = ProductionLabelRequest::with('lines')->firstOrFail()->lines->first();
         $this->assertSame(5, $requestLine->labels_requested);
-        $viewer = User::factory()->create(['role' => 'sales']);
+        $viewer = User::factory()->create(['role' => 'sales', 'can_print_labels' => false]);
         $this->actingAs($viewer)
             ->get(route('production-labels.index'))
             ->assertOk()
@@ -166,7 +166,7 @@ class ProductionLabelWorkflowTest extends TestCase
             ->assertDontSee('Xác nhận thêm')
             ->assertSee('Ghi nhận đóng gói')
             ->assertSee('Còn phải cấp')
-            ->assertSee('4.000 / 10.000 kg · 40%')
+            ->assertSee('4,00 / 10,00 kg · 40%')
             ->assertSee(route('production.packaging.confirm', $productionOrder), false);
         $this->get(route('production-labels.index'))
             ->assertOk()

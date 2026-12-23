@@ -419,6 +419,7 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::post('/orders/{order}/submit-sales', [OrderController::class, 'submitSalesOrder'])->name('orders.submit-sales');
     Route::post('/orders/{order}/approve-sales', [OrderController::class, 'approveSalesOrder'])->name('orders.approve-sales');
     Route::post('/orders/{order}/reject-sales', [OrderController::class, 'rejectSalesOrder'])->name('orders.reject-sales');
+    Route::post('/orders/{order}/mark-label-printed', [OrderController::class, 'markLabelPrinted'])->name('orders.mark-label-printed');
     Route::post('/orders/{order}/change-request', [OrderController::class, 'requestSalesOrderChange'])->name('orders.change-request.store');
     Route::post('/sales-order-change-requests/{changeRequest}/approve', [OrderController::class, 'approveSalesOrderChange'])->name('orders.change-request.approve');
     Route::post('/sales-order-change-requests/{changeRequest}/reject', [OrderController::class, 'rejectSalesOrderChange'])->name('orders.change-request.reject');

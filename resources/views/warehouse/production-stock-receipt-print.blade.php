@@ -27,7 +27,7 @@
                 <td>{{ $receipt->batch_number }}</td>
                 <td>NSX: {{ $receipt->mfg_date?->format('d/m/Y') ?? '---' }}<span class="subline">HSD: {{ $receipt->exp_date?->format('d/m/Y') ?? '---' }}</span></td>
                 <td>{{ $receipt->unit }}</td>
-                <td class="right">{{ number_format((float) $receipt->quantity, 4, ',', '.') }}</td>
+                <td class="right">{{ \App\Support\QuantityFormatter::format($receipt->quantity) }}</td>
             </tr></tbody>
         </table>
         <div class="signatures">

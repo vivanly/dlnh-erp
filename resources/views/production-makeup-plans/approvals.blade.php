@@ -33,10 +33,10 @@
                                     <tr class="align-top">
                                         <td class="p-2.5"><strong>{{ $line->product->name }}</strong><span class="block text-[10px] text-slate-500">{{ $line->product->sku }}</span></td>
                                         <td class="p-2.5">{{ $line->ppcb?->ten_ppcb ?? 'Theo PPCB mặc định của sản phẩm' }}</td>
-                                        <td class="p-2.5 font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</td>
+                                        <td class="p-2.5 font-mono">{{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</td>
                                         <td class="p-2.5">
                                             @forelse($line->demands as $demand)
-                                                <div>{{ $demand->orderItem->order->order_code ?? '---' }} · {{ $demand->orderItem->order->customer->name ?? '---' }} · giao {{ optional($demand->orderItem->order->delivery_date)->format('d/m/Y') }} · gắn {{ number_format((float) $demand->planned_quantity, 4) }}</div>
+                                                <div>{{ $demand->orderItem->order->order_code ?? '---' }} · {{ $demand->orderItem->order->customer->name ?? '---' }} · giao {{ optional($demand->orderItem->order->delivery_date)->format('d/m/Y') }} · gắn {{ \App\Support\QuantityFormatter::format($demand->planned_quantity) }}</div>
                                             @empty
                                                 <span class="text-slate-500">Sản xuất bổ sung, không gắn đơn; nhập kho dùng cho nhu cầu sau.</span>
                                             @endforelse

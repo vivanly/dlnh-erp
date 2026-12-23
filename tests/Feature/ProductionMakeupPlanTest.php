@@ -125,7 +125,7 @@ class ProductionMakeupPlanTest extends TestCase
             ->get(route('production-planning.index'))
             ->assertOk()
             ->assertSee($shortProduct->name)
-            ->assertSee('10.0000')
+            ->assertSee('10,00')
             ->assertSee($earlierOrder->order_code)
             ->assertSee($laterOrder->order_code);
 
@@ -156,8 +156,8 @@ class ProductionMakeupPlanTest extends TestCase
         $this->actingAs($planner)
             ->get(route('production-planning.index'))
             ->assertOk()
-            ->assertSee('3.0000')
-            ->assertDontSee('10.0000');
+            ->assertSee('3,00')
+            ->assertDontSee('10,00');
 
         $this->actingAs($director)
             ->post(route('production-makeup-plans.approve', $plan))

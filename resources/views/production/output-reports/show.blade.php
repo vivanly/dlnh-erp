@@ -7,7 +7,7 @@
                     {{ $productionOrder->product->name }}
                     <span class="font-mono font-semibold text-blue-700">· Mã SP: {{ $productionOrder->product->sku ?: '---' }}</span>
                     @if($productionOrder->order) · Đơn bán {{ $productionOrder->order->order_code }} @endif
-                    · Kế hoạch {{ number_format((float) $productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}
+                    · Kế hoạch {{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}
                 </p>
             </div>
             <div class="flex gap-2">
@@ -40,10 +40,10 @@
                                     @foreach($labelRequest->lines as $line)
                                         <tr>
                                             <td class="p-2 font-mono">{{ $line->pack_spec }}</td>
-                                            <td class="p-2 text-right font-mono">{{ number_format((int) $line->labels_requested) }}</td>
-                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['printed']) }}</td>
-                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['issued']) }}</td>
-                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['packaged']) }}</td>
+                                            <td class="p-2 text-right font-mono">{{ number_format((int) $line->labels_requested, 0, ',', '.') }}</td>
+                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['printed'], 0, ',', '.') }}</td>
+                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['issued'], 0, ',', '.') }}</td>
+                                            <td class="p-2 text-right font-mono">{{ number_format($line->label_stats['packaged'], 0, ',', '.') }}</td>
                                         </tr>
                                     @endforeach
                                 @endforeach
@@ -84,7 +84,7 @@
                                     @php $sourceLotCode = $allocation->supplierBatch?->batch_number ?? $allocation->batch_number ?? 'Lô nhà cung cấp'; @endphp
                                     <input type="hidden" name="issued_lot_ids[]" value="{{ $allocation->id }}">
                                     <label class="flex items-center justify-between gap-3 border border-slate-200 p-2 text-xs">
-                                        <span>{{ $material->display_name }} <span class="font-mono text-blue-700">· Mã SP: {{ $material->product?->sku ?? $material->catalog_item?->sku ?? '---' }}</span> - {{ $sourceLotCode }}<span class="block text-[10px] text-slate-500">Đã xuất {{ number_format((float) $allocation->issued_quantity, 4) }} {{ $material->unit }}</span></span>
+                                        <span>{{ $material->display_name }} <span class="font-mono text-blue-700">· Mã SP: {{ $material->product?->sku ?? $material->catalog_item?->sku ?? '---' }}</span> - {{ $sourceLotCode }}<span class="block text-[10px] text-slate-500">Đã xuất {{ \App\Support\QuantityFormatter::format($allocation->issued_quantity) }} {{ $material->unit }}</span></span>
                                         <input type="number" name="reported_returned_materials[{{ $allocation->id }}]" value="{{ old('reported_returned_materials.'.$allocation->id, 0) }}" min="0" max="{{ $allocation->issued_quantity }}" step="0.0001" class="w-32 border-slate-300 text-right font-mono text-xs" aria-label="Lượng dự kiến trả của lô {{ $sourceLotCode }}">
                                     </label>
                                 @endif

@@ -220,6 +220,6 @@ class ProductionMonthlyPlanTest extends TestCase
             ->assertOk()
             ->assertSee($productionOrder->production_code)
             ->assertSee('MONTHLY-FIN-LOT-1')
-            ->assertSee('5.0000');
+            ->assertSee('5,00');
     }
 }

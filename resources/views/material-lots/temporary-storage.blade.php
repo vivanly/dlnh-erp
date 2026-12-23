@@ -68,7 +68,7 @@
                                     <div class="text-[10px] text-slate-500">PO: {{ $lot->purchaseOrderItem->purchaseOrder->po_number ?? '---' }}</div>
                                 </td>
                                 <td class="p-2.5 border-r text-center font-mono font-bold text-lg">
-                                    {{ rtrim(rtrim(number_format($lot->quantity, 2), '0'), '.') }}<br>
+                                    {{ \App\Support\QuantityFormatter::format($lot->quantity) }}<br>
                                     <span class="text-slate-500">{{ $lot->unit }}</span>
                                 </td>
                                 <td class="p-2.5 border-r">

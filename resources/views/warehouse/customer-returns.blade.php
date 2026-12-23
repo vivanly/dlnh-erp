@@ -36,7 +36,7 @@
                                                     <tr>
                                                         <td class="p-2">{{ $item->product->name ?? '---' }}<span class="block text-[10px] text-slate-500">{{ $item->product->unit ?? '' }}</span></td>
                                                         <td class="p-2 font-mono">{{ $batch->batch_number ?? 'Không rõ lô' }}</td>
-                                                        <td class="p-2 text-right font-mono">{{ number_format((float) $allocation->returnable_quantity, 4) }}</td>
+                                                        <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($allocation->returnable_quantity) }}</td>
                                                         <td class="p-2 text-right">@if($canReceiveReturns)<input type="number" name="items[{{ $allocation->id }}][quantity]" min="0" max="{{ $allocation->returnable_quantity }}" step="0.0001" value="{{ old('items.'.$allocation->id.'.quantity', 0) }}" class="w-36 border-slate-300 text-right font-mono text-xs">@else<span class="text-slate-500">Chỉ xem</span>@endif</td>
                                                     </tr>
                                                 @endif
@@ -73,7 +73,7 @@
                                 <tr class="align-top">
                                     <td class="p-2"><strong class="font-mono">{{ $item->salesOrderReturn->order->order_code ?? '---' }}</strong><span class="block text-[10px] text-slate-500">Phiếu #{{ $item->sales_order_return_id }} · {{ $item->salesOrderReturn->received_at?->format('d/m/Y H:i') }}</span></td>
                                     <td class="p-2">{{ $item->orderItem->product->name ?? '---' }}<span class="block font-mono text-[10px] text-slate-500">{{ $batch->batch_number ?? '---' }}</span></td>
-                                    <td class="p-2 text-right font-mono">{{ number_format((float) $item->quantity, 4) }}</td>
+                                    <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
                                     <td class="p-2">{{ ['pending_inspection' => 'Chờ QC kiểm tra', 'restocked' => 'Đã nhập lại đúng lô', 'rework' => 'Chờ tái sản xuất', 'discarded' => 'Đã hủy'][$item->status] ?? $item->status }}</td>
                                     <td class="p-2">
                                         @if($item->status === 'pending_inspection' && $canInspectReturns)

@@ -67,10 +67,10 @@
                                 </td>
                                 <!-- Thêm class js-po-qty và thuộc tính data-po-qty -->
                                 <td class="p-2.5 border-r text-center font-mono font-bold">
-                                    {{ $item->quantity }} {{ $item->unit }}
+                                    {{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}
                                 </td>
                                 <td class="p-2.5 border-r text-center font-mono">
-                                    {{ number_format($item->remaining_quantity, 2) }} {{ $item->unit }}
+                                    {{ \App\Support\QuantityFormatter::format($item->remaining_quantity) }} {{ $item->unit }}
                                 </td>
                                 <td class="p-2.5 border-r text-center">
                                     <input type="number" min="0" max="{{ $item->remaining_quantity }}" step="0.01" name="items[{{ $item->id }}][received_quantity]" value="{{ old('items.'.$item->id.'.received_quantity', $item->remaining_quantity) }}" class="w-full text-xs text-center border-slate-300 font-mono py-1" required>

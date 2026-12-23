@@ -42,7 +42,7 @@
                         @forelse($makeupPlans as $plan)
                             <tr class="align-top">
                                 <td class="p-2.5"><span class="block">{{ $plan->created_at->format('d/m/Y') }}</span><strong class="font-mono">{{ $plan->plan_code }}</strong></td>
-                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name ?? '---' }} @if($line->ppcb)<span class="text-slate-500">[PPCB: {{ $line->ppcb->ma ?? $line->ppcb->ten_ppcb }}]</span>@endif · <span class="font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</span></div>@endforeach</td>
+                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name ?? '---' }} @if($line->ppcb)<span class="text-slate-500">[PPCB: {{ $line->ppcb->ma ?? $line->ppcb->ten_ppcb }}]</span>@endif · <span class="font-mono">{{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</span></div>@endforeach</td>
                                 <td class="p-2.5">@foreach($plan->lines as $line)@foreach($line->demands as $demand)<span class="mr-1 inline-block font-mono">{{ $demand->orderItem->order->order_code ?? '---' }}</span>@endforeach @endforeach</td>
                                 <td class="p-2.5">{{ $makeupStatuses[$plan->status] ?? $plan->status }}</td>
                                 <td class="p-2.5 text-rose-700">{{ $plan->rejection_reason }}</td>
@@ -65,7 +65,7 @@
                         @forelse($monthlyPlans as $plan)
                             <tr>
                                 <td class="p-2.5 font-mono font-semibold">{{ $plan->plan_month->format('m/Y') }}</td>
-                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name ?? '---' }} @php($linePpcb = $line->ppcb ?? optional($line->product)->ppcb)@if($linePpcb)<span class="text-slate-500">[PPCB: {{ $linePpcb->ma ?? $linePpcb->ten_ppcb }}]</span>@endif · <span class="font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</span></div>@endforeach</td>
+                                <td class="p-2.5">@foreach($plan->lines as $line)<div>{{ $line->product->name ?? '---' }} @php($linePpcb = $line->ppcb ?? optional($line->product)->ppcb)@if($linePpcb)<span class="text-slate-500">[PPCB: {{ $linePpcb->ma ?? $linePpcb->ten_ppcb }}]</span>@endif · <span class="font-mono">{{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</span></div>@endforeach</td>
                                 <td class="p-2.5">{{ $monthlyStatuses[$plan->status] ?? $plan->status }}</td>
                                 <td class="p-2.5 text-rose-700">{{ $plan->rejection_reason }}</td>
                             </tr>

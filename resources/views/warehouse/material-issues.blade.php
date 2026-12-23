@@ -27,12 +27,12 @@
                             @foreach($order->items as $item)
                                 <tr>
                                     <td class="p-2 border-r">{{ $item->rawMaterial->name ?? '---' }} <span class="font-mono text-slate-500">({{ $item->rawMaterial->sku ?? '' }})</span></td>
-                                    <td class="p-2 border-r text-right font-mono">{{ number_format((float) $item->quantity, 2) }} {{ $item->rawMaterial->unit ?? '' }}</td>
-                                    <td class="p-2 text-right font-mono font-bold {{ round($item->stock_balance - (float) $item->quantity, 4) >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">{{ number_format($item->stock_balance, 4) }}</td>
+                                    <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->rawMaterial->unit ?? '' }}</td>
+                                    <td class="p-2 text-right font-mono font-bold {{ round($item->stock_balance - (float) $item->quantity, 4) >= 0 ? 'text-emerald-700' : 'text-rose-600' }}">{{ \App\Support\QuantityFormatter::format($item->stock_balance) }}</td>
                                     <td class="p-2">
                                         @foreach($item->lots as $lot)
                                             <div class="flex items-center gap-2 mb-1">
-                                                <span class="font-mono w-48">{{ $lot->batch ?: '(không số lô)' }} · tồn {{ number_format($lot->balance, 2) }}@if($lot->exp_date) · HSD {{ \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') }}@endif</span>
+                                                <span class="font-mono w-48">{{ $lot->batch ?: '(không số lô)' }} · tồn {{ \App\Support\QuantityFormatter::format($lot->balance) }}@if($lot->exp_date) · HSD {{ \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') }}@endif</span>
                                                 <input form="issue-form-{{ $order->id }}" type="hidden" name="lots[{{ $item->id }}][{{ $loop->index }}][batch]" value="{{ $lot->batch }}">
                                                 <input form="issue-form-{{ $order->id }}" type="number" step="0.0001" min="0" max="{{ $lot->balance }}" name="lots[{{ $item->id }}][{{ $loop->index }}][quantity]" value="{{ $lot->suggested }}" class="w-28 text-xs text-right border-slate-300 py-1 font-mono">
                                             </div>

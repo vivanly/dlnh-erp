@@ -161,7 +161,7 @@ class WarehouseStockAdjustmentTest extends TestCase
         $this->assertSame(7, $adjustment->items()->count());
         $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.print', $adjustment))
             ->assertOk()->assertSee($adjustment->adjustment_number)->assertSee('Dược liệu điều chỉnh')
-            ->assertSee('DLT-ADJ-LOT')->assertSee('1,5000')->assertDontSee('PHIẾU ĐÃ HỦY');
+            ->assertSee('DLT-ADJ-LOT')->assertSee('1,50')->assertDontSee('PHIẾU ĐÃ HỦY');
         $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.index'))
             ->assertOk()->assertSee('Xác nhận hủy')->assertSee(route('warehouse.stock-adjustments.print', $adjustment));
 
@@ -328,10 +328,10 @@ class WarehouseStockAdjustmentTest extends TestCase
         $this->assertSame(16.0, (float) SalesOrderLotAllocation::sum('reserved_quantity'));
         $this->actingAs($warehouse)->get(route('warehouse.stock-adjustments.index'))->assertOk()
             ->assertSee('RESERVED-ORDER-1')->assertSee('RESERVED-ORDER-2')
-            ->assertSee('RESERVED-LOT')->assertSee('RESERVED-FINISHED')->assertSee('3,0000 Kg')->assertSee('3,0000 g');
+            ->assertSee('RESERVED-LOT')->assertSee('RESERVED-FINISHED')->assertSee('3,00 Kg')->assertSee('3,00 g');
         foreach ($orders as $order) {
             $this->actingAs($warehouse)->get(route('warehouse.sales-orders.confirm-form', $order))->assertOk()
-                ->assertSee('Cảnh báo: đơn có lô đã điều chỉnh hao hụt')->assertSee('3,0000 Kg');
+                ->assertSee('Cảnh báo: đơn có lô đã điều chỉnh hao hụt')->assertSee('3,00 Kg');
         }
         $adjustment = WarehouseStockAdjustment::firstOrFail();
         $this->actingAs($warehouse)->post(route('warehouse.stock-adjustments.cancel', $adjustment), [
@@ -377,7 +377,7 @@ class WarehouseStockAdjustmentTest extends TestCase
         $this->actingAs($warehouse)->get(route('warehouse.material-stock', ['type' => 'raw_material', 'search' => 'LOSS-RAW']))
             ->assertOk()
             ->assertSee('LOSS-LOT')
-            ->assertSee('hao hụt 6.0000');
+            ->assertSee('hao hụt 6,00');
 
         $adjustment = WarehouseStockAdjustment::orderBy('id')->firstOrFail();
         $this->actingAs($warehouse)->post(route('warehouse.stock-adjustments.cancel', $adjustment), [
@@ -430,8 +430,8 @@ class WarehouseStockAdjustmentTest extends TestCase
         $this->actingAs($warehouse)->get(route('warehouse.stock.product', $product))
             ->assertOk()
             ->assertSee('Hao hụt điều chỉnh')
-            ->assertSee('3,0000 Kg')
-            ->assertSee('5,0000 Kg')
+            ->assertSee('3,00 Kg')
+            ->assertSee('5,00 Kg')
             ->assertViewHas('stockRows', fn ($rows) => $rows->count() === 2
                 && $rows->firstWhere('lot_code', 'LOSS-SUPPLIER')['adjusted_quantity'] === 3.0
                 && $rows->firstWhere('lot_code', 'LOSS-FINISHED')['adjusted_quantity'] === 5.0
@@ -444,7 +444,7 @@ class WarehouseStockAdjustmentTest extends TestCase
 
         $this->actingAs($warehouse)->get(route('warehouse.stock.product', $product))
             ->assertOk()
-            ->assertSee('1,0000 Kg')
+            ->assertSee('1,00 Kg')
             ->assertViewHas('stockRows', fn ($rows) => $rows->firstWhere('lot_code', 'LOSS-SUPPLIER')['adjusted_quantity'] === 1.0
                 && $rows->firstWhere('lot_code', 'LOSS-FINISHED')['adjusted_quantity'] === 5.0);
 
@@ -458,7 +458,7 @@ class WarehouseStockAdjustmentTest extends TestCase
             ->assertViewIs('warehouse.partials.stock-product-details')
             ->assertSee('LOSS-SUPPLIER')
             ->assertSee('data-product-lot-movements', false)
-            ->assertSee('5,0000 Kg');
+            ->assertSee('5,00 Kg');
 
         $this->actingAs($warehouse)->get(route('warehouse.stock.lot-movements', [
             'product_id' => $product->id,

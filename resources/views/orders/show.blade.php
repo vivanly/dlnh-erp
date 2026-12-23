@@ -234,16 +234,16 @@
                                 @if($changeRequest->rejection_reason)
                                     <p class="mt-1 text-rose-700"><span class="font-bold">Lý do từ chối:</span> {{ $changeRequest->rejection_reason }}</p>
                                 @endif
-                                @if($changeRequest->status === 'pending' && (auth()->user()?->canApproveSalesOrder() ?? false))
+                                @if($changeRequest->status === 'pending' && $canApproveChangeRequests)
                                     <div class="mt-3 flex flex-wrap gap-2">
-                                        <form method="POST" action="{{ route('orders.change-request.approve', $changeRequest) }}">
+                                        <form method="POST" action="{{ route('orders.change-request.approve', $changeRequest) }}" class="director-approval-action">
                                             @csrf
-                                            <button class="bg-emerald-700 px-3 py-1.5 font-bold uppercase text-white">Phê duyệt</button>
+                                            <button type="submit" class="bg-emerald-700 px-3 py-1.5 font-bold uppercase text-white">Phê duyệt</button>
                                         </form>
-                                        <form method="POST" action="{{ route('orders.change-request.reject', $changeRequest) }}" class="flex gap-2">
+                                        <form method="POST" action="{{ route('orders.change-request.reject', $changeRequest) }}" class="director-approval-action flex gap-2">
                                             @csrf
                                             <input name="rejection_reason" required minlength="5" maxlength="1000" class="rounded border-slate-300 text-xs" placeholder="Lý do từ chối">
-                                            <button class="bg-rose-700 px-3 py-1.5 font-bold uppercase text-white">Từ chối</button>
+                                            <button type="submit" class="bg-rose-700 px-3 py-1.5 font-bold uppercase text-white">Từ chối</button>
                                         </form>
                                     </div>
                                 @endif
@@ -265,6 +265,30 @@
                         @foreach($stockIssues as $issue)
                             <a href="{{ route('warehouse.stock-issues.print', $issue) }}" target="_blank" rel="noopener" class="border border-blue-300 px-3 py-2 text-blue-800 hover:bg-blue-50">{{ $issue->document_number }} · {{ $issue->created_at->format('d/m/Y H:i') }}</a>
                         @endforeach
+                    </div>
+                </section>
+            @endif
+
+            @if($order->order_type === 'DLT' && $order->require_label_printing && $order->label_printed_at === null)
+                <section class="border border-blue-300 bg-blue-50 p-3 text-xs">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h3 class="font-bold uppercase text-blue-900">In Nhãn</h3>
+                            <p class="mt-1 text-blue-800">Nhãn chưa được đánh dấu in hoàn tất. Hãy xác nhận sau khi in nhãn.</p>
+                        </div>
+                        <form action="{{ route('orders.mark-label-printed', $order) }}" method="POST" class="shrink-0">
+                            @csrf
+                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold uppercase text-xs rounded-none transition">
+                                Đánh dấu in nhãn hoàn tất
+                            </button>
+                        </form>
+                    </div>
+                </section>
+            @elseif($order->order_type === 'DLT' && $order->require_label_printing && $order->label_printed_at !== null)
+                <section class="border border-emerald-300 bg-emerald-50 p-3 text-xs">
+                    <div class="flex items-center gap-2">
+                        <span class="text-emerald-700 font-bold">✓ In nhãn hoàn tất</span>
+                        <span class="text-emerald-600">{{ $order->label_printed_at->format('d/m/Y H:i') }}</span>
                     </div>
                 </section>
             @endif
@@ -432,14 +456,14 @@
                                         {{ $item->origin ?? optional($item->catalog_item)->origin ?? '-' }}
                                     </td>
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono font-bold">
-                                        {{ $item->quantity ?? 0 }}
+                                        {{ \App\Support\QuantityFormatter::format($item->quantity ?? 0) }}
                                     </td>
                                     @if($order->order_type !== 'DLT')
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono">
                                         {{ $item->packaging_spec ?? 0 }}
                                     </td>
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-center font-mono font-bold text-blue-600">
-                                        {{ $item->finished_quantity ?? '-' }}
+                                        {{ $item->finished_quantity !== null ? \App\Support\QuantityFormatter::format($item->finished_quantity) : '-' }}
                                     </td>
                                     <td class="py-2.5 px-3 border-r border-slate-200">
                                         {{ $item->ten_ppcb ?? optional($item->ppcb)->ten_ppcb ?? '-' }}
@@ -451,7 +475,7 @@
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-xs">
                                         @if($order->order_type === 'DLT')
                                             @forelse($item->saleMovements as $movement)
-                                                <div><span class="font-mono font-semibold text-emerald-700">{{ $movement->batch_number ?: '---' }}</span> · {{ number_format((float) $movement->quantity, 4) }} {{ $movement->unit }}</div>
+                                                <div><span class="font-mono font-semibold text-emerald-700">{{ $movement->batch_number ?: '---' }}</span> · {{ \App\Support\QuantityFormatter::format($movement->quantity) }} {{ $movement->unit }}</div>
                                             @empty
                                                 <span class="text-slate-400">Chưa xuất kho</span>
                                             @endforelse
@@ -467,9 +491,9 @@
                                                 <div>
                                                     <span class="text-slate-500 font-bold text-[10px]">{{ $allocation->supplier_batch_id ? 'Lô NCC' : 'Lô nội bộ' }}:</span>
                                                     <span class="font-mono font-semibold text-emerald-700">{{ $lot->batch_number ?? '---' }}</span>
-                                                    <span class="text-[10px] text-slate-500">· {{ number_format($allocation->reserved_quantity, 4) }} {{ optional($item->product)->unit ?? '' }}</span>
+                                                    <span class="text-[10px] text-slate-500">· {{ \App\Support\QuantityFormatter::format($allocation->reserved_quantity) }} {{ optional($item->product)->unit ?? '' }}</span>
                                                 </div>
-                                                <span class="block text-[10px] text-slate-500">Đã gửi {{ number_format((float) $allocation->shipped_quantity, 4) }} · Đang giữ {{ number_format($allocation->status === 'reserved' ? max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity) : 0, 4) }}</span>
+                                                <span class="block text-[10px] text-slate-500">Đã gửi {{ \App\Support\QuantityFormatter::format($allocation->shipped_quantity) }} · Đang giữ {{ \App\Support\QuantityFormatter::format($allocation->status === 'reserved' ? max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity) : 0) }}</span>
                                                 @if($allocation->fefo_override_reason)
                                                     <span class="block text-[10px] text-amber-700">Ngoại lệ FEFO: {{ $allocation->fefo_override_reason }}</span>
                                                 @endif
@@ -490,11 +514,11 @@
                                                 $stockShortage = max(0, (float) $item->quantity - (float) $item->actual_quantity - $reservedQuantity);
                                             @endphp
                                             <span class="block font-semibold {{ $stockShortage > 0 ? 'text-amber-700' : 'text-emerald-700' }}">
-                                                {{ $stockShortage > 0 ? 'Thiếu ' . number_format($stockShortage, 4) : 'Đủ hàng' }}
+                                                {{ $stockShortage > 0 ? 'Thiếu ' . \App\Support\QuantityFormatter::format($stockShortage) : 'Đủ hàng' }}
                                             </span>
-                                            <span class="block text-[10px] text-slate-500">Kho xác nhận {{ number_format((float) $item->warehouse_stock_confirmed_quantity, 4) }} / cần {{ number_format((float) $item->quantity, 4) }} {{ optional($item->product)->unit ?? '' }}</span>
-                                            <span class="block text-[10px] text-slate-500">Lần kiểm gần nhất · Tồn hệ thống lúc kiểm: {{ $item->warehouse_stock_available_quantity !== null ? number_format((float) $item->warehouse_stock_available_quantity, 4) : '---' }}</span>
-                                            <span class="block text-[10px] text-slate-500">Hiện giữ {{ number_format((float) $reservedQuantity, 4) }} · Đã gửi {{ number_format((float) $item->actual_quantity, 4) }}</span>
+                                            <span class="block text-[10px] text-slate-500">Kho xác nhận {{ \App\Support\QuantityFormatter::format($item->warehouse_stock_confirmed_quantity) }} / cần {{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ optional($item->product)->unit ?? '' }}</span>
+                                            <span class="block text-[10px] text-slate-500">Lần kiểm gần nhất · Tồn hệ thống lúc kiểm: {{ $item->warehouse_stock_available_quantity !== null ? \App\Support\QuantityFormatter::format($item->warehouse_stock_available_quantity) : '---' }}</span>
+                                            <span class="block text-[10px] text-slate-500">Hiện giữ {{ \App\Support\QuantityFormatter::format($reservedQuantity) }} · Đã gửi {{ \App\Support\QuantityFormatter::format($item->actual_quantity) }}</span>
                                         @else
                                             <span class="text-slate-400">Chưa xác nhận</span>
                                         @endif

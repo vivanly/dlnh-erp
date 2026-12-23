@@ -27,8 +27,8 @@
                         <td><strong>{{ $item->herb->name ?? '---' }}</strong><span class="subline">Mã: {{ $item->herb->sku ?? '---' }}</span></td>
                         <td>{{ $item->supplierBatches->pluck('batch_number')->join(', ') ?: '---' }}</td>
                         <td>{{ $item->purchaseOrderItem->unit ?? '---' }}</td>
-                        <td class="right">{{ number_format((float) $item->received_quantity, 4, ',', '.') }}</td>
-                        <td class="right">{{ number_format((float) $item->returned_quantity, 4, ',', '.') }}</td>
+                        <td class="right">{{ \App\Support\QuantityFormatter::format($item->received_quantity) }}</td>
+                        <td class="right">{{ \App\Support\QuantityFormatter::format($item->returned_quantity) }}</td>
                     </tr>
                 @endforeach
             </tbody>

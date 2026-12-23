@@ -54,7 +54,7 @@ class FleetVehicle extends Model
             $reminders[] = 'Bảo dưỡng hạn '.$this->maintenance_due_date->format('d/m/Y');
         }
         if ($this->maintenance_due_km !== null && $this->odometer_km + 1000 >= $this->maintenance_due_km) {
-            $reminders[] = 'Bảo dưỡng mốc '.number_format($this->maintenance_due_km).' km';
+            $reminders[] = 'Bảo dưỡng mốc '.number_format($this->maintenance_due_km, 0, ',', '.').' km';
         }
 
         return $reminders;

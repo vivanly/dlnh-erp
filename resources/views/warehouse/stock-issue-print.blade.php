@@ -30,7 +30,7 @@
                         <td><strong>{{ $item->item_name }}</strong><span class="subline">Mã: {{ $item->item_sku ?: '---' }}</span></td>
                         <td>{{ $item->lot_label ?: '---' }}</td>
                         <td>{{ $item->unit ?: '---' }}</td>
-                        <td class="right">{{ number_format((float) $item->quantity, 4, ',', '.') }}</td>
+                        <td class="right">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
                     </tr>
                 @endforeach
             </tbody>

@@ -33,7 +33,7 @@
                                     @endif
                                 </td>
                                 <td class="p-2.5 border-r font-semibold">{{ $productionOrder->product->name ?? '---' }}<span class="block text-[10px] font-normal text-slate-500">{{ str_contains(strtoupper((string) $productionOrder->product->classification), 'VT') ? 'Thành phẩm · vị thuốc' : 'Bán thành phẩm · dược liệu sơ chế' }}</span></td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</td>
                                 <td class="p-2.5 border-r text-center">{{ $productionOrder->materials->count() }}</td>
                                 <td class="p-2.5 border-r text-center">
                                     <span class="{{ $productionOrder->status === 'production_started' ? 'inline-flex border border-emerald-300 bg-emerald-100 px-2 py-1 font-semibold text-slate-900' : '' }}">{{ [

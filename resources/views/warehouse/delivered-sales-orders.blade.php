@@ -50,7 +50,7 @@
                                                 @endphp
                                                 <span class="mt-0.5 block text-[10px] text-slate-600">
                                                     {{ $lotType }} {{ $lot->batch_number ?? '---' }}
-                                                    · đã giao {{ number_format((float) $allocation->shipped_quantity, 4) }} {{ $item->product->unit ?? '' }}
+                                                    · đã giao {{ \App\Support\QuantityFormatter::format($allocation->shipped_quantity) }} {{ $item->product->unit ?? '' }}
                                                 </span>
                                             @empty
                                                 <span class="block text-[10px] text-rose-700">Không tìm thấy dòng phân bổ lô đã giao.</span>
@@ -60,13 +60,13 @@
                                 </td>
                                 <td class="p-2.5 text-right font-mono">
                                     @foreach($order->items as $item)
-                                        <span class="mb-2 block last:mb-0">{{ number_format((float) $item->actual_quantity, 4) }} {{ $item->product->unit ?? '' }}</span>
+                                        <span class="mb-2 block last:mb-0">{{ \App\Support\QuantityFormatter::format($item->actual_quantity) }} {{ $item->product->unit ?? '' }}</span>
                                     @endforeach
                                 </td>
                                 <td class="p-2.5 text-right font-mono">
                                     @foreach($order->items as $item)
                                         <span class="mb-2 block last:mb-0 {{ $item->stock_deduction_matches ? 'text-emerald-700' : 'font-bold text-rose-700' }}">
-                                            {{ number_format((float) $item->ledger_deducted_quantity, 4) }} {{ $item->product->unit ?? '' }}
+                                            {{ \App\Support\QuantityFormatter::format($item->ledger_deducted_quantity) }} {{ $item->product->unit ?? '' }}
                                         </span>
                                     @endforeach
                                 </td>

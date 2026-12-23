@@ -38,7 +38,7 @@
                         <a href="{{ route('production-labels.management') }}" class="inline-flex h-10 items-center rounded-md border border-slate-300 bg-white px-4 text-sm font-medium text-slate-700 hover:bg-slate-50">Xóa lọc</a>
                     @endif
                 </div>
-                <span class="text-xs text-slate-500 sm:pb-3">{{ number_format($requests->total()) }} yêu cầu</span>
+                <span class="text-xs text-slate-500 sm:pb-3">{{ number_format($requests->total(), 0, ',', '.') }} yêu cầu</span>
             </form>
 
             @forelse ($requests as $labelRequest)
@@ -68,7 +68,7 @@
                         <div class="flex flex-wrap items-center gap-1.5 text-xs">
                             <span class="rounded-full px-2 py-0.5 font-semibold {{ $requestStatus[1] }}">{{ $requestStatus[0] }}</span>
                             <span class="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-slate-700">{{ $labelRequest->lines->count() }} QCĐG</span>
-                            <span class="hidden text-slate-600 xl:inline">YC {{ number_format($totalRequested) }} · In {{ number_format($totalPrinted) }} · Cấp {{ number_format($totalIssued) }} · Đóng {{ number_format($totalPackaged) }}</span>
+                            <span class="hidden text-slate-600 xl:inline">YC {{ number_format($totalRequested, 0, ',', '.') }} · In {{ number_format($totalPrinted, 0, ',', '.') }} · Cấp {{ number_format($totalIssued, 0, ',', '.') }} · Đóng {{ number_format($totalPackaged, 0, ',', '.') }}</span>
                             <span class="text-slate-400" aria-hidden="true">⌄</span>
                         </div>
                     </summary>
@@ -96,29 +96,29 @@
                                         <span class="text-sm font-semibold text-blue-800">QCĐG {{ $line->pack_spec }}</span>
                                         <span class="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset {{ $status[1] }}">{{ $status[0] }}</span>
                                     </div>
-                                    <span class="text-xs tabular-nums text-slate-600">YC {{ number_format($line->labels_requested) }} · In {{ number_format($stats['printed']) }} · Cấp {{ number_format($stats['issued']) }} · Đóng {{ number_format($stats['packaged']) }}</span>
+                                    <span class="text-xs tabular-nums text-slate-600">YC {{ number_format($line->labels_requested, 0, ',', '.') }} · In {{ number_format($stats['printed'], 0, ',', '.') }} · Cấp {{ number_format($stats['issued'], 0, ',', '.') }} · Đóng {{ number_format($stats['packaged'], 0, ',', '.') }}</span>
                                 </summary>
 
                                 <article class="space-y-3 bg-slate-50/50 p-3">
                                 <div class="grid grid-cols-2 gap-2 lg:grid-cols-4">
                                     <div class="rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
                                         <div class="text-xs text-slate-500">Yêu cầu</div>
-                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($line->labels_requested) }}</div>
+                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($line->labels_requested, 0, ',', '.') }}</div>
                                     </div>
                                     <div class="rounded-md border border-slate-200 bg-white px-3 py-2">
                                         <div class="text-xs text-slate-500">Đã in</div>
-                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($stats['printed']) }}</div>
-                                        <div class="text-[11px] text-amber-700">Còn in {{ number_format($remainingToPrint) }}</div>
+                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($stats['printed'], 0, ',', '.') }}</div>
+                                        <div class="text-[11px] text-amber-700">Còn in {{ number_format($remainingToPrint, 0, ',', '.') }}</div>
                                     </div>
                                     <div class="rounded-md border border-slate-200 bg-white px-3 py-2">
                                         <div class="text-xs text-slate-500">Đã cấp ròng</div>
-                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($stats['issued']) }}</div>
-                                        <div class="text-[11px] text-sky-700">Đã in, chờ cấp {{ number_format($printedToIssue) }}</div>
+                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-slate-900">{{ number_format($stats['issued'], 0, ',', '.') }}</div>
+                                        <div class="text-[11px] text-sky-700">Đã in, chờ cấp {{ number_format($printedToIssue, 0, ',', '.') }}</div>
                                     </div>
                                     <div class="rounded-md border border-emerald-100 bg-emerald-50/60 px-3 py-2">
                                         <div class="text-xs text-slate-500">Đã đóng gói</div>
-                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-emerald-800">{{ number_format($stats['packaged']) }}</div>
-                                        <div class="text-[11px] text-emerald-800">Nhãn đã cấp, chờ đóng {{ number_format($availableToPackage) }}</div>
+                                        <div class="mt-0.5 text-lg font-semibold tabular-nums text-emerald-800">{{ number_format($stats['packaged'], 0, ',', '.') }}</div>
+                                        <div class="text-[11px] text-emerald-800">Nhãn đã cấp, chờ đóng {{ number_format($availableToPackage, 0, ',', '.') }}</div>
                                     </div>
                                 </div>
 
@@ -132,9 +132,9 @@
                                                     <time class="text-slate-500">{{ $print->created_at?->format('d/m/Y H:i') }}</time>
                                                 </span>
                                                 <span class="flex flex-wrap items-center gap-2 text-xs">
-                                                    <span class="rounded bg-slate-100 px-2 py-1 text-slate-700">In {{ number_format($print->copies_count) }}</span>
-                                                    <span class="rounded bg-blue-50 px-2 py-1 text-blue-800">Tồn {{ number_format($stock['stock']) }}</span>
-                                                    <span class="rounded bg-amber-50 px-2 py-1 text-amber-800">Trả được {{ number_format($stock['returnable']) }}</span>
+                                                    <span class="rounded bg-slate-100 px-2 py-1 text-slate-700">In {{ number_format($print->copies_count, 0, ',', '.') }}</span>
+                                                    <span class="rounded bg-blue-50 px-2 py-1 text-blue-800">Tồn {{ number_format($stock['stock'], 0, ',', '.') }}</span>
+                                                    <span class="rounded bg-amber-50 px-2 py-1 text-amber-800">Trả được {{ number_format($stock['returnable'], 0, ',', '.') }}</span>
                                                     <span class="text-slate-400" aria-hidden="true">⌄</span>
                                                 </span>
                                             </summary>
@@ -192,7 +192,7 @@
                                                     <div class="divide-y divide-slate-100">
                                                         @forelse ($print->deliveries as $delivery)
                                                             <div class="grid gap-x-3 gap-y-1 px-3 py-2 text-xs sm:grid-cols-[100px_1fr_1fr_auto] sm:items-center">
-                                                                <span class="inline-flex w-fit rounded-full px-2 py-0.5 font-semibold {{ $delivery->kind === 'out' ? 'bg-blue-50 text-blue-800' : 'bg-amber-50 text-amber-800' }}">{{ $delivery->kind === 'out' ? 'Cấp nhãn' : 'Trả nhãn' }} · {{ number_format($delivery->quantity) }}</span>
+                                                                <span class="inline-flex w-fit rounded-full px-2 py-0.5 font-semibold {{ $delivery->kind === 'out' ? 'bg-blue-50 text-blue-800' : 'bg-amber-50 text-amber-800' }}">{{ $delivery->kind === 'out' ? 'Cấp nhãn' : 'Trả nhãn' }} · {{ number_format($delivery->quantity, 0, ',', '.') }}</span>
                                                                 <span class="text-slate-700">{{ $delivery->received_by ?: 'Chưa ghi người nhận' }}@if ($delivery->note) · {{ $delivery->note }} @endif</span>
                                                                 <span class="text-slate-500">Thực hiện: {{ $delivery->deliveredBy->name ?? '—' }}</span>
                                                                 <time class="text-slate-500">{{ $delivery->created_at?->format('d/m/Y H:i') }}</time>

@@ -21,7 +21,7 @@
                 <div class="p-3 bg-amber-50 border-l-4 border-amber-500 text-amber-900 text-xs" role="alert">
                     <p class="font-bold">Cảnh báo: đơn có lô đã điều chỉnh hao hụt và không đủ tồn cho toàn bộ lượng đang giữ.</p>
                     @foreach($reservationWarnings as $warning)
-                        <p>{{ $warning['product_name'] }} · Lô {{ $warning['batch_number'] }} · thiếu tổng cộng {{ number_format($warning['shortage'], 4, ',', '.') }} {{ $warning['unit'] }}.</p>
+                        <p>{{ $warning['product_name'] }} · Lô {{ $warning['batch_number'] }} · thiếu tổng cộng {{ \App\Support\QuantityFormatter::format($warning['shortage']) }} {{ $warning['unit'] }}.</p>
                     @endforeach
                     <p>Kiểm tra các đơn cùng giữ lô trước khi đóng hoặc gửi hàng.</p>
                 </div>
@@ -71,11 +71,11 @@
                                             {{ $item->catalog_item->name ?? 'Sản phẩm' }}
                                             @if($order->order_type === 'DLT')
                                                 @foreach($item->raw_material_packed_lots ?? [] as $lot)
-                                                    <span class="block text-slate-500">Lô {{ $lot['batch'] ?: '---' }} · {{ number_format((float) $lot['quantity'], 4) }}</span>
+                                                    <span class="block text-slate-500">Lô {{ $lot['batch'] ?: '---' }} · {{ \App\Support\QuantityFormatter::format($lot['quantity']) }}</span>
                                                 @endforeach
                                             @endif
                                         </td>
-                                        <td class="p-2.5 text-right font-mono">{{ number_format((float) $item->packed_quantity, 2) }} {{ $item->catalog_item->unit ?? '' }}</td>
+                                        <td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->packed_quantity) }} {{ $item->catalog_item->unit ?? '' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

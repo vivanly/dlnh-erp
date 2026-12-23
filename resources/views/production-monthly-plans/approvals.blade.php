@@ -20,7 +20,7 @@
                             <thead class="bg-slate-100 text-[10px] uppercase text-slate-600"><tr><th class="p-2.5">Sản phẩm</th><th class="p-2.5">PPCB</th><th class="p-2.5 text-right">Sản lượng</th><th class="p-2.5">Ghi chú</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                                 @foreach($plan->lines as $line)
-                                    <tr><td class="p-2.5">{{ $line->product->name }}</td><td class="p-2.5">{{ optional($line->ppcb)->ma ?? optional($line->ppcb)->ten_ppcb ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</td><td class="p-2.5">{{ $line->notes }}</td></tr>
+                                    <tr><td class="p-2.5">{{ $line->product->name }}</td><td class="p-2.5">{{ optional($line->ppcb)->ma ?? optional($line->ppcb)->ten_ppcb ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</td><td class="p-2.5">{{ $line->notes }}</td></tr>
                                 @endforeach
                             </tbody>
                         </table>

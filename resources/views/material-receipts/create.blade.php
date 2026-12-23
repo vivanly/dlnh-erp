@@ -39,8 +39,8 @@
                                     <p class="text-xs text-slate-500">{{ $item->item_type_label }} · <span class="font-mono">{{ $item->catalog_item->sku ?? '' }}</span></p>
                                 </div>
                                 <div class="flex flex-wrap gap-x-5 gap-y-1 text-xs text-slate-600">
-                                    <span>SL theo PO: <strong class="font-mono text-slate-800">{{ $item->quantity }} {{ $item->unit }}</strong></span>
-                                    <span>Còn xử lý: <strong class="font-mono text-blue-700">{{ number_format($item->remaining_quantity, 2) }} {{ $item->unit }}</strong></span>
+                                    <span>SL theo PO: <strong class="font-mono text-slate-800">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}</strong></span>
+                                    <span>Còn xử lý: <strong class="font-mono text-blue-700">{{ \App\Support\QuantityFormatter::format($item->remaining_quantity) }} {{ $item->unit }}</strong></span>
                                 </div>
                             </div>
                             <div class="space-y-3 p-3">
@@ -49,7 +49,7 @@
                                         <input type="hidden" name="items[{{ $item->id }}][received_quantity]" value="{{ number_format($initialReceived, 4, '.', '') }}" data-received-total data-accepted-quantity>
                                         <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
                                             <h4 class="font-bold uppercase tracking-wide text-slate-700">Lô tiếp nhận</h4>
-                                            <span class="text-slate-600">Tổng tiếp nhận: <strong class="font-mono text-blue-700" data-total-label data-unit="{{ $item->unit }}">{{ number_format($initialReceived, 4) }} {{ $item->unit }}</strong></span>
+                                            <span class="text-slate-600">Tổng tiếp nhận: <strong class="font-mono text-blue-700" data-total-label data-unit="{{ $item->unit }}">{{ \App\Support\QuantityFormatter::format($initialReceived) }} {{ $item->unit }}</strong></span>
                                         </div>
                                         @if($item->remaining_quantity > 0)
                                             <div class="space-y-2" data-lot-list data-next-index="{{ max(array_map('intval', array_keys($lotRows))) + 1 }}">
@@ -118,7 +118,7 @@
                                     </label>
                                 </div>
                                 <div class="border-t border-slate-200 pt-2 text-xs text-slate-600">
-                                    Còn chờ giao sau phiếu: <strong class="font-mono text-orange-800" data-remaining-label aria-live="polite">{{ number_format(max(0, $item->remaining_quantity - $initialReceived), 4) }} {{ $item->unit }}</strong>
+                                    Còn chờ giao sau phiếu: <strong class="font-mono text-orange-800" data-remaining-label aria-live="polite">{{ \App\Support\QuantityFormatter::format(max(0, $item->remaining_quantity - $initialReceived)) }} {{ $item->unit }}</strong>
                                     <div class="text-rose-700" data-quantity-warning hidden>Tổng tiếp nhận và không tiếp nhận vượt số lượng còn xử lý.</div>
                                 </div>
                             </div>

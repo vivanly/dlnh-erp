@@ -34,7 +34,7 @@
                     <p class="mt-1 text-xs font-semibold text-slate-700">Sản phẩm: {{ $productionOrder->product->name }} · Mã SP: <span class="font-mono text-blue-700">{{ $productionOrder->product->sku ?: '---' }}</span></p>
                     <div class="mt-2 border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
                         Sản lượng dự kiến theo kế hoạch:
-                        <strong class="font-mono">{{ number_format((float) $productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</strong>
+                        <strong class="font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</strong>
                         <span class="block text-xs text-emerald-800">Số nhãn ước tính theo từng QCĐG giả định toàn bộ sản lượng đóng cùng quy cách; số lượng gửi thực tế vẫn bị giới hạn theo khối lượng lô.</span>
                     </div>
                 </div>
@@ -50,7 +50,7 @@
                                 <span>
                                     QCĐG <strong>{{ $spec }}</strong>
                                     @if(isset($estimatedLabelsBySpec[$spec]))
-                                        <span class="block text-[10px] text-slate-500">Ước tính: {{ number_format($estimatedLabelsBySpec[$spec]) }} nhãn</span>
+                                        <span class="block text-[10px] text-slate-500">Ước tính: {{ number_format($estimatedLabelsBySpec[$spec], 0, ',', '.') }} nhãn</span>
                                     @endif
                                 </span>
                                 <input type="hidden" name="lines[{{ $index }}][pack_spec]" value="{{ $spec }}">

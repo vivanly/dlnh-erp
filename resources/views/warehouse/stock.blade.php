@@ -49,17 +49,17 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
                 <div class="erp-kpi" style="--erp-kpi-color:#2563eb">
                     <div class="text-xs font-semibold text-slate-500">Sản phẩm có tồn</div>
-                    <div class="mt-2 font-mono text-2xl font-bold text-slate-900">{{ number_format($products->count()) }}</div>
+                    <div class="mt-2 font-mono text-2xl font-bold text-slate-900">{{ number_format($products->count(), 0, ',', '.') }}</div>
                 </div>
                 <div class="erp-kpi" style="--erp-kpi-color:#7c3aed">
                     <div class="text-xs font-semibold text-slate-500">Số lô còn tồn</div>
-                    <div class="mt-2 font-mono text-2xl font-bold text-slate-900">{{ number_format($stockRows->count()) }}</div>
+                    <div class="mt-2 font-mono text-2xl font-bold text-slate-900">{{ number_format($stockRows->count(), 0, ',', '.') }}</div>
                 </div>
                 <div class="erp-kpi" style="--erp-kpi-color:#059669">
                     <div class="text-xs font-semibold text-slate-500">Tổng tồn thực tế</div>
                     <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         @forelse($stockByUnit as $unit => $quantity)
-                            <span class="text-sm font-bold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                            <span class="text-sm font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                         @empty
                             <span class="text-sm font-bold text-slate-400">0</span>
                         @endforelse
@@ -69,7 +69,7 @@
                     <div class="text-xs font-semibold text-slate-500">Tồn khả dụng sau giữ chỗ</div>
                     <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1">
                         @forelse($availableStockByUnit as $unit => $quantity)
-                            <span class="text-sm font-bold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                            <span class="text-sm font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                         @empty
                             <span class="text-sm font-bold text-slate-400">0</span>
                         @endforelse
@@ -96,21 +96,21 @@
                                     <div class="text-[10px] text-slate-500">SKU: {{ $item['product_sku'] }}</div>
                                 </td>
                                 <td class="p-3 text-center">
-                                    <div class="font-mono font-semibold text-slate-700">Tổng {{ number_format($item['lot_count']) }}</div>
+                                    <div class="font-mono font-semibold text-slate-700">Tổng {{ number_format($item['lot_count'], 0, ',', '.') }}</div>
                                     <div class="mt-1 flex flex-wrap justify-center gap-1">
-                                        <span class="inline-flex rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">Lô NCC: {{ number_format($item['supplier_lot_count']) }}</span>
-                                        <span class="inline-flex rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Lô nội bộ: {{ number_format($item['internal_lot_count']) }}</span>
+                                        <span class="inline-flex rounded border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">Lô NCC: {{ number_format($item['supplier_lot_count'], 0, ',', '.') }}</span>
+                                        <span class="inline-flex rounded border border-violet-200 bg-violet-50 px-1.5 py-0.5 text-[10px] font-semibold text-violet-700">Lô nội bộ: {{ number_format($item['internal_lot_count'], 0, ',', '.') }}</span>
                                     </div>
                                 </td>
                                 <td class="p-3">
                                     <div class="flex flex-wrap gap-x-3 gap-y-1">
                                         @foreach($item['quantity_by_unit'] as $unit => $quantity)
-                                            <span class="font-mono font-bold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                                            <span class="font-mono font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                                         @endforeach
                                     </div>
                                     <div class="mt-1 text-[10px] text-slate-500">Khả dụng:
                                         @foreach($item['available_quantity_by_unit'] as $unit => $quantity)
-                                            <span class="font-mono font-semibold text-emerald-700">{{ number_format($quantity, 2, ',', '.') }} {{ $unit }}</span>
+                                            <span class="font-mono font-semibold text-emerald-700">{{ \App\Support\QuantityFormatter::format($quantity) }} {{ $unit }}</span>
                                         @endforeach
                                     </div>
                                 </td>

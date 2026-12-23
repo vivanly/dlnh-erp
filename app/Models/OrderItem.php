@@ -26,6 +26,14 @@ class OrderItem extends Model
         'finished_quantity',
         'ppcb_id',
         'notes',
+        'line_type',
+        'require_label_printing',
+        'material_export_status',
+        'label_print_status',
+        'production_packing_status',
+        'material_exported_at',
+        'label_printed_at',
+        'production_packed_at',
     ];
 
     protected $casts = [
@@ -36,6 +44,10 @@ class OrderItem extends Model
         'raw_material_packed_lots' => 'array',
         'warehouse_stock_available_quantity' => 'decimal:4',
         'warehouse_stock_confirmed_quantity' => 'decimal:4',
+        'require_label_printing' => 'boolean',
+        'material_exported_at' => 'datetime',
+        'label_printed_at' => 'datetime',
+        'production_packed_at' => 'datetime',
     ];
 
     // Quan hệ ngược về đơn hàng tổng
@@ -125,5 +137,89 @@ class OrderItem extends Model
         }
 
         return $shares->mapWithKeys(fn ($share) => [$share['id'] => $share['count']])->all();
+    }
+
+    /**
+     * Lấy loại hàng của dòng
+     * Nếu line_type được set (MIX order), dùng line_type
+     * Ngược lại, lấy từ order_type của đơn hàng
+     */
+    public function getEffectiveLineType(): string
+    {
+        return $this->line_type ?? $this->order->order_type;
+    }
+
+    /**
+     * Kiểm tra xem dòng này có phải DLT không
+     */
+    public function isDlt(): bool
+    {
+        return in_array($this->getEffectiveLineType(), ['DLT', 'DL'], true);
+    }
+
+    /**
+     * Kiểm tra xem dòng này có phải DLSC không
+     */
+    public function isDlsc(): bool
+    {
+        return $this->getEffectiveLineType() === 'DLSC';
+    }
+
+    /**
+     * Kiểm tra xem dòng này có phải VTCT không
+     */
+    public function isVtct(): bool
+    {
+        return in_array($this->getEffectiveLineType(), ['VTCT', 'VT'], true);
+    }
+
+    /**
+     * Kiểm tra xem dòng này có phải TPCN không
+     */
+    public function isTpcn(): bool
+    {
+        return $this->getEffectiveLineType() === 'TPCN';
+    }
+
+    /**
+     * Kiểm tra xem dòng này có cần PPCB không (DLT không cần)
+     */
+    public function requiresPpcb(): bool
+    {
+        return !$this->isDlt();
+    }
+
+    /**
+     * Kiểm tra xem dòng này đã hoàn thành tất cả công đoạn hay không (cho MIX order)
+     */
+    public function isMixProcessingComplete(): bool
+    {
+        $order = $this->order;
+        if ($order->order_type !== 'MIX') {
+            return true; // Non-MIX orders không dùng per-line status
+        }
+
+        if ($this->isDlt()) {
+            // DLT: material export → optional label print → production packing
+            if ($this->material_export_status !== 'exported') {
+                return false;
+            }
+            if ($this->require_label_printing && $this->label_print_status !== 'printed') {
+                return false;
+            }
+            if ($this->production_packing_status !== 'packed') {
+                return false;
+            }
+        } else {
+            // Other types: material export (or skipped) → production packing
+            if ($this->material_export_status !== 'exported' && $this->material_export_status !== 'skipped') {
+                return false;
+            }
+            if ($this->production_packing_status !== 'packed') {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

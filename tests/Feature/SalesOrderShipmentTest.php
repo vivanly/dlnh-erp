@@ -566,7 +566,7 @@ class SalesOrderShipmentTest extends TestCase
         $this->assertEquals(4, $firstIssue->items->sole()->quantity);
         $this->actingAs($warehouseUser)->get(route('warehouse.stock-issues.print', $firstIssue))
             ->assertOk()->assertSee('PHIẾU XUẤT KHO BÁN THÀNH PHẨM / THÀNH PHẨM')
-            ->assertSee('SO-SHIP-TEST')->assertSee('SHIP-LOT-1')->assertSee('4,0000');
+            ->assertSee('SO-SHIP-TEST')->assertSee('SHIP-LOT-1')->assertSee('4,00');
 
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.delivered-sales-orders'))
@@ -595,7 +595,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSee('SO-SHIP-TEST')
             ->assertSee('SHIP-LOT-1')
             ->assertSee('Đã trừ tồn đủ')
-            ->assertSee('6.0000');
+            ->assertSee('6,00');
     }
 
     public function test_shipment_decrements_internal_lot_quantity_and_records_inventory_movement(): void
@@ -715,7 +715,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertSee('SO-MISSING-DEDUCTION')
             ->assertSee('MISSING-DEDUCTION-LOT')
             ->assertSee('Kiểm tra giao dịch trừ tồn')
-            ->assertSee('0.0000');
+            ->assertSee('0,00');
 
         $this->assertEquals(10, $batch->fresh()->current_quantity);
         $this->assertSame(0, InventoryMovement::where('reference_id', $order->id)->count());
@@ -833,7 +833,7 @@ class SalesOrderShipmentTest extends TestCase
             ->assertOk()->assertSee($firstReceipt->document_number)->assertSee($secondReceipt->document_number);
         $this->actingAs($warehouseUser)->get(route('warehouse.production-stock-receipts.print', $firstReceipt))
             ->assertOk()->assertSee('PHIẾU NHẬP KHO BÁN THÀNH PHẨM / THÀNH PHẨM')
-            ->assertSee('MO-PKN-GATE-TEST')->assertSee('PKN-GATE-LOT-1')->assertSee('2,0000');
+            ->assertSee('MO-PKN-GATE-TEST')->assertSee('PKN-GATE-LOT-1')->assertSee('2,00');
         $this->assertEquals(5, $batch->fresh()->current_quantity);
         $this->assertSame('waiting_finished_goods_receipt', $order->fresh()->status);
 

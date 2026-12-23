@@ -36,10 +36,10 @@
                                         <td class="p-2.5"><input type="checkbox" name="include_shortages[]" value="{{ $product->id }}" checked class="border-slate-300"></td>
                                         <td class="p-2.5">{{ $product->classification ? $product->classification.' · '.\App\Models\Product::classificationLabel($product->classification) : 'Chưa phân loại' }}</td>
                                         <td class="p-2.5"><strong>{{ $product->name }}</strong><span class="block text-[10px] text-slate-500">{{ $product->sku }}</span></td>
-                                        <td class="p-2.5 font-mono">{{ number_format($group['quantity'], 4) }} {{ $product->unit }}</td>
+                                        <td class="p-2.5 font-mono">{{ \App\Support\QuantityFormatter::format($group['quantity']) }} {{ $product->unit }}</td>
                                         <td class="p-2.5">
                                             @foreach($group['demands'] as $demand)
-                                                <div class="mb-1 last:mb-0"><strong class="font-mono text-blue-700">{{ $demand['order']->order_code }}</strong> · {{ $demand['order']->customer->name ?? '---' }} · giao {{ date('d/m/Y', strtotime($demand['order']->delivery_date)) }}<span class="block text-[10px] text-slate-500">Thiếu {{ number_format($demand['quantity'], 4) }} {{ $product->unit }}</span></div>
+                                                <div class="mb-1 last:mb-0"><strong class="font-mono text-blue-700">{{ $demand['order']->order_code }}</strong> · {{ $demand['order']->customer->name ?? '---' }} · giao {{ date('d/m/Y', strtotime($demand['order']->delivery_date)) }}<span class="block text-[10px] text-slate-500">Thiếu {{ \App\Support\QuantityFormatter::format($demand['quantity']) }} {{ $product->unit }}</span></div>
                                             @endforeach
                                         </td>
                                         <td class="p-2.5 min-w-48">
@@ -98,7 +98,7 @@
                                 <td class="p-2.5"><strong class="font-mono">{{ $plan->plan_code }}</strong><span class="block text-[10px] text-slate-500">{{ $plan->created_at->format('d/m/Y H:i') }}</span></td>
                                 <td class="p-2.5">
                                     @foreach($plan->lines as $line)
-                                        <div>{{ $line->product->name }} · {{ $line->ppcb?->ten_ppcb ?? 'PPCB mặc định' }} · {{ number_format((float) $line->planned_quantity, 4) }} {{ $line->unit }}</div>
+                                        <div>{{ $line->product->name }} · {{ $line->ppcb?->ten_ppcb ?? 'PPCB mặc định' }} · {{ \App\Support\QuantityFormatter::format($line->planned_quantity) }} {{ $line->unit }}</div>
                                         @if($line->proposed_batch_number)
                                             <span class="block text-[10px] text-slate-500">Lô dự kiến {{ $line->proposed_batch_number }} · NSX {{ $line->proposed_mfg_date?->format('d/m/Y') ?? '---' }} · HSD {{ $line->proposed_exp_date?->format('d/m/Y') ?? '---' }}</span>
                                         @endif

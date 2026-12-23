@@ -135,7 +135,7 @@
                 @foreach($item->materialLots->where('status', 'pending_purchase_decision') as $lot)
                     <section class="bg-amber-50 border border-amber-300 p-3 text-xs">
                         <div class="font-bold text-amber-900">QC cần Kinh doanh quyết định · {{ $item->catalog_item->name ?? 'Vật tư' }} · Lô #{{ $lot->id }}</div>
-                        <div class="mt-1">Tổng {{ number_format((float) $lot->quantity, 2) }} {{ $lot->unit }} · Đạt {{ number_format((float) $lot->qc_passed_quantity, 2) }} · Không đạt {{ number_format((float) $lot->quantity - (float) $lot->qc_passed_quantity, 2) }}</div>
+                        <div class="mt-1">Tổng {{ \App\Support\QuantityFormatter::format($lot->quantity) }} {{ $lot->unit }} · Đạt {{ \App\Support\QuantityFormatter::format($lot->qc_passed_quantity) }} · Không đạt {{ \App\Support\QuantityFormatter::format((float) $lot->quantity - (float) $lot->qc_passed_quantity) }}</div>
                         <div class="mt-1">Ghi chú QC: {{ $lot->qc_note }}</div>
                         @if(auth()->user()->canSubmitOrders())
                             <form method="POST" action="{{ route('purchase-orders.quality-issues.resolve', [$purchaseOrder, $lot]) }}" class="mt-2 flex flex-wrap gap-2">
@@ -203,7 +203,7 @@
                         @forelse($returnOrders as $returnOrder)
                             <div class="border-t border-slate-100 py-1.5">
                                 <span class="font-mono font-semibold">{{ $returnOrder->return_code }}</span>
-                                <span> · {{ number_format((float) $returnOrder->quantity, 4) }} {{ $returnOrder->unit }}</span>
+                                <span> · {{ \App\Support\QuantityFormatter::format($returnOrder->quantity) }} {{ $returnOrder->unit }}</span>
                                 <span class="block text-slate-500">{{ $returnOrder->status === 'pending_dispatch' ? 'Chờ giao trả NCC' : ($returnOrder->status === 'dispatched' ? 'Đã giao trả NCC' : $returnOrder->status) }} · {{ $returnOrder->created_at?->format('d/m/Y H:i') }}</span>
                                 @if($returnOrder->materialLot)<span class="block text-slate-500">Lô: {{ $returnOrder->materialLot->batch_number ?: '#'.$returnOrder->material_lot_id }}</span>@endif
                                 @if($returnOrder->reason)<span class="block text-slate-500">Lý do: {{ $returnOrder->reason }}</span>@endif
@@ -274,19 +274,19 @@
                                     <span class="block text-[10px] text-slate-500 font-mono">SKU: {{ $item->catalog_item->sku ?? '' }}</span>
                                 </td>
                                 <td class="py-2 px-3 border-r border-slate-200 text-center">{{ $item->unit }}</td>
-                                <td class="py-2 px-3 border-r border-slate-200 text-center font-mono">{{ number_format($item->quantity, 2) }}</td>
+                                <td class="py-2 px-3 border-r border-slate-200 text-center font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
                                 
                                 <!-- Số lượng thực nhận (Đạt) -->
                                 <td class="py-2 px-3 border-r border-slate-200 text-center font-mono font-bold text-emerald-600">
-                                    {{ number_format($receivedQty, 2) }}
+                                    {{ \App\Support\QuantityFormatter::format($receivedQty) }}
                                 </td>
 
                                 <!-- Số lượng trả lại (Lỗi) -->
                                 <td class="py-2 px-3 border-r border-slate-200 text-center font-mono font-bold text-rose-600">
-                                    {{ number_format($returnedQty, 2) }}
+                                    {{ \App\Support\QuantityFormatter::format($returnedQty) }}
                                 </td>
-                                <td class="py-2 px-3 border-r border-slate-200 text-right font-mono">{{ number_format($item->unit_price, 0, ',', '.') }} đ</td>
-                                <td class="py-2 px-3 text-right font-mono font-bold text-rose-600">{{ number_format($item->total_price, 0, ',', '.') }} đ</td>
+                                <td class="py-2 px-3 border-r border-slate-200 text-right font-mono">{{ number_format($item->unit_price, 2, ',', '.') }} đ</td>
+                                <td class="py-2 px-3 text-right font-mono font-bold text-rose-600">{{ number_format($item->total_price, 2, ',', '.') }} đ</td>
                             </tr>
                         @endforeach
                     </tbody>
@@ -305,7 +305,7 @@
                         <span class="font-mono font-bold">{{ number_format($purchaseOrder->subtotal, 2, ',', '.') }} đ</span>
                     </div>
                     <div class="flex justify-between items-center text-slate-700">
-                        <span>Tiền thuế VAT @if($purchaseOrder->tax_rate !== null) ({{ rtrim(rtrim(number_format($purchaseOrder->tax_rate, 2, '.', ''), '0'), '.') }}%) @endif:</span>
+                        <span>Tiền thuế VAT @if($purchaseOrder->tax_rate !== null) ({{ rtrim(rtrim(number_format($purchaseOrder->tax_rate, 2, ',', '.'), '0'), ',') }}%) @endif:</span>
                         <span class="font-mono font-bold">{{ number_format($purchaseOrder->tax_amount, 2, ',', '.') }} đ</span>
                     </div>
                     <div class="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">

@@ -112,7 +112,7 @@ class SupplierReturnController extends Controller
                 $returnable = max(0, (float) $lot->quantity - $returned);
                 $quantity = (float) $validated['quantity'];
                 if ($quantity > $returnable + 0.0001) {
-                    throw new DomainException('Số lượng trả vượt quá lượng còn lại của lô chờ trả (' . number_format($returnable, 4) . ').');
+                    throw new DomainException('Số lượng trả vượt quá lượng còn lại của lô chờ trả (' . \App\Support\QuantityFormatter::format($returnable) . ').');
                 }
 
                 $returnOrder = SupplierReturnOrder::create([

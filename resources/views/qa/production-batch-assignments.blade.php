@@ -27,7 +27,7 @@
                                 <td class="p-3 font-mono font-bold text-blue-700">{{ $productionOrder->production_code }}</td>
                                 <td class="p-3">{{ $productionOrder->order?->order_code ?? ($productionOrder->makeupPlanLine?->plan?->plan_code ? 'Kế hoạch bù '.$productionOrder->makeupPlanLine->plan->plan_code : 'Kế hoạch tháng '.$productionOrder->monthlyPlanLine?->plan?->plan_month?->format('m/Y')) }}</td>
                                 <td class="p-3">{{ $productionOrder->product->name }} <span class="font-mono text-blue-700">{{ $productionOrder->product->sku }}</span></td>
-                                <td class="p-3 text-right font-mono">{{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</td>
+                                <td class="p-3 text-right font-mono">{{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</td>
                                 <td class="p-3 text-right">
                                     @if($canManageLots)
                                         <button type="button" x-data="" x-on:click="$dispatch('open-modal', 'assign-production-batch-{{ $productionOrder->id }}')" class="bg-blue-700 px-3 py-2 font-bold text-white hover:bg-blue-800">Gán số lô</button>
@@ -66,7 +66,7 @@
                             <div class="mb-3 flex items-start justify-between gap-3 border-b border-slate-200 pb-2">
                                 <div>
                                     <h3 class="text-sm font-bold text-slate-800">Gán số lô · {{ $productionOrder->production_code }}</h3>
-                                    <p class="mt-0.5 text-[11px] text-slate-500">{{ $productionOrder->product->name }} · {{ number_format($productionOrder->planned_quantity, 4) }} {{ $productionOrder->unit }}</p>
+                                    <p class="mt-0.5 text-[11px] text-slate-500">{{ $productionOrder->product->name }} · {{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}</p>
                                 </div>
                                 <button type="button" x-on:click="$dispatch('close')" class="border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50">Đóng</button>
                             </div>

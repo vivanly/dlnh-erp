@@ -49,7 +49,7 @@
             @endif
             @forelse($vehicles as $vehicle)
                 <details class="border border-slate-200 p-3">
-                    <summary class="cursor-pointer"><strong class="text-blue-700">{{ $vehicle->plate }}</strong> · {{ $vehicle->name }} · {{ $vehicle->driver?->name ?? 'Chưa gán tài xế' }} · {{ number_format($vehicle->odometer_km) }} km · {{ $vehicle->active ? 'Hoạt động' : 'Ngừng hoạt động' }}
+                    <summary class="cursor-pointer"><strong class="text-blue-700">{{ $vehicle->plate }}</strong> · {{ $vehicle->name }} · {{ $vehicle->driver?->name ?? 'Chưa gán tài xế' }} · {{ number_format($vehicle->odometer_km, 0, ',', '.') }} km · {{ $vehicle->active ? 'Hoạt động' : 'Ngừng hoạt động' }}
                         @foreach($vehicle->reminders() as $reminder)<span class="ml-1 text-amber-800 font-bold">{{ $reminder }}</span>@endforeach
                     </summary>
                     @if($canManage)
@@ -67,7 +67,7 @@
                             <div><button class="{{ $button }}">Lưu hồ sơ xe</button></div>
                         </form>
                     @else
-                        <p class="mt-2 text-slate-600">Đăng kiểm: {{ $vehicle->inspection_due_date?->format('d/m/Y') ?? 'Chưa đặt' }} · Bảo dưỡng: {{ $vehicle->maintenance_due_date?->format('d/m/Y') ?? 'Chưa đặt' }} / {{ $vehicle->maintenance_due_km !== null ? number_format($vehicle->maintenance_due_km).' km' : 'Chưa đặt' }} · {{ $vehicle->note }}</p>
+                        <p class="mt-2 text-slate-600">Đăng kiểm: {{ $vehicle->inspection_due_date?->format('d/m/Y') ?? 'Chưa đặt' }} · Bảo dưỡng: {{ $vehicle->maintenance_due_date?->format('d/m/Y') ?? 'Chưa đặt' }} / {{ $vehicle->maintenance_due_km !== null ? number_format($vehicle->maintenance_due_km, 0, ',', '.').' km' : 'Chưa đặt' }} · {{ $vehicle->note }}</p>
                     @endif
                 </details>
             @empty<p class="text-slate-500">Chưa có xe công ty.</p>@endforelse
@@ -149,7 +149,7 @@
             @forelse($services as $service)
                 <div class="border border-slate-200 p-3 space-y-2">
                     <p><strong>{{ $service->vehicle->plate }} · {{ $serviceTypes[$service->type] }}</strong> · {{ $serviceStatuses[$service->status] }} · {{ $service->starts_at->format('d/m/Y H:i') }} – {{ $service->ends_at->format('d/m/Y H:i') }} · {{ $service->description }}</p>
-                    <p>{{ $service->note }} @if($service->cost !== null) · Chi phí: {{ number_format($service->cost, 2) }} đ @endif @if($service->odometer_km !== null) · {{ number_format($service->odometer_km) }} km @endif</p>
+                    <p>{{ $service->note }} @if($service->cost !== null) · Chi phí: {{ number_format($service->cost, 2, ',', '.') }} đ @endif @if($service->odometer_km !== null) · {{ number_format($service->odometer_km, 0, ',', '.') }} km @endif</p>
                     @if($canManage && in_array($service->status, ['planned', 'completed'], true))
                         <form method="POST" action="{{ route('fleet.services.update', $service) }}" class="flex flex-wrap items-end gap-2">@csrf @method('PATCH')
                             @if($service->type !== 'fuel')<label>Chi phí thực tế (đ)<input class="{{ $input }}" type="number" min="0" step="0.01" name="cost" value="{{ $service->cost }}"></label>@endif
@@ -167,7 +167,7 @@
         @if($tab === 'fuel')
         <section id="fuel" class="bg-white border border-slate-300 p-4 space-y-3">
             <h3 class="font-bold text-sm uppercase">Nhiên liệu và chi phí</h3>
-            <p class="font-semibold">Tổng nhiên liệu: {{ number_format($fuelCost, 2) }} đ · Công việc hoàn thành: {{ number_format($serviceCost, 2) }} đ · Tổng: {{ number_format($fuelCost + $serviceCost, 2) }} đ</p>
+            <p class="font-semibold">Tổng nhiên liệu: {{ number_format($fuelCost, 2, ',', '.') }} đ · Công việc hoàn thành: {{ number_format($serviceCost, 2, ',', '.') }} đ · Tổng: {{ number_format($fuelCost + $serviceCost, 2, ',', '.') }} đ</p>
             @if($canManage)
                 <details class="border border-slate-200 p-3"><summary class="cursor-pointer font-bold text-blue-700">Ghi lần đổ nhiên liệu</summary>
                     <form method="POST" action="{{ route('fleet.fuel.store') }}" class="grid md:grid-cols-5 gap-3 mt-3">@csrf
@@ -183,7 +183,7 @@
             @endif
             @forelse($fuelEntries as $entry)
                 <details class="border-b border-slate-100 py-2">
-                    <summary class="cursor-pointer">{{ $entry->filled_on->format('d/m/Y') }} · <strong>{{ $entry->vehicle->plate }}</strong> · {{ number_format($entry->odometer_km) }} km · {{ number_format($entry->litres, 3) }} lít × {{ number_format($entry->unit_price, 2) }} đ = <strong>{{ number_format($entry->total_cost, 2) }} đ</strong> @if($entry->note) · {{ $entry->note }} @endif</summary>
+                    <summary class="cursor-pointer">{{ $entry->filled_on->format('d/m/Y') }} · <strong>{{ $entry->vehicle->plate }}</strong> · {{ number_format($entry->odometer_km, 0, ',', '.') }} km · {{ \App\Support\QuantityFormatter::format($entry->litres) }} lít × {{ number_format($entry->unit_price, 2, ',', '.') }} đ = <strong>{{ number_format($entry->total_cost, 2, ',', '.') }} đ</strong> @if($entry->note) · {{ $entry->note }} @endif</summary>
                     @if($canManage)
                         <form method="POST" action="{{ route('fleet.fuel.update', $entry) }}" class="grid md:grid-cols-5 gap-3 mt-3">@csrf @method('PUT')
                             <input type="hidden" name="vehicle_id" value="{{ $entry->vehicle_id }}">

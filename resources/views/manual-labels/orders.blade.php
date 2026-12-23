@@ -66,14 +66,14 @@
                                 <td class="px-2 py-1 text-slate-600">{{ $o->mfg_date?->format('d/m/Y') }}<br><span class="text-slate-500">{{ $o->exp_date?->format('d/m/Y') }}</span></td>
                                 <td class="px-2 py-1 text-slate-600">{{ \App\Services\ManualLabelOrders::normalizeWeight($o->pack_spec) ?? $o->pack_spec }}</td>
                                 <td class="px-2 py-1 text-right text-slate-600">{{ \App\Services\ManualLabelOrders::normalizeWeight($o->quantity) ?? $o->quantity }}</td>
-                                <td class="px-2 py-1 text-right font-mono">{{ number_format($done) }} / {{ $need === null ? '?' : number_format($need) }}</td>
+                                <td class="px-2 py-1 text-right font-mono">{{ number_format($done, 0, ',', '.') }} / {{ $need === null ? '?' : number_format($need, 0, ',', '.') }}</td>
                                 <td class="px-2 py-1">
                                     @if($need === null)<span class="text-rose-700">SL/QCĐG không hợp lệ</span>
                                     @elseif($need === 0 && $done === 0)<span class="text-amber-700">Không đủ 1 QCĐG</span>
                                     @elseif($done === 0)<span class="text-slate-400">Chưa in</span>
-                                    @elseif($done > $need)<span class="font-semibold text-rose-700">In vượt {{ number_format($done - $need) }}</span>
+                                    @elseif($done > $need)<span class="font-semibold text-rose-700">In vượt {{ number_format($done - $need, 0, ',', '.') }}</span>
                                     @elseif($done >= $need)<span class="font-semibold text-emerald-700">Đã in</span>
-                                    @else<span class="font-semibold text-amber-700">In thiếu {{ number_format($need - $done) }}</span>@endif
+                                    @else<span class="font-semibold text-amber-700">In thiếu {{ number_format($need - $done, 0, ',', '.') }}</span>@endif
                                 </td>
                                 <td class="px-2 py-1 text-right">@if($canPrintLabels)<div class="flex flex-wrap justify-end gap-x-1">@if($o->production_order)<a href="{{ route('manual-labels.batch.create', ['order' => $o->production_order]) }}" class="px-1.5 text-[11px] font-bold text-blue-700 hover:underline">In theo lệnh</a>@endif<a href="{{ route('manual-labels.orders.edit', $o) }}" class="px-1.5 text-[11px] font-bold text-slate-600 hover:underline">Sửa</a><form method="POST" action="{{ route('manual-labels.orders.destroy', $o) }}" class="inline" data-confirm="{{ 'Xóa mã nhãn ' . $o->label_code . '?' }}">@csrf @method('DELETE')<button class="px-1.5 text-[11px] font-bold text-rose-600 hover:underline">Xóa</button></form></div>@else<span class="text-slate-400">Chỉ xem</span>@endif</td>
                             </tr>

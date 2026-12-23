@@ -33,17 +33,17 @@
                         <tr>
                             <td class="p-2">{{ $row->item->item_type_label }} · {{ $row->item->catalog_item->name ?? '---' }} <span class="font-mono text-slate-500">({{ $row->item->catalog_item->sku ?? '' }})</span></td>
                             <td class="p-2 text-right font-mono">
-                                {{ number_format($row->received_quantity, 4) }} {{ $row->item->unit }}
+                                {{ \App\Support\QuantityFormatter::format($row->received_quantity) }} {{ $row->item->unit }}
                                 @foreach($row->lots as $lot)
                                     @if($lot->material_type === 'raw_material')
                                         <span class="mt-1 block text-left text-[10px] text-slate-600">
-                                            {{ $lot->batch_number }} · {{ number_format((float) $lot->quantity, 4) }} {{ $lot->unit }}
+                                            {{ $lot->batch_number }} · {{ \App\Support\QuantityFormatter::format($lot->quantity) }} {{ $lot->unit }}
                                             · NSX {{ $lot->mfg_date?->format('d/m/Y') }} · HSD {{ $lot->exp_date?->format('d/m/Y') }}
                                         </span>
                                     @endif
                                 @endforeach
                             </td>
-                            <td class="p-2 text-right font-mono text-rose-700">{{ number_format($row->returned_quantity, 4) }} {{ $row->item->unit }}</td>
+                            <td class="p-2 text-right font-mono text-rose-700">{{ \App\Support\QuantityFormatter::format($row->returned_quantity) }} {{ $row->item->unit }}</td>
                             <td class="p-2">{{ $row->item->notes ?? '' }}</td>
                         </tr>
                     @endforeach

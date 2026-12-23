@@ -46,13 +46,16 @@ class RawMaterialCatalogTest extends TestCase
             'tax_rate' => 5, 'tax_amount' => 1.25, 'grand_total' => 26.25,
         ]);
         $order->items()->create(['material_type' => 'DLT', 'material_id' => $material->id, 'quantity' => 2.5, 'unit' => 'kg', 'unit_price' => 10, 'total_price' => 25]);
+        $order->items()->create(['material_type' => 'DLT', 'material_id' => $material->id, 'quantity' => 1000, 'unit' => 'kg', 'unit_price' => 10, 'total_price' => 10000]);
 
         $this->get(route('purchase-orders.print', $order))->assertRedirect(route('login'));
         $this->actingAs($user)->get(route('purchase-orders.print', $order))
             ->assertOk()->assertSee('ĐƠN MUA Dược liệu thô')->assertSee('PO-PRINT')->assertSee('Nhà cung cấp dược liệu')
             ->assertSee('Số 34-35 Lô E Baza Long Vĩ')->assertSee('duoclieuninhhiep.com')
-            ->assertSee('Hoàng kỳ')->assertSee('PRINT-RAW')->assertSee('2,5')->assertSee('26,25')->assertDontSee('Trạng thái');
-        $this->get(route('purchase-orders.show', $order))->assertSee(route('purchase-orders.print', $order));
+            ->assertSee('Hoàng kỳ')->assertSee('PRINT-RAW')->assertSee('2,50')->assertSee('1.000,00')->assertSee('26,25')->assertDontSee('Trạng thái');
+        $this->get(route('purchase-orders.show', $order))
+            ->assertOk()->assertSee(route('purchase-orders.print', $order))
+            ->assertSee('10,00 đ')->assertSee('25,00 đ');
         $accessory = Accessory::create(['sku' => 'PRINT-ACC', 'name' => 'Phụ liệu in', 'slug' => 'print-acc', 'unit' => 'kg']);
         $order->items()->create(['material_type' => 'PL', 'material_id' => $accessory->id, 'quantity' => 1, 'unit' => 'kg', 'unit_price' => 1, 'total_price' => 1]);
         $this->get(route('purchase-orders.print', $order))->assertOk()->assertSee('ĐƠN MUA Dược liệu thô / Phụ liệu');
@@ -78,7 +81,7 @@ class RawMaterialCatalogTest extends TestCase
         $this->actingAs($user)->get(route('orders.print', $order))
             ->assertOk()->assertSee('ĐƠN BÁN HÀNG Dược liệu thô')->assertSee('SO-PRINT')->assertSee('Khách hàng dược liệu')
             ->assertSee('Lô E4 CCN Đa nghề Đông Thọ')->assertSee('duoclieuninhhiep@gmail.com')
-            ->assertSee('PRINT-RAW-SALE')->assertSee('PRINT-PRODUCT')->assertSee('2,5')
+            ->assertSee('PRINT-RAW-SALE')->assertSee('PRINT-PRODUCT')->assertSee('2,50')->assertSee('3,00')
             ->assertDontSee('Đơn giá')->assertDontSee('Thành tiền')->assertDontSee('Trạng thái');
         $this->get(route('orders.show', $order))->assertSee(route('orders.print', $order));
         $order->update(['order_type' => 'VTCT']);

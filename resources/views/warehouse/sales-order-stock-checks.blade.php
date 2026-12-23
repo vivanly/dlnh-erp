@@ -95,19 +95,19 @@
                                     </div>
                                     <div class="flex w-[110px] shrink-0 flex-col justify-center border-r border-slate-200 px-2 py-2 text-right">
                                         <span class="block text-[9px] font-bold uppercase text-slate-500">Cần</span>
-                                        <strong class="font-mono text-sm">{{ number_format((float) $item->quantity, 4) }}</strong>
+                                        <strong class="font-mono text-sm">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</strong>
                                     </div>
                                     <div class="flex w-[110px] shrink-0 flex-col justify-center border-r border-slate-200 bg-blue-50/40 px-2 py-2 text-right">
                                         <span class="block text-[9px] font-bold uppercase text-slate-500">Đã giữ</span>
-                                        <strong class="font-mono text-sm text-blue-700">{{ number_format($alreadyReserved, 4) }}</strong>
+                                        <strong class="font-mono text-sm text-blue-700">{{ \App\Support\QuantityFormatter::format($alreadyReserved) }}</strong>
                                     </div>
                                     <div class="flex w-[110px] shrink-0 flex-col justify-center {{ $shortage > 0 ? 'bg-amber-50' : 'bg-emerald-50' }} border-r border-slate-200 px-2 py-2 text-right">
                                         <span class="block text-[9px] font-bold uppercase text-slate-500">Thiếu</span>
-                                        <strong class="font-mono text-sm {{ $shortage > 0 ? 'text-amber-700' : 'text-emerald-700' }}">{{ number_format($shortage, 4) }}</strong>
+                                        <strong class="font-mono text-sm {{ $shortage > 0 ? 'text-amber-700' : 'text-emerald-700' }}">{{ \App\Support\QuantityFormatter::format($shortage) }}</strong>
                                     </div>
                                     <div class="flex w-[150px] shrink-0 flex-col justify-center px-2 py-2 text-right">
                                         <span class="block text-[9px] font-bold uppercase text-slate-500">Tổng xác nhận giữ</span>
-                                        <strong class="font-mono text-base text-slate-900" data-stock-confirmed="{{ $item->id }}">{{ number_format($suggestedQuantity, 4) }}</strong>
+                                        <strong class="font-mono text-base text-slate-900" data-stock-confirmed="{{ $item->id }}">{{ \App\Support\QuantityFormatter::format($suggestedQuantity) }}</strong>
                                         <span role="status" data-stock-shortage="{{ $item->id }}" class="block text-[9px] font-semibold"></span>
                                     </div>
                                 </div>
@@ -141,8 +141,8 @@
                                                     </td>
                                                     <td class="px-2 py-1.5 text-slate-600">{{ $lot['mfg_date'] ? date('d/m/Y', strtotime($lot['mfg_date'])) : '---' }}</td>
                                                     <td class="px-2 py-1.5 {{ $lot['exp_date'] ? 'font-semibold text-slate-800' : 'text-slate-400' }}">{{ $lot['exp_date'] ? date('d/m/Y', strtotime($lot['exp_date'])) : '---' }}</td>
-                                                    <td class="px-2 py-1.5 text-right font-mono">{{ number_format($lot['available_quantity'], 4) }}</td>
-                                                    <td class="px-2 py-1.5 text-right font-mono font-semibold text-blue-700">{{ number_format($lot['suggested_quantity'], 4) }}</td>
+                                                    <td class="px-2 py-1.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot['available_quantity']) }}</td>
+                                                    <td class="px-2 py-1.5 text-right font-mono font-semibold text-blue-700">{{ \App\Support\QuantityFormatter::format($lot['suggested_quantity']) }}</td>
                                                     <td class="px-2 py-1.5 text-right">
                                                         <input form="stock-check-{{ $order->id }}" type="number"
                                                             name="lot_quantities[{{ $item->id }}][{{ $lot['allocation_column'] }}][{{ $lot['id'] }}]"

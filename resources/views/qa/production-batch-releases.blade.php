@@ -45,7 +45,7 @@
                                     <strong>{{ $batch->qcApprover?->name ?? 'QC' }}</strong>
                                     <span class="block text-[10px] text-slate-500">{{ $batch->qc_approved_at->format('d/m/Y H:i') }}</span>
                                 </td>
-                                <td class="p-2.5 text-right font-mono">{{ number_format((float) $batch->current_quantity, 4) }} {{ $batch->unit }}</td>
+                                <td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($batch->current_quantity) }} {{ $batch->unit }}</td>
                                 <td class="p-2.5">
                                     @if($canReleaseBatches)
                                         <form method="POST" action="{{ route('qa.production-batches.release', $batch) }}" data-confirm="{{ 'Xác nhận QA ban hành lô này? Sau khi ban hành, Kho có thể phân bổ lô vào đơn.' }}">

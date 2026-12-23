@@ -73,8 +73,8 @@ class OrderDetailWorkflowTest extends TestCase
         $this->assertSame('skipped', $stages['finished_batch_qc']['state']);
         $html = $this->renderOrder($order, $stages->values()->all());
         $this->assertStringContainsString('Đủ hàng', $html);
-        $this->assertStringContainsString('Hiện giữ 6.0000 · Đã gửi 4.0000', $html);
-        $this->assertStringNotContainsString('Thiếu 4.0000', $html);
+        $this->assertStringContainsString('Hiện giữ 6,00 · Đã gửi 4,00', $html);
+        $this->assertStringNotContainsString('Thiếu 4,00', $html);
         $this->assertStringContainsString('TON-SAN', $html);
         $this->assertStringNotContainsString('</x-app-layout>p-layout>', $html);
     }

@@ -45,6 +45,25 @@ class OrderProgressTimeline
             $movements = $items->flatMap(fn ($item) => $item->saleMovements);
             $movement = $movements->sortByDesc('created_at')->first();
             $issuedLines = $items->filter(fn ($item) => $item->saleMovements->isNotEmpty())->count();
+
+            $add(
+                'material_issue',
+                'Kho xuất nguyên liệu',
+                (bool) $movement,
+                $movement?->created_at,
+                $issuedLines > 0 ? "Đã xuất cho {$issuedLines}/{$items->count()} dòng hàng" : null
+            );
+
+            if ($order->require_label_printing) {
+                $add(
+                    'label_printing',
+                    'In nhãn',
+                    (bool) $order->label_printed_at,
+                    $order->label_printed_at,
+                    'Chờ in nhãn sau khi xuất nguyên liệu',
+                    true
+                );
+            }
         } else {
             $stockCheckAgain = $status === 'pending_warehouse_check' && (bool) $order->warehouse_stock_checked_at;
             $add(
@@ -236,7 +255,13 @@ class OrderProgressTimeline
     {
         return match ($order->status) {
             'draft', 'pending_sales_approval', 'sales_rejected' => 'sales_approval',
-            'pending_material_issue' => 'warehouse_packaging',
+            'pending_material_issue' => $order->order_type === 'DLT' 
+                ? (
+                    ! $order->require_label_printing || $order->label_printed_at 
+                        ? 'warehouse_packaging'
+                        : 'label_printing'
+                )
+                : 'warehouse_packaging',
             'pending_warehouse_check' => 'warehouse_stock',
             'pending_planning' => $this->makeupStage($productionOrders, $pendingPlans, $productionBatches),
             'pending_production_approval' => 'production_plan',

@@ -36,15 +36,15 @@
                 <section class="bg-white border border-slate-300">
                     <div class="p-3 bg-slate-100 border-b border-slate-300 flex flex-wrap justify-between gap-2 text-xs">
                         <div><span class="text-slate-500">Thành phẩm:</span> <strong>{{ $bom->product->name }}</strong> · BOM v{{ $bom->version }}</div>
-                        <div><span class="text-slate-500">Sản lượng yêu cầu:</span> <strong class="font-mono">{{ number_format((float) request('quantity'), 4) }} {{ $bom->product->unit }}</strong></div>
-                        <div><span class="text-slate-500">Thu hồi:</span> <strong>{{ number_format($bom->yield_rate * 100, 2) }}%</strong></div>
+                        <div><span class="text-slate-500">Sản lượng yêu cầu:</span> <strong class="font-mono">{{ \App\Support\QuantityFormatter::format(request('quantity')) }} {{ $bom->product->unit }}</strong></div>
+                        <div><span class="text-slate-500">Thu hồi:</span> <strong>{{ number_format($bom->yield_rate * 100, 2, ',', '.') }}%</strong></div>
                     </div>
                     <div class="overflow-x-auto">
                         <table class="w-full text-left text-xs">
                             <thead><tr class="border-b border-slate-200 text-[10px] uppercase text-slate-600"><th class="p-2.5 border-r">Nguyên liệu cần chuẩn bị</th><th class="p-2.5 border-r text-right">Nhu cầu</th><th class="p-2.5">Đơn vị gốc</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                                 @foreach($requirements as $requirement)
-                                    <tr><td class="p-2.5 border-r font-medium">{{ $requirement['product_name'] }} <span class="text-slate-500">({{ $requirement['sku'] }})</span></td><td class="p-2.5 border-r text-right font-mono font-bold">{{ number_format($requirement['quantity'], 4) }}</td><td class="p-2.5">{{ $requirement['unit'] }}</td></tr>
+                                    <tr><td class="p-2.5 border-r font-medium">{{ $requirement['product_name'] }} <span class="text-slate-500">({{ $requirement['sku'] }})</span></td><td class="p-2.5 border-r text-right font-mono font-bold">{{ \App\Support\QuantityFormatter::format($requirement['quantity']) }}</td><td class="p-2.5">{{ $requirement['unit'] }}</td></tr>
                                 @endforeach
                             </tbody>
                         </table>

@@ -173,6 +173,7 @@ class AuthorizationEdgeCasesTest extends TestCase
         $this->get(route('orders.create'))->assertForbidden();
         $this->get(route('qa.internal-lots.create'))->assertForbidden();
         $this->get(route('users.index'))->assertOk()->assertDontSee(route('users.create'), false);
+        $this->get(route('departments.index'))->assertOk()->assertDontSee(route('departments.create'), false);
         $this->get(route('dashboard'))->assertDontSee('href="'.route('users.index').'"', false);
         $this->post(route('customers.store'), [])->assertForbidden();
     }
@@ -611,22 +612,22 @@ class AuthorizationEdgeCasesTest extends TestCase
         $this->assertEquals(5, $batch->fresh()->current_quantity);
     }
 
-    public function test_sales_can_request_cancel_after_approval_and_director_can_apply_it(): void
+    public function test_sales_can_request_cancel_and_assigned_approver_can_apply_it(): void
     {
         $sales = User::factory()->create(['role' => 'sales_staff']);
-        $director = User::factory()->create(['role' => 'sales_director']);
+        $approver = User::factory()->create(['role' => 'sales_staff']);
         $customer = Customer::create(['code' => 'CHANGE-CANCEL-CUSTOMER', 'name' => 'Change cancel customer', 'type' => 'Retail']);
         $order = Order::create([
             'order_code' => 'SO-CHANGE-CANCEL',
             'customer_id' => $customer->id,
-            'sales_approver_id' => $director->id,
+            'sales_approver_id' => $approver->id,
             'order_type' => 'DL',
             'order_date' => today(),
             'delivery_date' => today()->addDays(3),
             'province_city' => 'Hà Nội',
             'status' => 'pending_warehouse_check',
             'sales_approved_at' => now(),
-            'sales_approved_by' => $director->id,
+            'sales_approved_by' => $approver->id,
         ]);
 
         $this->actingAs($sales)
@@ -639,13 +640,55 @@ class AuthorizationEdgeCasesTest extends TestCase
 
         $changeRequest = SalesOrderChangeRequest::where('order_id', $order->id)->firstOrFail();
 
-        $this->actingAs($director)
+        $this->actingAs($approver)
+            ->get(route('orders.show', $order))
+            ->assertOk()
+            ->assertSee('Phê duyệt')
+            ->assertSee('Từ chối');
+
+        $this->actingAs($approver)
             ->post(route('orders.change-request.approve', $changeRequest))
             ->assertRedirect()
             ->assertSessionHas('success');
 
         $this->assertSame('cancelled', $order->fresh()->status);
         $this->assertSame('approved', $changeRequest->fresh()->status);
+    }
+
+    public function test_executive_approver_can_use_sales_order_change_request_forms(): void
+    {
+        $sales = User::factory()->create(['role' => 'sales_staff']);
+        $approver = User::factory()->create(['role' => 'sales_director']);
+        $customer = Customer::create(['code' => 'DIRECTOR-CHANGE-CUSTOMER', 'name' => 'Customer', 'type' => 'Retail']);
+        $order = Order::create([
+            'order_code' => 'SO-DIRECTOR-CHANGE',
+            'customer_id' => $customer->id,
+            'sales_approver_id' => $approver->id,
+            'order_type' => 'DL',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+            'sales_approved_by' => $approver->id,
+        ]);
+
+        $this->actingAs($sales)
+            ->post(route('orders.change-request.store', $order), [
+                'request_type' => 'cancel',
+                'reason' => 'Khách hàng đã xác nhận hủy toàn bộ đơn.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('success');
+
+        $changeRequest = SalesOrderChangeRequest::where('order_id', $order->id)->firstOrFail();
+
+        $this->actingAs($approver)
+            ->get(route('orders.show', $order))
+            ->assertOk()
+            ->assertSee('director-read-only', false)
+            ->assertSee('action="'.route('orders.change-request.approve', $changeRequest).'" class="director-approval-action"', false)
+            ->assertSee('action="'.route('orders.change-request.reject', $changeRequest).'" class="director-approval-action flex gap-2"', false);
     }
 
     public function test_sales_adjustment_requires_director_approval_and_updates_quantity(): void

@@ -84,7 +84,7 @@
                                     @if($po->supplier?->phone)<div class="text-xs text-slate-500">SĐT: {{ $po->supplier->phone }}</div>@endif
                                     <div class="mt-1 text-sm text-slate-600">Ngày đặt {{ date('d/m/Y', strtotime($po->order_date)) }} · Dự kiến giao {{ $po->expected_delivery_date ? date('d/m/Y', strtotime($po->expected_delivery_date)) : 'chưa có' }}</div>
                                 </div>
-                                <div class="text-right text-xs text-slate-500">TỔNG TIỀN<div class="text-sm font-bold text-slate-900">{{ number_format($po->grand_total, 0, ',', '.') }} đ</div></div>
+                                <div class="text-right text-xs text-slate-500">TỔNG TIỀN<div class="text-sm font-bold text-slate-900">{{ number_format($po->grand_total, 2, ',', '.') }} đ</div></div>
                             </div>
                             <div class="overflow-x-auto">
                                 <table class="w-full text-left text-xs">
@@ -92,7 +92,7 @@
                                     <tbody class="divide-y divide-slate-200">
                                         @foreach($po->items as $item)
                                             @php $catalogItem = $item->catalog_item; @endphp
-                                            <tr><td class="p-2.5 font-semibold">{{ $catalogItem?->name ?? '---' }}</td><td class="p-2.5">{{ $item->item_type_label }}</td><td class="p-2.5 font-mono">{{ $catalogItem?->sku ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $item->quantity, 2) }} {{ $item->unit }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $item->total_price, 0, ',', '.') }} đ</td></tr>
+                                            <tr><td class="p-2.5 font-semibold">{{ $catalogItem?->name ?? '---' }}</td><td class="p-2.5">{{ $item->item_type_label }}</td><td class="p-2.5 font-mono">{{ $catalogItem?->sku ?? '---' }}</td><td class="p-2.5 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->unit }}</td><td class="p-2.5 text-right font-mono">{{ number_format((float) $item->total_price, 2, ',', '.') }} đ</td></tr>
                                         @endforeach
                                     </tbody>
                                 </table>
@@ -143,7 +143,7 @@
                                     {{ $po->expected_delivery_date ? date('d/m/Y', strtotime($po->expected_delivery_date)) : '-' }}
                                 </td>
                                 <td class="py-2.5 px-3 border-r border-slate-200 text-right font-mono font-bold text-rose-600">
-                                    {{ number_format($po->grand_total, 0, ',', '.') }} đ
+                                    {{ number_format($po->grand_total, 2, ',', '.') }} đ
                                 </td>
                                 <td class="py-2.5 px-3 border-r border-slate-200 text-center">
                                     @php

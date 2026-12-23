@@ -8,6 +8,7 @@ use App\Models\Ppcb;
 use App\Models\Product;
 use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionMakeupPlan;
+use App\Models\RawMaterial;
 use App\Models\SalesOrderChangeRequest;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\User;
@@ -127,6 +128,15 @@ class OrderController extends Controller
             && ($this->isItOrAdmin($user)
                 || $order->sales_approver_id === null
                 || (int) $order->sales_approver_id === (int) $user->id);
+    }
+
+    private function canActOnSalesOrderChange(Order $order, $user): bool
+    {
+        return $user && (
+            (int) $order->sales_approver_id === (int) $user->id
+            || ($this->canApproveSalesOrder($user)
+                && ($this->isItOrAdmin($user) || $order->sales_approver_id === null))
+        );
     }
 
     public function salesApprovalQueue(Request $request)
@@ -401,7 +411,6 @@ class OrderController extends Controller
     public function approveSalesOrderChange(SalesOrderChangeRequest $changeRequest)
     {
         $user = auth()->user();
-        abort_unless($this->canApproveSalesOrder($user), 403);
 
         try {
             DB::transaction(function () use ($changeRequest, $user) {
@@ -411,7 +420,7 @@ class OrderController extends Controller
                 }
 
                 $order = Order::with('items.lotAllocations')->whereKey($request->order_id)->lockForUpdate()->firstOrFail();
-                abort_unless($this->canActOnSalesOrder($order, $user), 403);
+                abort_unless($this->canActOnSalesOrderChange($order, $user), 403);
                 abort_unless($order->sales_approved_at !== null, 403);
 
                 $blockedStatuses = [
@@ -667,7 +676,6 @@ class OrderController extends Controller
             'rejection_reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
         $user = auth()->user();
-        abort_unless($this->canApproveSalesOrder($user), 403);
 
         try {
             DB::transaction(function () use ($changeRequest, $validated, $user) {
@@ -676,7 +684,7 @@ class OrderController extends Controller
                     throw new DomainException('Yêu cầu điều chỉnh/hủy không còn chờ duyệt.');
                 }
                 $order = Order::whereKey($change->order_id)->lockForUpdate()->firstOrFail();
-                abort_unless($this->canActOnSalesOrder($order, $user), 403);
+                abort_unless($this->canActOnSalesOrderChange($order, $user), 403);
                 $change->update([
                     'status' => 'rejected',
                     'approved_by' => $user->id,
@@ -830,7 +838,7 @@ class OrderController extends Controller
         abort_unless($user && $user->canSubmitOrders(), 403);
 
         // Gợi ý mã đơn hàng tự động theo định dạng ĐH-YYYYMMDD-XXXX
-        $orderType = request('order_type', 'DL');
+        $orderType = request('order_type', 'DLT');
         $orderDate = request('order_date', now()->toDateString());
         $suggestedCode = $this->suggestOrderCode($orderType, $orderDate);
         $salesApprovers = $this->salesApproverOptions();
@@ -879,8 +887,6 @@ class OrderController extends Controller
     private function validateMixedOrderItems(array $items, string $orderType, string $itemIdKey): void
     {
         $allowedClassifications = match ($orderType) {
-            'DLVTCT' => ['DL', 'VTCT'],
-            'DLVT' => ['DL', 'VT'],
             default => null,
         };
         if ($allowedClassifications === null) {
@@ -895,9 +901,8 @@ class OrderController extends Controller
         if (Product::whereIn('id', $productIds)
             ->where(fn ($query) => $query->whereNull('classification')->orWhereNotIn('classification', $allowedClassifications))
             ->exists()) {
-            $typeLabel = $orderType === 'DLVTCT' ? 'Dược liệu hoặc Vị thuốc cổ truyền' : 'Dược liệu hoặc Vị thuốc';
             throw ValidationException::withMessages([
-                'items' => 'Đơn này chỉ được chọn sản phẩm thuộc nhóm '.$typeLabel.'.',
+                'items' => 'Đơn này không được phép sử dụng loại sản phẩm này.',
             ]);
         }
     }
@@ -908,10 +913,20 @@ class OrderController extends Controller
         abort_unless($user && $user->canSubmitOrders(), 403);
 
         $this->normalizeSaleItems($request);
-        $isRawMaterialOrder = $request->input('order_type') === 'DLT';
+        $orderType = $request->input('order_type');
+        $isMixOrder = $orderType === 'MIX';
+        $isRawMaterialOrder = $orderType === 'DLT';
 
-        $validated = $request->validate([
-            'order_code' => ['required', 'string', 'regex:/^(DLVTCT|DLVT|DLT|DLSC|VTCT|TPCN|DL|VT|TCT)[0-9]{6,}$/', 'unique:orders,order_code'],
+        // Build validation rules based on order type
+        $validationRules = [
+            'order_code' => [
+                'required',
+                'string',
+                $isMixOrder
+                    ? 'regex:/^MIX[0-9]{6,}$/'
+                    : 'regex:/^(DLT|DLSC|VTCT|TCT|TPCN)[0-9]{6,}$/',
+                'unique:orders,order_code'
+            ],
             'customer_id' => [
                 'required',
                 'exists:customers,id',
@@ -928,18 +943,45 @@ class OrderController extends Controller
             'province_city' => 'required|string',
             'contact_person' => 'nullable|string|max:255',
             'notes' => 'nullable|string',
-
-            // Validate cấu trúc mảng items gửi từ form tạo đơn
             'items' => 'required|array|min:1',
-            'items.*.item_id' => ['required', 'integer', $isRawMaterialOrder ? 'exists:raw_materials,id' : 'exists:products,id'],
-            'items.*.quantity' => 'required|numeric|min:0.01',
-            'items.*.packaging_spec' => 'nullable|string|max:255',
-            'items.*.finished_quantity' => 'nullable|numeric|min:0',
-            'items.*.ppcb_id' => 'nullable|exists:ppcb,id',
-            'items.*.notes' => 'nullable|string|max:500',
-        ]);
+        ];
+
+        if ($isMixOrder) {
+            $validationRules = array_merge($validationRules, [
+                'items.*.line_type' => 'required|in:DLT,DLSC,VTCT,TPCN',
+                'items.*.item_id' => 'required|integer',
+                'items.*.quantity' => 'required|numeric|min:0.01',
+                'items.*.packaging_spec' => 'nullable|string|max:255',
+                'items.*.finished_quantity' => 'nullable|numeric|min:0',
+                'items.*.ppcb_id' => 'nullable|exists:ppcb,id',
+                'items.*.require_label_printing' => 'nullable|boolean',
+                'items.*.notes' => 'nullable|string|max:500',
+            ]);
+        } else {
+            $validationRules = array_merge($validationRules, [
+                'require_label_printing' => 'nullable|boolean',
+                'items.*.item_id' => [
+                    'required',
+                    'integer',
+                    $isRawMaterialOrder ? 'exists:raw_materials,id' : 'exists:products,id'
+                ],
+                'items.*.quantity' => 'required|numeric|min:0.01',
+                'items.*.packaging_spec' => 'nullable|string|max:255',
+                'items.*.finished_quantity' => 'nullable|numeric|min:0',
+                'items.*.ppcb_id' => 'nullable|exists:ppcb,id',
+                'items.*.notes' => 'nullable|string|max:500',
+            ]);
+        }
+
+        $validated = $request->validate($validationRules);
         [$salesApprover, $salesChannel] = $this->resolveSalesApprover($validated);
-        $this->validateMixedOrderItems($validated['items'], $validated['order_type'], 'item_id');
+
+        // Validate MIX order specific rules
+        if ($isMixOrder) {
+            $this->validateMixOrderItems($validated['items']);
+        } else {
+            $this->validateMixedOrderItems($validated['items'], $validated['order_type'], 'item_id');
+        }
 
         $expectedCodePrefix = $validated['order_type'].Carbon::parse($validated['order_date'])->format('ym');
         if (! preg_match('/^'.preg_quote($expectedCodePrefix, '/').'[0-9]{4,}$/', $validated['order_code'])) {
@@ -952,7 +994,7 @@ class OrderController extends Controller
 
         DB::beginTransaction();
         try {
-            // Tạo đơn hàng chính
+            // Create order
             $order = Order::create([
                 'order_code' => $validated['order_code'],
                 'customer_id' => $validated['customer_id'],
@@ -964,16 +1006,49 @@ class OrderController extends Controller
                 'province_city' => $validated['province_city'],
                 'contact_person' => $validated['contact_person'] ?? null,
                 'notes' => $validated['notes'] ?? null,
+                'require_label_printing' => !$isMixOrder && $isRawMaterialOrder && $request->boolean('require_label_printing'),
                 'status' => $validated['status'],
             ]);
 
-            // Tạo các dòng vị thuốc dược liệu chi tiết
-            foreach ($validated['items'] as $itemData) {
-                $itemId = $itemData['item_id'];
-                unset($itemData['item_id']);
-                $order->items()->create($itemData + ($isRawMaterialOrder
-                    ? ['raw_material_id' => $itemId, 'ppcb_id' => null]
-                    : ['product_id' => $itemId]));
+            // Create order items
+            if ($isMixOrder) {
+                // MIX order: each item has its own line_type, require_label_printing, etc.
+                foreach ($validated['items'] as $itemData) {
+                    $lineType = $itemData['line_type'];
+                    $itemId = $itemData['item_id'];
+                    unset($itemData['item_id'], $itemData['line_type']);
+
+                    // Validate product/material type matches line_type
+                    if ($lineType === 'DLT') {
+                        // DLT line must reference raw material
+                        if (!RawMaterial::where('id', $itemId)->exists()) {
+                            throw new DomainException("Nguyên liệu ID {$itemId} không tồn tại");
+                        }
+                        $order->items()->create($itemData + [
+                            'line_type' => $lineType,
+                            'raw_material_id' => $itemId,
+                            'ppcb_id' => null, // DLT lines never have PPCB
+                        ]);
+                    } else {
+                        // DLSC/VTCT/TPCN lines must reference product
+                        if (!Product::where('id', $itemId)->exists()) {
+                            throw new DomainException("Sản phẩm ID {$itemId} không tồn tại");
+                        }
+                        $order->items()->create($itemData + [
+                            'line_type' => $lineType,
+                            'product_id' => $itemId,
+                        ]);
+                    }
+                }
+            } else {
+                // Non-MIX order: use original logic
+                foreach ($validated['items'] as $itemData) {
+                    $itemId = $itemData['item_id'];
+                    unset($itemData['item_id']);
+                    $order->items()->create($itemData + ($isRawMaterialOrder
+                        ? ['raw_material_id' => $itemId, 'ppcb_id' => null]
+                        : ['product_id' => $itemId]));
+                }
             }
 
             DB::commit();
@@ -997,6 +1072,35 @@ class OrderController extends Controller
                 return response()->json(['message' => 'Không thể tạo đơn bán hàng. Vui lòng thử lại.'], 500);
             }
             return back()->withInput()->with('error', 'Có lỗi xảy ra khi tạo đơn hàng: '.$e->getMessage());
+        }
+    }
+
+    private function validateMixOrderItems(array $items): void
+    {
+        // Validate each item's line_type matches its resource type
+        foreach ($items as $index => $item) {
+            $lineType = $item['line_type'] ?? null;
+            $itemId = $item['item_id'] ?? null;
+
+            if (!$lineType || !$itemId) {
+                continue;
+            }
+
+            if ($lineType === 'DLT') {
+                // DLT line must reference raw material
+                if (!RawMaterial::where('id', $itemId)->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "items.{$index}.item_id" => "Nguyên liệu ID {$itemId} không tồn tại hoặc không phù hợp với loại dòng {$lineType}",
+                    ]);
+                }
+            } else {
+                // DLSC/VTCT/TPCN lines must reference product
+                if (!Product::where('id', $itemId)->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        "items.{$index}.item_id" => "Sản phẩm ID {$itemId} không tồn tại hoặc không phù hợp với loại dòng {$lineType}",
+                    ]);
+                }
+            }
         }
     }
 
@@ -1036,6 +1140,7 @@ class OrderController extends Controller
             'changeRequests.approver',
         ])->findOrFail($id);
         $canManageLockedOrders = $this->isItOrAdmin(auth()->user());
+        $canApproveChangeRequests = $this->canActOnSalesOrderChange($order, auth()->user());
         $orderProgress = $progressTimeline->build($order);
 
         $stockIssues = $order->stockIssues;
@@ -1045,7 +1150,7 @@ class OrderController extends Controller
             ->get(['id', 'name', 'sku', 'unit', 'classification', 'ppcb_id']);
         $changePpcbs = Ppcb::query()->orderBy('ten_ppcb')->get(['id', 'ma', 'ten_ppcb']);
 
-        return view('orders.show', compact('order', 'canManageLockedOrders', 'orderProgress', 'stockIssues', 'changeProducts', 'changePpcbs'));
+        return view('orders.show', compact('order', 'canManageLockedOrders', 'canApproveChangeRequests', 'orderProgress', 'stockIssues', 'changeProducts', 'changePpcbs'));
     }
 
     /**
@@ -1241,6 +1346,31 @@ class OrderController extends Controller
             DB::rollBack();
 
             return back()->with('error', 'Không thể xóa đơn hàng: '.$e->getMessage());
+        }
+    }
+
+    public function markLabelPrinted(Order $order)
+    {
+        abort_unless(auth()->user(), 403);
+        abort_unless($order->order_type === 'DLT', 404);
+        abort_unless($order->require_label_printing, 404);
+
+        try {
+            DB::transaction(function () use ($order) {
+                $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                
+                abort_unless($lockedOrder->order_type === 'DLT', 404);
+                abort_unless($lockedOrder->require_label_printing, 404);
+                abort_unless($lockedOrder->label_printed_at === null, 400, 'Nhãn đã được đánh dấu in hoàn tất trước đó.');
+
+                $lockedOrder->update(['label_printed_at' => now()]);
+            });
+
+            return back()->with('success', 'Đã đánh dấu in nhãn hoàn tất.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
+            return back()->with('error', $e->getMessage());
+        } catch (\Exception $e) {
+            return back()->with('error', 'Không thể đánh dấu in nhãn: '.$e->getMessage());
         }
     }
 }

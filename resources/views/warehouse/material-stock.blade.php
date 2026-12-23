@@ -42,11 +42,11 @@
                                 <td class="p-2.5 border-r font-mono"><button type="button" class="font-semibold text-blue-700 hover:underline" data-material-stock-detail="material-stock-detail-{{ $row->type }}-{{ $row->item->id }}" aria-haspopup="dialog" aria-controls="material-stock-detail-dialog" aria-label="Xem chi tiết tồn theo lô {{ $row->item->sku }}">{{ $row->item->sku }}</button></td>
                                 <td class="p-2.5 border-r font-medium">{{ $row->item->name }}</td>
                                 <td class="p-2.5 border-r">{{ $row->item->origin ?: 'Chưa khai báo' }}</td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->in, 2) }} {{ $row->item->unit }}</td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->returnedProduction, 2) }} {{ $row->item->unit }}</td>
-                                <td class="p-2.5 border-r text-right font-mono">{{ number_format($row->out, 2) }} {{ $row->item->unit }}</td>
-                                <td class="p-2.5 border-r text-right font-mono text-rose-600">{{ number_format($row->adjusted, 4) }} {{ $row->item->unit }}</td>
-                                <td class="p-2.5 text-right font-mono font-bold {{ $row->balance > 0 ? 'text-emerald-700' : 'text-slate-500' }}">{{ number_format($row->balance, 2) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($row->in) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($row->returnedProduction) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($row->out) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 border-r text-right font-mono text-rose-600">{{ \App\Support\QuantityFormatter::format($row->adjusted) }} {{ $row->item->unit }}</td>
+                                <td class="p-2.5 text-right font-mono font-bold {{ $row->balance > 0 ? 'text-emerald-700' : 'text-slate-500' }}">{{ \App\Support\QuantityFormatter::format($row->balance) }} {{ $row->item->unit }}</td>
                             </tr>
                         @empty
                             <tr><td colspan="9" class="p-4 text-center text-slate-500">Chưa có dữ liệu.</td></tr>
@@ -60,7 +60,7 @@
                     <div class="space-y-3">
                         <div>
                             <h3 class="font-bold text-sm text-slate-800">{{ $row->item->name }}</h3>
-                            <p class="mt-1 text-xs text-slate-500">Mã <span class="font-mono font-semibold">{{ $row->item->sku }}</span> · Tổng tồn <span class="font-mono font-bold text-emerald-700">{{ number_format($row->balance, 2) }} {{ $row->item->unit }}</span></p>
+                            <p class="mt-1 text-xs text-slate-500">Mã <span class="font-mono font-semibold">{{ $row->item->sku }}</span> · Tổng tồn <span class="font-mono font-bold text-emerald-700">{{ \App\Support\QuantityFormatter::format($row->balance) }} {{ $row->item->unit }}</span></p>
                         </div>
                         <div class="overflow-x-auto border border-slate-300">
                             <table class="w-full text-left border-collapse text-xs">
@@ -85,11 +85,11 @@
                                                     {{ $row->type === 'raw_material' ? ($lot->batch ?: '(không số lô NCC)') : ($lot->material_lot_id ? 'Lần nhập #'.$lot->material_lot_id : 'Tồn cũ') }}
                                                 </button>
                                             </td>
-                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->received, 2) }}</td>
-                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->issued, 2) }}</td>
-                                            <td class="p-2 border-r text-right font-mono">{{ number_format($lot->returned, 2) }}</td>
-                                            <td class="p-2 border-r text-right font-mono text-rose-600">{{ number_format($lot->adjusted, 4) }}</td>
-                                            <td class="p-2 border-r text-right font-mono font-bold {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'text-slate-500' }}">{{ number_format($lot->balance, 2) }} {{ $row->item->unit }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->received) }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->issued) }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->returned) }}</td>
+                                            <td class="p-2 border-r text-right font-mono text-rose-600">{{ \App\Support\QuantityFormatter::format($lot->adjusted) }}</td>
+                                            <td class="p-2 border-r text-right font-mono font-bold {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'text-slate-500' }}">{{ \App\Support\QuantityFormatter::format($lot->balance) }} {{ $row->item->unit }}</td>
                                             <td class="p-2 border-r">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : '---' }}</td>
                                             <td class="p-2 {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'font-semibold text-rose-600' }}">{{ $lot->balance > 0.0001 ? 'Còn tồn' : 'Hết tồn' }}</td>
                                         </tr>
