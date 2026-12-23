@@ -291,8 +291,14 @@
                 console.log('autocompleteSelect initialized for row');
             }
 
-            // Reset form on page load to clear any cached data
-            document.getElementById('orderForm').reset();
+            // Reset form on page load - use form selector instead of getElementById
+            const $form = $('form[action="{{ route("orders.store") }}"]');
+            if ($form.length) {
+                $form[0].reset();
+                console.log('Form reset successfully');
+            } else {
+                console.warn('Form not found, cannot reset');
+            }
             
             // Reset items table to 1 row
             const tbody = $('#itemsTable tbody');
