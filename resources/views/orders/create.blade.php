@@ -221,6 +221,18 @@
     <script src="{{ asset('js/mix-order-handler.js') }}"></script>
     <script>
         $(document).ready(function() {
+            // Reset form on page load to clear any cached data
+            document.getElementById('orderForm').reset();
+            
+            // Reset items table to 1 row
+            const tbody = $('#itemsTable tbody');
+            tbody.find('tr:not(:first)').remove();
+            const $firstRow = tbody.find('tr:first');
+            $firstRow.find('select').val('');
+            $firstRow.find('input[type="text"]').val('');
+            $firstRow.find('input[type="number"]').val('0');
+            $firstRow.find('input[type="checkbox"]').prop('checked', false);
+            
             let codeRequest = 0;
             function refreshSuggestedCode() {
                 const orderType = $('#order_type').val();
