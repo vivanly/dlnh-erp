@@ -376,7 +376,10 @@
                 });
             }
 
-            initRowAutocomplete($('#itemsTable tbody tr')[0]);
+            // Initialize autocomplete for all existing rows on page load
+            $('#itemsTable tbody tr').each((i, tr) => {
+                initRowAutocomplete(tr);
+            });
 
             const labelPrintingField = $('#require-label-printing-field');
             function updateLabelPrintingVisibility() {
@@ -392,7 +395,17 @@
                 updateLabelPrintingVisibility();
                 MixOrderHandler.updateUIForMixOrder();
                 $('#itemsTable tbody .ajax-autocomplete-clear').trigger('click');
-                $('#itemsTable tbody').find('.line-type-select').trigger('change');
+                $('#itemsTable tbody tr').each((i, tr) => {
+                    // Reinitialize autocomplete for each row
+                    const $tr = $(tr);
+                    const $productSelect = $tr.find('.product-select');
+                    if ($productSelect.data('select2')) {
+                        $productSelect.select2('destroy');
+                    }
+                    initRowAutocomplete(tr);
+                    // Trigger line_type change to update visibility
+                    $tr.find('.line-type-select').trigger('change');
+                });
             });
 
             // Handle line_type change in MIX orders
@@ -404,7 +417,9 @@
                 const $productSelect = $tr.find('.product-select');
                 $productSelect.val('').trigger('change');
                 // Destroy old autocomplete and reinit with new URL based on line_type
-                $productSelect.data('select2') && $productSelect.select2('destroy');
+                if ($productSelect.data('select2')) {
+                    $productSelect.select2('destroy');
+                }
                 initRowAutocomplete($tr[0]);
             });
 
@@ -472,6 +487,13 @@
                 let newRow = $(trHtml);
                 tbody.append(newRow);
                 initRowAutocomplete(newRow[0]);
+                
+                // Apply MIX order UI logic to new row
+                if (MixOrderHandler.isMixOrder()) {
+                    newRow.find('.line-type-cell').removeClass('hidden');
+                    newRow.find('.label-print-cell').removeClass('hidden');
+                }
+                
                 updateSTT();
             });
 
