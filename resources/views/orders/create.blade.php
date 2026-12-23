@@ -244,21 +244,6 @@
                     dataType: 'json',
                     delay: 250,
                     data: params => ({ q: params.term }),
-                    processResults: function (data) {
-                        let resultsArray = Array.isArray(data) ? data : [data];
-                        return {
-                            results: resultsArray.map(item => {
-                                const customer = {
-                                    id: item.id,
-                                    text: item.text,
-                                    code: item.code,
-                                    address: item.address
-                                };
-                                customerDetails.set(String(customer.id), customer);
-                                return customer;
-                            })
-                        };
-                    },
                     cache: true
                 }
             }).on('change', function() {
@@ -268,6 +253,11 @@
             }).on('autocomplete:clear', function() {
                 $('#customer_code').val('');
                 $('#customer_address').val('');
+            }).on('autocomplete:select', function(e) {
+                const item = e.params.data;
+                customerDetails.set(String(item.id), item);
+                $('#customer_code').val(item.code || '');
+                $('#customer_address').val(item.address || '');
             });
 
             // Hàm tính toán số lượng thành phẩm tự động
@@ -314,29 +304,22 @@
                     allowClear: true,
                     minimumInputLength: 1,
                     ajax: {
-                        url: () => {
-                            const effectiveType = getEffectiveType($tr);
+                        url: function() {
+                            const orderType = $('select[name=order_type]').val();
+                            const lineType = $tr.find('.line-type-select').val();
+                            const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
                             return (effectiveType === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}');
                         },
                         dataType: 'json',
                         delay: 100,
-                        data: params => {
-                            const effectiveType = getEffectiveType($tr);
+                        data: function(params) {
+                            const orderType = $('select[name=order_type]').val();
+                            const lineType = $tr.find('.line-type-select').val();
+                            const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
                             if (!effectiveType) return { q: '', order_type: '' };
                             return { q: params.term || '', order_type: effectiveType };
                         },
-                        error: () => console.warn('Autocomplete request failed'),
-                        processResults: data => ({
-                            results: (data || []).map(item => ({
-                                id: item.id,
-                                text: item.sku + ' | ' + (item.name || ' ') + '' + ' | ' + (item.classification || ' ') + ' ',
-                                sku: item.sku || item.code || '',
-                                unit: item.unit || '',
-                                classification: item.classification || item.type || '',
-                                origin: item.origin || ''
-                            }))
-                        }),
-                        cache: true
+                        error: function() { console.warn('Autocomplete request failed'); }
                     }
                 }).on('autocomplete:select', function(e) {
                     let data = e.params.data;
@@ -357,20 +340,12 @@
                         url: '{{ route("api.ppcb.search") }}',
                         dataType: 'json',
                         delay: 100,
-                        data: params => ({ q: params.term || '' }),
-                        error: () => console.warn('PPCB autocomplete request failed'),
-                        processResults: data => ({
-                            results: (data || []).map(item => ({
-                                id: item.id,
-                                text: (item.ten_ppcb || item.name) + (item.ma || item.code ? ' (' + (item.ma || item.code) + ')' : ''),
-                                code: item.ma || item.code || ''
-                            }))
-                        }),
-                        cache: true
+                        data: function(params) { return { q: params.term || '' }; },
+                        error: function() { console.warn('PPCB autocomplete request failed'); }
                     }
                 }).on('autocomplete:select', function(e) {
                     let data = e.params.data;
-                    $tr.find('.ppcb-code').val(data.code);
+                    $tr.find('.ppcb-code').val(data.ma);
                 }).on('autocomplete:clear', function() {
                     $tr.find('.ppcb-code').val('');
                 });
