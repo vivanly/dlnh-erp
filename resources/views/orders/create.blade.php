@@ -381,27 +381,27 @@
                 $firstRow.find('select, input[type="text"], input[type="number"], input[type="checkbox"]').val('').prop('checked', false);
                 $firstRow.find('.product-sku, .product-unit, .product-classification, .product-origin, .ppcb-code').val('');
                 
-                // Reinitialize autocomplete for first row
-                $('#itemsTable tbody .ajax-autocomplete-clear').trigger('click');
+                // Clear autocomplete wrapper and re-init
+                const $productSelect = $firstRow.find('select.product-select');
+                const $ppcbSelect = $firstRow.find('select.ppcb-select');
                 
-                const $productSelect = $firstRow.find('select.product-select');  // Find select specifically
-                const $ppcbSelect = $firstRow.find('select.ppcb-select');  // Find select specifically
-                
-                // Clear autocomplete init flag and wrapper
+                // Remove wrapper (parent of select) and clear flag
                 if ($productSelect.length) {
-                    $productSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
-                    $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                    // If wrapped, parent is .ajax-autocomplete-wrapper
+                    if ($productSelect.parent('.ajax-autocomplete-wrapper').length) {
+                        $productSelect.parent('.ajax-autocomplete-wrapper').replaceWith($productSelect);
+                    }
+                    $productSelect[0].dataset.autocompleteInitialized = '';
                 }
                 
                 if ($ppcbSelect.length) {
-                    $ppcbSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
-                    $ppcbSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                    if ($ppcbSelect.parent('.ajax-autocomplete-wrapper').length) {
+                        $ppcbSelect.parent('.ajax-autocomplete-wrapper').replaceWith($ppcbSelect);
+                    }
+                    $ppcbSelect[0].dataset.autocompleteInitialized = '';
                 }
                 
-                if ($productSelect.data('select2')) {
-                    $productSelect.select2('destroy');
-                }
-                
+                // Re-initialize autocomplete
                 initRowAutocomplete($firstRow[0]);
                 // Trigger line_type change to update visibility
                 $firstRow.find('select.line-type-select').trigger('change');
