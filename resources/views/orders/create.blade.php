@@ -370,58 +370,21 @@
                 updateLabelPrintingVisibility();
                 MixOrderHandler.updateUIForMixOrder();
                 
-                // Clear all rows and recreate the default row to avoid wrapper issues
+                // Clear all rows and keep only the default row
                 const tbody = $('#itemsTable tbody');
                 
-                // Store the default row HTML
-                const defaultRowHTML = `<tr>
-                    <td class="py-2 px-1.5 text-center font-bold text-slate-700 stt">1</td>
-                    <td class="py-2 px-1.5 line-type-cell hidden">
-                        <select name="items[0][line_type]" class="w-full text-xs line-type-select">
-                            <option value="">-- Chọn --</option>
-                            <option value="DLT">DLT</option>
-                            <option value="DLSC">DLSC</option>
-                            <option value="VTCT">VTCT</option>
-                            <option value="TPCN">TPCN</option>
-                        </select>
-                    </td>
-                    <td class="py-2 px-1.5">
-                        <select name="items[0][item_id]" required class="w-full text-xs product-select">
-                            <option value="">-- Chọn vị thuốc --</option>
-                        </select>
-                    </td>
-                    <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono product-sku"></td>
-                    <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center product-unit"></td>
-                    <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center product-classification" name="items[0][classification]"></td>
-                    <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center product-origin"></td>
-                    <td class="py-2 px-1.5"><input type="number" step="any" name="items[0][quantity]" placeholder="0" required class="w-full text-xs font-bold border-slate-300 rounded px-1 py-1 text-center font-mono qty-input focus:border-blue-500 focus:ring-blue-500"></td>
-                    <td class="py-2 px-1.5"><input type="text" name="items[0][packaging_spec]" placeholder="VD: 0.5 hoặc 1.5" class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 text-center font-mono qcdg-input focus:border-blue-500 focus:ring-blue-500"></td>
-                    <td class="py-2 px-1.5 text-center"><input type="number" step="any" name="items[0][finished_quantity]" readonly class="w-full text-xs font-bold border-slate-200 bg-slate-50 text-slate-700 rounded px-1 py-1 text-center font-mono finished-qty" value="0"></td>
-                    <td class="py-2 px-1.5">
-                        <select name="items[0][ppcb_id]" class="w-full text-xs ppcb-select">
-                            <option value="">-- Chọn PPCB --</option>
-                        </select>
-                    </td>
-                    <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
-                    <td class="py-2 px-1.5 label-print-cell hidden">
-                        <label class="flex items-center justify-center gap-1.5 cursor-pointer">
-                            <input type="checkbox" name="items[0][require_label_printing]" value="1" class="border-slate-300 text-blue-600 rounded focus:ring-blue-500">
-                            <span class="text-[10px] text-slate-700">In nhãn</span>
-                        </label>
-                    </td>
-                    <td class="py-2 px-1.5"><input type="text" name="items[0][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
-                    <td class="py-2 px-1.5 text-center">
-                        <button type="button" class="erp-action-delete remove-row p-1 rounded transition" aria-label="Xóa dòng sản phẩm">
-                            <svg class="w-4 h-4 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-                        </button>
-                    </td>
-                </tr>`;
+                // Store a copy of the first row template before clearing
+                const $defaultRow = tbody.find('tr:first').clone();
                 
                 // Clear all rows
                 tbody.empty();
                 
-                // Add the fresh default row
-                tbody.append(defaultRowHTML);
+                // Reset and re-add the default row
+                $defaultRow.find('select, input[type="text"], input[type="number"], input[type="checkbox"]').val('').prop('checked', false);
+                $defaultRow.find('.product-sku, .product-unit, .product-classification, .product-origin, .ppcb-code').val('');
+                $defaultRow.find('.stt').text('1');
+                
+                tbody.append($defaultRow);
                 
                 // Initialize autocomplete for the new row
                 const $firstRow = tbody.find('tr:first');
