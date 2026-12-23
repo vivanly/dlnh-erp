@@ -1016,6 +1016,7 @@ class OrderController extends Controller
                 foreach ($validated['items'] as $itemData) {
                     $lineType = $itemData['line_type'];
                     $itemId = $itemData['item_id'];
+                    $requireLabelPrinting = $itemData['require_label_printing'] ?? false;
                     unset($itemData['item_id'], $itemData['line_type']);
 
                     // Validate product/material type matches line_type
@@ -1028,6 +1029,7 @@ class OrderController extends Controller
                             'line_type' => $lineType,
                             'raw_material_id' => $itemId,
                             'ppcb_id' => null, // DLT lines never have PPCB
+                            'require_label_printing' => $requireLabelPrinting,
                         ]);
                     } else {
                         // DLSC/VTCT/TPCN lines must reference product
@@ -1037,6 +1039,7 @@ class OrderController extends Controller
                         $order->items()->create($itemData + [
                             'line_type' => $lineType,
                             'product_id' => $itemId,
+                            'require_label_printing' => false, // Non-DLT lines don't use label printing
                         ]);
                     }
                 }
