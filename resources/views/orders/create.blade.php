@@ -298,35 +298,36 @@
                 calculateFinishedQuantity(row);
             });
 
-            function getProductSelectUrl(lineType) {
-                // If order_type is not MIX, use order_type; otherwise use line_type
+            function getEffectiveType($tr) {
                 const orderType = $('select[name=order_type]').val();
-                const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
-                return (effectiveType === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}');
+                const lineType = $tr.find('.line-type-select').val();
+                return (orderType === 'MIX' && lineType) ? lineType : orderType;
             }
 
             function initRowAutocomplete(tr) {
-                $(tr).find('.product-select').autocompleteSelect({
+                const $tr = $(tr);
+                const $productSelect = $tr.find('.product-select');
+
+                $productSelect.autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn vị thuốc --',
                     allowClear: true,
+                    minimumInputLength: 1,
                     ajax: {
                         url: () => {
-                            const $tr = $(tr);
-                            const lineType = $tr.find('.line-type-select').val();
-                            return getProductSelectUrl(lineType);
+                            const effectiveType = getEffectiveType($tr);
+                            return (effectiveType === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}');
                         },
                         dataType: 'json',
-                        delay: 250,
+                        delay: 100,
                         data: params => {
-                            const $tr = $(tr);
-                            const lineType = $tr.find('.line-type-select').val();
-                            const orderType = $('select[name=order_type]').val();
-                            const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
-                            return { q: params.term, order_type: effectiveType };
+                            const effectiveType = getEffectiveType($tr);
+                            if (!effectiveType) return { q: '', order_type: '' };
+                            return { q: params.term || '', order_type: effectiveType };
                         },
+                        error: () => console.warn('Autocomplete request failed'),
                         processResults: data => ({
-                            results: data.map(item => ({
+                            results: (data || []).map(item => ({
                                 id: item.id,
                                 text: item.sku + ' | ' + (item.name || ' ') + '' + ' | ' + (item.classification || ' ') + ' ',
                                 sku: item.sku || item.code || '',
@@ -339,27 +340,27 @@
                     }
                 }).on('autocomplete:select', function(e) {
                     let data = e.params.data;
-                    let row = $(this).closest('tr');
-                    row.find('.product-sku').val(data.sku);
-                    row.find('.product-unit').val(data.unit);
-                    row.find('.product-classification').val(data.classification);
-                    row.find('.product-origin').val(data.origin);
+                    $tr.find('.product-sku').val(data.sku);
+                    $tr.find('.product-unit').val(data.unit);
+                    $tr.find('.product-classification').val(data.classification);
+                    $tr.find('.product-origin').val(data.origin);
                 }).on('autocomplete:clear', function() {
-                    let row = $(this).closest('tr');
-                    row.find('.product-sku, .product-unit, .product-classification, .product-origin').val('');
+                    $tr.find('.product-sku, .product-unit, .product-classification, .product-origin').val('');
                 });
 
-                $(tr).find('.ppcb-select').autocompleteSelect({
+                $tr.find('.ppcb-select').autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn PPCB --',
                     allowClear: true,
+                    minimumInputLength: 1,
                     ajax: {
                         url: '{{ route("api.ppcb.search") }}',
                         dataType: 'json',
-                        delay: 250,
-                        data: params => ({ q: params.term }),
+                        delay: 100,
+                        data: params => ({ q: params.term || '' }),
+                        error: () => console.warn('PPCB autocomplete request failed'),
                         processResults: data => ({
-                            results: data.map(item => ({
+                            results: (data || []).map(item => ({
                                 id: item.id,
                                 text: (item.ten_ppcb || item.name) + (item.ma || item.code ? ' (' + (item.ma || item.code) + ')' : ''),
                                 code: item.ma || item.code || ''
@@ -369,11 +370,9 @@
                     }
                 }).on('autocomplete:select', function(e) {
                     let data = e.params.data;
-                    let row = $(this).closest('tr');
-                    row.find('.ppcb-code').val(data.code);
+                    $tr.find('.ppcb-code').val(data.code);
                 }).on('autocomplete:clear', function() {
-                    let row = $(this).closest('tr');
-                    row.find('.ppcb-code').val('');
+                    $tr.find('.ppcb-code').val('');
                 });
             }
 
