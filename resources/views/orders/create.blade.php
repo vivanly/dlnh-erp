@@ -296,7 +296,7 @@
 
             function initRowAutocomplete(tr) {
                 const $tr = $(tr);
-                const $productSelect = $tr.find('.product-select');
+                const $productSelect = $tr.find('select.product-select');  // Find select specifically, not div
 
                 $productSelect.autocompleteSelect({
                     theme: 'bootstrap-5',
@@ -331,7 +331,7 @@
                     $tr.find('.product-sku, .product-unit, .product-classification, .product-origin').val('');
                 });
 
-                $tr.find('.ppcb-select').autocompleteSelect({
+                $tr.find('select.ppcb-select').autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn PPCB --',
                     allowClear: true,
@@ -373,10 +373,19 @@
                 $('#itemsTable tbody tr').each((i, tr) => {
                     // Reinitialize autocomplete for each row
                     const $tr = $(tr);
-                    const $productSelect = $tr.find('.product-select');
+                    const $productSelect = $tr.find('select.product-select');  // Find select specifically
+                    const $ppcbSelect = $tr.find('select.ppcb-select');  // Find select specifically
+                    
+                    // Clear autocomplete init flag and wrapper
+                    $productSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                    $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                    $ppcbSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                    $ppcbSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                    
                     if ($productSelect.data('select2')) {
                         $productSelect.select2('destroy');
                     }
+                    
                     initRowAutocomplete(tr);
                     // Trigger line_type change to update visibility
                     $tr.find('.line-type-select').trigger('change');
@@ -389,8 +398,13 @@
                 MixOrderHandler.updateLineTypeVisibility($tr);
                 
                 // Reinitialize product select autocomplete with new line_type
-                const $productSelect = $tr.find('.product-select');
+                const $productSelect = $tr.find('select.product-select');  // Find select specifically
                 $productSelect.val('').trigger('change');
+                
+                // Clear autocomplete init flag and wrapper for reinit
+                $productSelect.removeData('autocompleteInitialized').removeAttr('data-autocomplete-initialized');
+                $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                
                 // Destroy old autocomplete and reinit with new URL based on line_type
                 if ($productSelect.data('select2')) {
                     $productSelect.select2('destroy');
