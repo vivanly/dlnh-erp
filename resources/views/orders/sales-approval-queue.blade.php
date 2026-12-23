@@ -22,14 +22,11 @@
                     <select id="sales-order-type" name="order_type" style="height:36px; width:100%; box-sizing:border-box; padding:4px 10px; font-size:13px;" class="rounded-md border-slate-300 focus:border-blue-600 focus:ring-blue-600">
                         <option value="">Tất cả loại đơn</option>
                         <option value="DLT" {{ request('order_type') === 'DLT' ? 'selected' : '' }}>DLT · Dược liệu thô</option>
-                        <option value="DL" {{ request('order_type') === 'DL' ? 'selected' : '' }}>DL · Dược liệu</option>
                         <option value="DLSC" {{ request('order_type') === 'DLSC' ? 'selected' : '' }}>DLSC · Dược liệu sơ chế</option>
                         <option value="VTCT" {{ request('order_type') === 'VTCT' ? 'selected' : '' }}>VTCT · Vị thuốc cổ truyền</option>
-                        <option value="VT" {{ request('order_type') === 'VT' ? 'selected' : '' }}>VT · Vị thuốc</option>
-                        <option value="DLVTCT" {{ request('order_type') === 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
-                        <option value="DLVT" {{ request('order_type') === 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                         <option value="TCT" {{ request('order_type') === 'TCT' ? 'selected' : '' }}>TCT · Thuốc cổ truyền</option>
                         <option value="TPCN" {{ request('order_type') === 'TPCN' ? 'selected' : '' }}>TPCN · Thực phẩm chức năng</option>
+                        <option value="MIX" {{ request('order_type') === 'MIX' ? 'selected' : '' }}>MIX · Đơn hỗn hợp</option>
                     </select>
                 </div>
                 <div style="display:flex; gap:8px; flex:0 0 auto;">

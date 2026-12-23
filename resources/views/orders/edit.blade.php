@@ -67,14 +67,12 @@
                             <label class="block text-xs font-semibold text-slate-800 mb-1">Loại Đơn Hàng <span class="text-rose-600">*</span></label>
                             <select name="order_type" required {{ !$canEditGeneralInfo ? 'disabled' : '' }} class="w-full text-xs border-slate-300 rounded-md focus:border-blue-500 focus:ring-blue-500 py-1.5 px-2.5 bg-white {{ !$canEditGeneralInfo ? 'bg-slate-50 text-slate-600' : '' }}">
                                 <option value="">-- Chọn loại đơn hàng --</option>
-                                <option value="DL" {{ old('order_type', $order->order_type) == 'DL' ? 'selected' : '' }}>DL · Dược Liệu</option>
+                                <option value="DLT" {{ old('order_type', $order->order_type) == 'DLT' ? 'selected' : '' }}>DLT · Dược Liệu Thô</option>
                                 <option value="DLSC" {{ old('order_type', $order->order_type) == 'DLSC' ? 'selected' : '' }}>DLSC · Dược Liệu Sơ Chế</option>
                                 <option value="VTCT" {{ old('order_type', $order->order_type) == 'VTCT' ? 'selected' : '' }}>VTCT · Vị Thuốc Cổ Truyền</option>
-                                <option value="VT" {{ old('order_type', $order->order_type) == 'VT' ? 'selected' : '' }}>VT · Vị Thuốc</option>
-                                <option value="DLVTCT" {{ old('order_type', $order->order_type) == 'DLVTCT' ? 'selected' : '' }}>DLVTCT · Dược liệu + Vị thuốc cổ truyền</option>
-                                <option value="DLVT" {{ old('order_type', $order->order_type) == 'DLVT' ? 'selected' : '' }}>DLVT · Dược liệu + Vị thuốc</option>
                                 <option value="TCT" {{ old('order_type', $order->order_type) == 'TCT' ? 'selected' : '' }}>TCT · Thuốc Cổ Truyền</option>
                                 <option value="TPCN" {{ old('order_type', $order->order_type) == 'TPCN' ? 'selected' : '' }}>TPCN · Thực Phẩm Chức Năng</option>
+                                <option value="MIX" {{ old('order_type', $order->order_type) == 'MIX' ? 'selected' : '' }}>MIX · Đơn Hỗn Hợp</option>
                             </select>
                         </div>
                         <fieldset class="sm:col-span-3">
