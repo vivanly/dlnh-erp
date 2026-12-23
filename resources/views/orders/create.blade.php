@@ -372,39 +372,39 @@
                 
                 // Clear all items and keep only the default row
                 const tbody = $('#itemsTable tbody');
-                const rows = tbody.find('tr');
-                if (rows.length > 1) {
-                    // Remove all rows except the first one
-                    rows.slice(1).remove();
-                }
                 
-                // Clear the first row
-                const $firstRow = rows.first();
+                // Remove all rows except the first one
+                tbody.find('tr:not(:first)').remove();
+                
+                // Clear the first row's fields
+                const $firstRow = tbody.find('tr:first');
                 $firstRow.find('select, input[type="text"], input[type="number"], input[type="checkbox"]').val('').prop('checked', false);
                 $firstRow.find('.product-sku, .product-unit, .product-classification, .product-origin, .ppcb-code').val('');
                 
-                // Reinitialize autocomplete for all remaining rows
+                // Reinitialize autocomplete for first row
                 $('#itemsTable tbody .ajax-autocomplete-clear').trigger('click');
-                $('#itemsTable tbody tr').each((i, tr) => {
-                    // Reinitialize autocomplete for each row
-                    const $tr = $(tr);
-                    const $productSelect = $tr.find('select.product-select');  // Find select specifically
-                    const $ppcbSelect = $tr.find('select.ppcb-select');  // Find select specifically
-                    
-                    // Clear autocomplete init flag and wrapper
+                
+                const $productSelect = $firstRow.find('select.product-select');  // Find select specifically
+                const $ppcbSelect = $firstRow.find('select.ppcb-select');  // Find select specifically
+                
+                // Clear autocomplete init flag and wrapper
+                if ($productSelect.length) {
                     $productSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
                     $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
+                }
+                
+                if ($ppcbSelect.length) {
                     $ppcbSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
                     $ppcbSelect.siblings('.ajax-autocomplete-wrapper').remove();
-                    
-                    if ($productSelect.data('select2')) {
-                        $productSelect.select2('destroy');
-                    }
-                    
-                    initRowAutocomplete(tr);
-                    // Trigger line_type change to update visibility
-                    $tr.find('select.line-type-select').trigger('change');
-                });
+                }
+                
+                if ($productSelect.data('select2')) {
+                    $productSelect.select2('destroy');
+                }
+                
+                initRowAutocomplete($firstRow[0]);
+                // Trigger line_type change to update visibility
+                $firstRow.find('select.line-type-select').trigger('change');
             });
 
             // Handle line_type change in MIX orders
