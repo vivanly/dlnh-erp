@@ -233,6 +233,11 @@
             $firstRow.find('input[type="number"]').val('0');
             $firstRow.find('input[type="checkbox"]').prop('checked', false);
             
+            // Initialize autocomplete for the first row
+            if ($firstRow.length) {
+                initRowAutocomplete($firstRow[0]);
+            }
+            
             let codeRequest = 0;
             function refreshSuggestedCode() {
                 const orderType = $('#order_type').val();
