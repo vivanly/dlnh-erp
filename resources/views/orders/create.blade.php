@@ -221,11 +221,21 @@
     <script src="{{ asset('js/mix-order-handler.js') }}"></script>
     <script>
         $(document).ready(function() {
+            console.log('Page ready, initializing form...');
+            
             // Define initRowAutocomplete FIRST before using it
             function initRowAutocomplete(tr) {
+                console.log('initRowAutocomplete called for:', tr);
                 const $tr = $(tr);
-                const $productSelect = $tr.find('select.product-select');  // Find select specifically, not div
+                const $productSelect = $tr.find('select.product-select');
+                console.log('Product select found:', $productSelect.length);
 
+                if ($productSelect.length === 0) {
+                    console.warn('No product-select found in row');
+                    return;
+                }
+
+                console.log('Calling autocompleteSelect on product select...');
                 $productSelect.autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn vị thuốc --',
@@ -259,6 +269,7 @@
                     $tr.find('.product-sku, .product-unit, .product-classification, .product-origin').val('');
                 });
 
+                console.log('Calling autocompleteSelect on ppcb select...');
                 $tr.find('select.ppcb-select').autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn PPCB --',
@@ -277,6 +288,7 @@
                 }).on('autocomplete:clear', function() {
                     $tr.find('.ppcb-code').val('');
                 });
+                console.log('autocompleteSelect initialized for row');
             }
 
             // Reset form on page load to clear any cached data
@@ -293,7 +305,10 @@
             
             // Initialize autocomplete for the first row
             if ($firstRow.length) {
+                console.log('Initializing autocomplete for first row');
                 initRowAutocomplete($firstRow[0]);
+            } else {
+                console.warn('No first row found in table');
             }
             
             let codeRequest = 0;
