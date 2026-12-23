@@ -42,7 +42,7 @@ window.MixOrderHandler = {
         }
 
         // For MIX orders, check the line_type
-        const lineType = $(tr).find('.line-type-select').val();
+        const lineType = $(tr).find('select.line-type-select').val();
         if (lineType === 'DLT') {
             return this.apiRawMaterialsUrl;
         } else {
@@ -58,13 +58,13 @@ window.MixOrderHandler = {
         }
 
         // For MIX orders, use the line_type
-        return $(tr).find('.line-type-select').val() || '';
+        return $(tr).find('select.line-type-select').val() || '';
     },
 
     // Update PPCB and line_type visibility based on line_type
     updateLineTypeVisibility(tr) {
-        const lineType = $(tr).find('.line-type-select').val();
-        const $ppcbSelect = $(tr).find('.ppcb-select');
+        const lineType = $(tr).find('select.line-type-select').val();
+        const $ppcbSelect = $(tr).find('select.ppcb-select');
         const $requireLabelCheckbox = $(tr).find('[name*="[require_label_printing]"]');
 
         if (lineType === 'DLT') {

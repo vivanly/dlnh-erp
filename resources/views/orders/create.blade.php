@@ -290,7 +290,7 @@
 
             function getEffectiveType($tr) {
                 const orderType = $('select[name=order_type]').val();
-                const lineType = $tr.find('.line-type-select').val();
+                const lineType = $tr.find('select.line-type-select').val();
                 return (orderType === 'MIX' && lineType) ? lineType : orderType;
             }
 
@@ -306,7 +306,7 @@
                     ajax: {
                         url: function() {
                             const orderType = $('select[name=order_type]').val();
-                            const lineType = $tr.find('.line-type-select').val();
+                            const lineType = $tr.find('select.line-type-select').val();
                             const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
                             return (effectiveType === 'DLT' ? '{{ route("api.raw-materials.search") }}' : '{{ route("api.products.search") }}');
                         },
@@ -314,7 +314,7 @@
                         delay: 100,
                         data: function(params) {
                             const orderType = $('select[name=order_type]').val();
-                            const lineType = $tr.find('.line-type-select').val();
+                            const lineType = $tr.find('select.line-type-select').val();
                             const effectiveType = (orderType === 'MIX' && lineType) ? lineType : orderType;
                             if (!effectiveType) return { q: '', order_type: '' };
                             return { q: params.term || '', order_type: effectiveType };
@@ -388,7 +388,7 @@
                     
                     initRowAutocomplete(tr);
                     // Trigger line_type change to update visibility
-                    $tr.find('.line-type-select').trigger('change');
+                    $tr.find('select.line-type-select').trigger('change');
                 });
             });
 

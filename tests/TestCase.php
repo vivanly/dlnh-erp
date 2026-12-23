@@ -8,6 +8,16 @@ abstract class TestCase extends BaseTestCase
 {
     protected $loadEnvironmentVariables = true;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Disable CSRF and session middleware globally for tests
+        $this->withoutMiddleware([
+            \App\Http\Middleware\VerifyCsrfToken::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+        ]);
+    }
+
     protected function assignVehicle(\App\Models\Order $order): \App\Models\DeliveryAssignment
     {
         return $order->deliveryAssignments()->create([
