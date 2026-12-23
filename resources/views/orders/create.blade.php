@@ -437,6 +437,15 @@
                 let trHtml = `
                     <tr>
                         <td class="py-2 px-1.5 text-center font-bold text-slate-700 stt"></td>
+                        <td class="py-2 px-1.5 line-type-cell hidden">
+                            <select name="items[${rowIndex}][line_type]" class="w-full text-xs line-type-select">
+                                <option value="">-- Chọn loại dòng --</option>
+                                <option value="DLT">DLT</option>
+                                <option value="DLSC">DLSC</option>
+                                <option value="VTCT">VTCT</option>
+                                <option value="TPCN">TPCN</option>
+                            </select>
+                        </td>
                         <td class="py-2 px-1.5">
                             <select name="items[${rowIndex}][item_id]" required class="w-full text-xs product-select">
                                 <option value="">-- Chọn vị thuốc --</option>
@@ -455,17 +464,11 @@
                             </select>
                         </td>
                         <td class="py-2 px-1.5 text-center"><input type="text" readonly class="w-full text-xs border-slate-200 bg-slate-50 text-slate-700 font-semibold rounded px-1 py-1 text-center font-mono ppcb-code"></td>
-                        <td class="py-2 px-1.5 line-type-cell hidden">
-                            <select name="items[${rowIndex}][line_type]" class="w-full text-xs line-type-select">
-                                <option value="">-- Chọn loại dòng --</option>
-                                <option value="DLT">DLT</option>
-                                <option value="DLSC">DLSC</option>
-                                <option value="VTCT">VTCT</option>
-                                <option value="TPCN">TPCN</option>
-                            </select>
-                        </td>
-                        <td class="py-2 px-1.5 label-print-cell hidden text-center">
-                            <input type="checkbox" name="items[${rowIndex}][require_label_printing]" class="form-check-input">
+                        <td class="py-2 px-1.5 label-print-cell hidden">
+                            <label class="flex items-center justify-center gap-1.5 cursor-pointer">
+                                <input type="checkbox" name="items[${rowIndex}][require_label_printing]" value="1" class="border-slate-300 text-blue-600 rounded focus:ring-blue-500">
+                                <span class="text-[10px] text-slate-700">In nhãn</span>
+                            </label>
                         </td>
                         <td class="py-2 px-1.5"><input type="text" name="items[${rowIndex}][notes]" placeholder="Ghi chú..." class="w-full text-xs font-medium border-slate-300 rounded px-1 py-1 focus:border-blue-500 focus:ring-blue-500"></td>
                         <td class="py-2 px-1.5 text-center">
