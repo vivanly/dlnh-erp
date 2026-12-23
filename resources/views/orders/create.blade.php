@@ -369,6 +369,21 @@
             $('select[name=order_type]').on('change', function () {
                 updateLabelPrintingVisibility();
                 MixOrderHandler.updateUIForMixOrder();
+                
+                // Clear all items and keep only the default row
+                const tbody = $('#itemsTable tbody');
+                const rows = tbody.find('tr');
+                if (rows.length > 1) {
+                    // Remove all rows except the first one
+                    rows.slice(1).remove();
+                }
+                
+                // Clear the first row
+                const $firstRow = rows.first();
+                $firstRow.find('select, input[type="text"], input[type="number"], input[type="checkbox"]').val('').prop('checked', false);
+                $firstRow.find('.product-sku, .product-unit, .product-classification, .product-origin, .ppcb-code').val('');
+                
+                // Reinitialize autocomplete for all remaining rows
                 $('#itemsTable tbody .ajax-autocomplete-clear').trigger('click');
                 $('#itemsTable tbody tr').each((i, tr) => {
                     // Reinitialize autocomplete for each row
