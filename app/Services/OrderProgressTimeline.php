@@ -49,19 +49,27 @@ class OrderProgressTimeline
             $add(
                 'material_issue',
                 'Kho xuất nguyên liệu',
-                (bool) $movement,
-                $movement?->created_at,
-                $issuedLines > 0 ? "Đã xuất cho {$issuedLines}/{$items->count()} dòng hàng" : null
+                (bool) $order->material_exported_at || (bool) $movement,
+                $order->material_exported_at ?? $movement?->created_at,
+                $order->material_exported_at
+                    ? 'Kho đã xuất đủ dược liệu; chờ Sản xuất xác nhận đóng gói.'
+                    : ($issuedLines > 0 ? "Đã xuất cho {$issuedLines}/{$items->count()} dòng hàng" : null)
             );
 
             if ($order->require_label_printing) {
+                $labelWorkflow = app(ManualLabelWorkflow::class);
+                $labelsDelivered = $items->isNotEmpty() && $items->every(
+                    fn ($item) => $labelWorkflow->labelsDelivered($item)
+                );
                 $add(
                     'label_printing',
-                    'In nhãn',
-                    (bool) $order->label_printed_at,
+                    'In và bàn giao nhãn',
+                    $labelsDelivered,
                     $order->label_printed_at,
-                    'Chờ in nhãn sau khi xuất nguyên liệu',
-                    true
+                    'In đủ số nhãn yêu cầu và ghi nhận bàn giao cho Kho.',
+                    true,
+                    false,
+                    (bool) $order->label_printed_at && ! $labelsDelivered
                 );
             }
         } else {
@@ -189,7 +197,7 @@ class OrderProgressTimeline
         $packingTimestamp = $order->current_packing_timestamp;
         $add(
             'warehouse_packaging',
-            $isRawMaterialOrder ? 'Kho đóng hàng DLT' : 'Sản xuất đóng hàng theo đơn',
+            $isRawMaterialOrder ? 'Sản xuất đóng gói DLT' : 'Sản xuất đóng hàng theo đơn',
             (bool) $packingTimestamp || $status === 'completed',
             $packingTimestamp
         );
@@ -255,12 +263,10 @@ class OrderProgressTimeline
     {
         return match ($order->status) {
             'draft', 'pending_sales_approval', 'sales_rejected' => 'sales_approval',
-            'pending_material_issue' => $order->order_type === 'DLT' 
-                ? (
-                    ! $order->require_label_printing || $order->label_printed_at 
-                        ? 'warehouse_packaging'
-                        : 'label_printing'
-                )
+            'pending_material_issue' => $order->order_type === 'DLT'
+                ? (! $order->material_exported_at
+                    ? 'material_issue'
+                    : ($order->require_label_printing && ! $order->label_printed_at ? 'label_printing' : 'warehouse_packaging'))
                 : 'warehouse_packaging',
             'pending_warehouse_check' => 'warehouse_stock',
             'pending_planning' => $this->makeupStage($productionOrders, $pendingPlans, $productionBatches),
@@ -307,6 +313,12 @@ class OrderProgressTimeline
 
     private function readyToShipStage(Order $order): string
     {
+        if ($order->order_type === 'DLT' && $order->require_label_printing) {
+            $labelWorkflow = app(ManualLabelWorkflow::class);
+            if ($order->items->isEmpty() || $order->items->contains(fn ($item) => ! $labelWorkflow->labelsDelivered($item))) {
+                return 'label_printing';
+            }
+        }
         if (! $order->current_packing_timestamp) {
             return 'warehouse_packaging';
         }

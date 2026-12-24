@@ -149,15 +149,15 @@ The MIX order implementation allows users to create single orders containing mul
 
 ✅ **Atomic dispatch logic**
 - Order.isMixOrderComplete() validates all lines
-- DLT: material_export AND (optional label_print) AND pack
-- Other: material_export AND pack
+- DLT: Warehouse export AND (if required) full label print/handoff AND Production packaging
+- Other MIX lines: their required stock workflow AND Production packaging
 - Dispatch only when all complete
 
 ✅ **Backward compatibility**
-- Old order types (DLT, DLSC, VTCT, etc.) unaffected
+- Non-DLT legacy order types remain unchanged
+- Standalone DLT now follows the same export/label handoff/Production packaging flow as MIX DLT lines
 - New fields nullable/defaulted
 - Helper methods use getEffectiveLineType()
-- Non-MIX orders follow old logic
 
 ### Technical Requirements Met
 
@@ -256,12 +256,12 @@ Should show: `Tests: 10 passed`
 - ✅ Model helpers & business logic
 - ✅ UI form elements
 
-### Integration Tasks (Next Phase)
-- ⏳ Warehouse export workflow updates (per-line tracking)
-- ⏳ Label printing workflow updates (DLT-only logic)
-- ⏳ Packing confirmation UI (per-line status display)
-- ⏳ Vehicle dispatch validation (isMixOrderComplete check)
-- ⏳ Full end-to-end workflow testing
+### Integration Tasks
+- ✅ Warehouse export workflow records per-line DLT status and reserves material lots.
+- ✅ Label printing records per-line status for eligible DLT lines.
+- ✅ Packing confirmation updates per-line packing status.
+- ✅ Delivery and fleet assignment enforce `isMixOrderComplete()`.
+- ✅ End-to-end coverage: `tests/Feature/MixOrderWorkflowIntegrationTest.php` (10 tests, 111 assertions).
 
 ### Not In Scope (Design Decision)
 - Replicating old hybrid types (DLVTCT, DLVT) - MIX is better

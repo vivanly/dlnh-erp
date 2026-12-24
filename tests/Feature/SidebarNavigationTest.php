@@ -30,8 +30,8 @@ class SidebarNavigationTest extends TestCase
 
         foreach ([
             ['material-lots.temporary-storage', '', 'Kho'],
-            ['qc.material-lots.index', '?type=raw_material', 'Kiểm tra chất lượng (QC)'],
-            ['qc.material-lots.index', '?type=ingredient', 'Kiểm tra chất lượng (QC)'],
+            ['qc.material-lots.index', '?type=raw_material', 'QC'],
+            ['qc.material-lots.index', '?type=ingredient', 'QC'],
             ['qc.material-lots.index', '?type=raw_material&menu=warehouse', 'Kho'],
             ['qc.material-lots.index', '?type=ingredient&menu=warehouse', 'Kho'],
             ['purchase-orders.index', '?status=pending', 'Ban Giám Đốc'],

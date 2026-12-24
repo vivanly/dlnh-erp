@@ -259,11 +259,149 @@ class NotificationBellTest extends TestCase
     {
         $this->order('pending_material_issue');
         $warehouse = $this->user('KHO');
-        $this->assertNotContains('Đơn dược liệu thô cần đóng hàng', $this->labels($warehouse));
+        $this->assertNotContains('Đơn DLT chờ xuất kho', $this->labels($warehouse));
 
         Order::where('status', 'pending_material_issue')->update(['order_type' => 'DLT']);
         $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
-        $this->assertSame(1, $items->firstWhere('label', 'Đơn dược liệu thô cần đóng hàng')['count']);
+        $this->assertSame(1, $items->firstWhere('label', 'Đơn DLT chờ xuất kho')['count']);
+    }
+
+    public function test_dlt_and_mix_dlt_label_notifications_reach_only_authorized_printers(): void
+    {
+        $customer = Customer::create(['code' => 'MIX-DLT-NOTIFY-CUST', 'name' => 'Customer', 'type' => 'Retail']);
+        $rawMaterial = RawMaterial::create(['name' => 'Notification herb', 'sku' => 'MIX-NOTIFY-RAW', 'slug' => 'mix-notify-raw', 'unit' => 'kg']);
+        $dltOrder = Order::create([
+            'order_code' => 'DLT-LABEL-NOTIFY-001',
+            'customer_id' => $customer->id,
+            'order_type' => 'DLT',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'ready_to_ship',
+            'sales_approved_at' => now(),
+            'require_label_printing' => true,
+            'material_exported_at' => now(),
+        ]);
+        OrderItem::create([
+            'order_id' => $dltOrder->id,
+            'raw_material_id' => $rawMaterial->id,
+            'quantity' => 1,
+            'require_label_printing' => true,
+            'required_label_count' => 1,
+            'material_export_status' => 'exported',
+            'material_exported_at' => now(),
+            'label_print_status' => 'pending',
+        ]);
+        $order = Order::create([
+            'order_code' => 'MIX-DLT-NOTIFY-001',
+            'customer_id' => $customer->id,
+            'order_type' => 'MIX',
+            'order_date' => today(),
+            'delivery_date' => today()->addDays(3),
+            'province_city' => 'Hà Nội',
+            'status' => 'pending_warehouse_check',
+            'sales_approved_at' => now(),
+        ]);
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'raw_material_id' => $rawMaterial->id,
+            'quantity' => 2,
+            'line_type' => 'DLT',
+            'require_label_printing' => true,
+            'required_label_count' => 2,
+            'material_export_status' => 'pending',
+            'label_print_status' => 'pending',
+        ]);
+        $warehouse = $this->user('KHO');
+        $printer = User::factory()->create(['can_print_labels' => true]);
+        $sales = User::factory()->create(['role' => 'sales', 'can_print_labels' => false]);
+
+        $warehouseNotice = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'))
+            ->firstWhere('label', 'Dược liệu thô đơn MIX chờ xuất kho');
+        $this->assertSame(1, $warehouseNotice['count']);
+        $this->assertSame(route('warehouse.material-issues'), $warehouseNotice['url']);
+        $this->assertSame(1, collect($this->actingAs($printer)->getJson(route('notifications.summary'))->assertOk()->json('items'))
+            ->firstWhere('label', 'Đơn DLT / dòng DLT MIX chờ in và giao nhãn')['count']);
+        $this->assertNotContains('Dược liệu thô đơn MIX chờ xuất kho', $this->labels($sales));
+        $this->actingAs($sales)->get(route('manual-labels.create'))->assertForbidden();
+        $this->actingAs($sales)->get(route('manual-labels.pending'))->assertForbidden();
+        $this->actingAs($sales)->post(route('orders.mark-label-printed', $dltOrder))->assertForbidden();
+        $this->actingAs($printer)->get(route('orders.show', $dltOrder))->assertOk()
+            ->assertSee(route('manual-labels.create'), false);
+        $this->actingAs($printer)->get(route('manual-labels.pending'))->assertOk()
+            ->assertSee('DLT-LABEL-NOTIFY-001')
+            ->assertSee('Notification herb')
+            ->assertSee('0 / 1 đã in')
+            ->assertSee('Số lượng nhãn cần in')
+            ->assertSee('In nhãn (còn 1)');
+
+        $item->update(['material_export_status' => 'exported']);
+        $this->assertNotContains('Dược liệu thô đơn MIX chờ xuất kho', $this->labels($warehouse));
+        $printerNotice = collect($this->actingAs($printer)->getJson(route('notifications.summary'))->assertOk()->json('items'))
+            ->firstWhere('label', 'Đơn DLT / dòng DLT MIX chờ in và giao nhãn');
+        $this->assertSame(2, $printerNotice['count']);
+        $this->assertSame(route('manual-labels.pending'), $printerNotice['url']);
+        $this->actingAs($printer)->get(route('manual-labels.pending'))->assertOk()
+            ->assertSee('DLT-LABEL-NOTIFY-001')
+            ->assertSee('MIX-DLT-NOTIFY-001')
+            ->assertSee('Notification herb')
+            ->assertSee('In nhãn (còn 2)')
+            ->assertSee('QCĐG / khối lượng nhãn')
+            ->assertSee('Tiêu chuẩn chất lượng')
+            ->assertSee('Bảo quản');
+
+        $this->actingAs($printer)->post(route('orders.mark-label-printed', $dltOrder))->assertSessionHas('error');
+        $dltItem = $dltOrder->items()->firstOrFail();
+        $pendingPrintRoute = route('manual-labels.pending.print', [$dltOrder, $dltItem]);
+        $this->actingAs($printer)->post($pendingPrintRoute, [
+            'labels' => [$dltItem->id => [
+                'label_type' => 'dl_n',
+                'batch' => 'DLT-LOT',
+                'net_weight' => '0 kg',
+                'copies_count' => 1,
+            ]],
+        ])->assertSessionHasErrors("labels.{$dltItem->id}.net_weight");
+        $dltPrintResponse = $this->actingAs($printer)->post($pendingPrintRoute, [
+            'labels' => [$dltItem->id => [
+                'label_type' => 'dl_n',
+                'batch' => 'DLT-LOT',
+                'net_weight' => '500 g',
+                'copies_count' => 1,
+                'standard' => 'STD-DLT',
+                'storage' => 'Bảo quản nơi khô ráo',
+            ]],
+        ]);
+        $dltPrintResponse->assertOk()->assertSee('500 G')->assertSee('STD-DLT')->assertSee('Bảo quản nơi khô ráo');
+        $dltPrint = \App\Models\ManualLabelPrint::where('order_id', $dltOrder->id)->firstOrFail();
+        $this->assertSame('500 G', $dltPrint->net_weight);
+        $this->assertSame('STD-DLT', $dltPrint->standard);
+        $this->assertSame('Bảo quản nơi khô ráo', $dltPrint->storage);
+        $this->actingAs($printer)->get(route('manual-labels.pending'))->assertOk()
+            ->assertSee('1 / 1 đã in')
+            ->assertSee('Ghi nhận / xem bàn giao');
+        $this->actingAs($printer)->post(route('manual-labels.deliver', $dltPrint), [
+            'quantity' => 1,
+            'received_by' => 'Kho',
+        ])->assertRedirect();
+        $this->assertSame(1, collect($this->actingAs($printer)->getJson(route('notifications.summary'))->assertOk()->json('items'))
+            ->firstWhere('label', 'Đơn DLT / dòng DLT MIX chờ in và giao nhãn')['count']);
+        $mixPrintResponse = $this->actingAs($printer)->post(route('manual-labels.pending.print', [$order, $item]), [
+            'labels' => [$item->id => [
+                'label_type' => 'dl_n',
+                'batch' => 'MIX-LOT',
+                'net_weight' => '1 kg',
+                'copies_count' => 2,
+                'standard' => 'STD-MIX',
+                'storage' => 'Bảo quản kín',
+            ]],
+        ]);
+        $mixPrintResponse->assertOk();
+        $mixPrint = \App\Models\ManualLabelPrint::where('order_id', $order->id)->firstOrFail();
+        $this->actingAs($printer)->post(route('manual-labels.deliver', $mixPrint), [
+            'quantity' => 2,
+            'received_by' => 'Kho',
+        ])->assertRedirect();
+        $this->assertNotContains('Đơn DLT / dòng DLT MIX chờ in và giao nhãn', $this->labels($printer));
     }
 
     public function test_orders_waiting_for_labels_do_not_create_legacy_notifications(): void

@@ -138,7 +138,7 @@ class ProductionLabelWorkflowTest extends TestCase
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 2],
         ])->assertRedirect()->assertSessionHas('success');
-        $this->assertSame(2, $requestLine->fresh()->packagings()->sum('quantity'));
+        $this->assertEquals(2.0, (float) $requestLine->fresh()->packagings()->sum('quantity'));
 
         $this->post(route('production.packaging.confirm', $productionOrder), [
             'counts' => [$requestLine->id => 5],
@@ -217,7 +217,7 @@ class ProductionLabelWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('production_orders', [
             'id' => $productionOrder->id,
-            'status' => 'production_reported',
+            'status' => 'completed',
             'packaging_loss_quantity' => 0,
         ]);
     }

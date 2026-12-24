@@ -401,11 +401,10 @@ class ProductionWarehouseFlowTest extends TestCase
         $this->actingAs($productionUser)
             ->get(route('production.output-reports.index'))
             ->assertOk()
-            ->assertSee(route('production.output-reports.show', $productionOrder), false);
+            ->assertDontSee(route('production.output-reports.show', $productionOrder), false);
         $this->actingAs($productionUser)
             ->get(route('production.output-reports.show', $productionOrder))
-            ->assertOk()
-            ->assertSee('reported_returned_materials['.$firstAllocation->id.']', false);
+            ->assertRedirect(route('production.work-orders.show', $productionOrder));
 
         $this->actingAs($productionUser)
             ->post(route('production-orders.label-requests.store', $productionOrder), [
@@ -551,6 +550,11 @@ class ProductionWarehouseFlowTest extends TestCase
                 ->assertRedirect();
             $this->actingAs($qcUser)
                 ->post(route('qc.production-batches.approve', $batch))
+                ->assertRedirect()
+                ->assertSessionHas('success');
+
+            $this->actingAs($qaUser)
+                ->post(route('qa.production-batches.release', $batch))
                 ->assertRedirect()
                 ->assertSessionHas('success');
         }

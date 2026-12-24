@@ -35,7 +35,13 @@ class SalesOrderPlanner
                 throw new DomainException('Đơn hàng không có sản phẩm để hoạch định.');
             }
 
-            $orderItemIds = $lockedOrder->items->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $planningItems = $lockedOrder->isMixOrder()
+                ? $lockedOrder->items->reject(fn (OrderItem $item) => $item->line_type === 'DLT')
+                : $lockedOrder->items;
+            if ($planningItems->isEmpty()) {
+                throw new DomainException('Đơn hàng không có sản phẩm để hoạch định.');
+            }
+            $orderItemIds = $planningItems->pluck('id')->map(fn ($id) => (int) $id)->all();
             $selectedItemIds = $selectedItemIds === null
                 ? null
                 : array_values(array_unique(array_map('intval', $selectedItemIds)));
@@ -52,7 +58,7 @@ class SalesOrderPlanner
 
             $hasProductionShortage = false;
 
-            foreach ($lockedOrder->items as $item) {
+            foreach ($planningItems as $item) {
                 if ($selectedItemIds !== null && ! in_array((int) $item->id, $selectedItemIds, true)) {
                     continue;
                 }
@@ -186,7 +192,7 @@ class SalesOrderPlanner
             ->where('status', 'pending_planning')
             ->get()
             ->filter(function (Order $order) use ($activePlanned): bool {
-                return $order->items->contains(fn (OrderItem $item) => $this->unplannedMakeupQuantity(
+                return $order->items->contains(fn (OrderItem $item) => ! ($order->isMixOrder() && $item->line_type === 'DLT') && $this->unplannedMakeupQuantity(
                     $item,
                     (float) ($activePlanned[$item->id] ?? 0),
                 ) > 0.0001);
@@ -232,7 +238,10 @@ class SalesOrderPlanner
             }
 
             $order->load(['items.lotAllocations.finishedBatch', 'items.lotAllocations.supplierBatch']);
-            $allItemsReady = $order->items->isNotEmpty() && $order->items->every(function (OrderItem $item) {
+            $planningItems = $order->isMixOrder()
+                ? $order->items->reject(fn (OrderItem $item) => $item->line_type === 'DLT')
+                : $order->items;
+            $allItemsReady = $planningItems->isNotEmpty() && $planningItems->every(function (OrderItem $item) {
                 $allocations = $item->lotAllocations->where('status', 'reserved');
                 $allocatedQuantity = $allocations->sum(fn ($allocation) => max(
                     0,

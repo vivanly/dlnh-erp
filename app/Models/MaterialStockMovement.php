@@ -95,9 +95,48 @@ class MaterialStockMovement extends Model
 
     public static function saleableRawMaterialLots(int $id, bool $lock = false)
     {
-        return static::lotBalances('raw_material', $id, true, $lock)
+        return static::availableRawMaterialLots($id, $lock)
             ->filter(fn ($lot) => ! $lot->exp_date || substr((string) $lot->exp_date, 0, 10) >= today()->toDateString())
             ->values();
+    }
+
+    public static function availableRawMaterialLots(int $id, bool $lock = false, ?int $exceptItemId = null)
+    {
+        $lots = static::lotBalances('raw_material', $id, false, $lock);
+        $reservations = OrderItem::query()
+            ->where('raw_material_id', $id)
+            ->where('line_type', 'DLT')
+            ->where('material_export_status', 'exported')
+            ->where(fn ($query) => $query->whereNull('actual_quantity')->orWhereColumn('actual_quantity', '<', 'quantity'))
+            ->whereHas('order', fn ($query) => $query->where('order_type', 'MIX')->whereNotIn('status', ['cancelled', 'completed']))
+            ->when($exceptItemId !== null, fn ($query) => $query->whereKeyNot($exceptItemId))
+            ->when($lock, fn ($query) => $query->lockForUpdate())
+            ->get();
+
+        foreach ($reservations as $item) {
+            $reservedLots = $item->raw_material_packed_lots;
+            if (! is_array($reservedLots) || ! $reservedLots || (float) $item->actual_quantity !== 0.0) {
+                throw new \DomainException('Thông tin giữ lô dược liệu của đơn MIX không hợp lệ.');
+            }
+            $total = 0.0;
+            foreach ($reservedLots as $row) {
+                if (! is_array($row) || ! array_key_exists('batch', $row) || ! is_string($row['batch'])
+                    || ! isset($row['quantity']) || ! is_numeric($row['quantity']) || (float) $row['quantity'] <= 0) {
+                    throw new \DomainException('Thông tin giữ lô dược liệu của đơn MIX không hợp lệ.');
+                }
+                $lot = $lots->first(fn ($candidate) => $candidate->batch === $row['batch']);
+                if (! $lot) {
+                    throw new \DomainException('Không tìm thấy lô dược liệu đang được giữ cho đơn MIX.');
+                }
+                $lot->balance = round($lot->balance - (float) $row['quantity'], 4);
+                $total += (float) $row['quantity'];
+            }
+            if (round($total - (float) $item->quantity, 4) !== 0.0) {
+                throw new \DomainException('Số lượng giữ lô dược liệu của đơn MIX không khớp số lượng đơn.');
+            }
+        }
+
+        return $lots->filter(fn ($lot) => $lot->balance > 0)->values();
     }
 
     public static function lotBalance(string $type, int $id, ?string $batch, bool $lock = false): float

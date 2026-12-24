@@ -373,11 +373,11 @@ class WarehouseStockAdjustmentTest extends TestCase
 
         $this->actingAs($warehouse)->get(route('warehouse.stock', ['product' => 'không khớp']))
             ->assertOk()
-            ->assertDontSee('Hao hụt theo phiếu điều chỉnh kho');
+            ->assertDontSee('LOSS-LOT');
         $this->actingAs($warehouse)->get(route('warehouse.material-stock', ['type' => 'raw_material', 'search' => 'LOSS-RAW']))
             ->assertOk()
             ->assertSee('LOSS-LOT')
-            ->assertSee('hao hụt 6,00');
+            ->assertSee('6,00 Kg');
 
         $adjustment = WarehouseStockAdjustment::orderBy('id')->firstOrFail();
         $this->actingAs($warehouse)->post(route('warehouse.stock-adjustments.cancel', $adjustment), [
@@ -386,7 +386,7 @@ class WarehouseStockAdjustmentTest extends TestCase
 
         $this->actingAs($warehouse)->get(route('warehouse.stock'))
             ->assertOk()
-            ->assertDontSee('Hao hụt theo phiếu điều chỉnh kho');
+            ->assertDontSee('LOSS-LOT');
     }
 
     public function test_product_lot_rows_show_net_adjustment_loss_including_depleted_lots(): void
@@ -452,7 +452,7 @@ class WarehouseStockAdjustmentTest extends TestCase
             ->assertOk()
             ->assertSee('data-stock-product-details', false)
             ->assertSee('id="stock-product-details-dialog"', false)
-            ->assertDontSee('Hao hụt theo phiếu điều chỉnh kho');
+            ->assertDontSee('LOSS-SUPPLIER');
         $this->actingAs($warehouse)->get(route('warehouse.stock.product', ['product' => $product->id, 'modal' => 1]))
             ->assertOk()
             ->assertViewIs('warehouse.partials.stock-product-details')

@@ -114,7 +114,7 @@ class ManualLabelPrintTest extends TestCase
         $user = User::factory()->create(['role' => 'production', 'can_print_labels' => true]);
         $this->actingAs($user)->get(route('manual-labels.orders.create'))->assertOk()
             ->assertSeeInOrder(['Tên hàng *', 'Số lô *', 'NSX', 'HSD', 'QCĐG * (KG)', 'Số lượng * (KG)', 'Mẫu nhãn *'])
-            ->assertDontSee('Import Excel');
+            ->assertDontSee(route('manual-labels.orders.import.form'), false);
     }
 
     public function test_manage_orders_and_products_crud(): void

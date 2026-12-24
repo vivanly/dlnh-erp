@@ -11,10 +11,9 @@ abstract class TestCase extends BaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        // Disable CSRF and session middleware globally for tests
+        // Disable CSRF middleware globally for tests
         $this->withoutMiddleware([
             \App\Http\Middleware\VerifyCsrfToken::class,
-            \Illuminate\Session\Middleware\StartSession::class,
         ]);
     }
 

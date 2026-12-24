@@ -26,6 +26,12 @@ class RawMaterialFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withMiddleware(\Illuminate\Session\Middleware\StartSession::class);
+    }
+
     private function itUser(): User
     {
         $department = Department::firstOrCreate(['code' => 'IT'], ['name' => 'IT']);
@@ -41,6 +47,8 @@ class RawMaterialFlowTest extends TestCase
     private function assignAndShipRawOrder(User $warehouse, Order $order): void
     {
         $planning = User::factory()->create(['role' => 'planning']);
+        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order))
+            ->assertSessionHas('success');
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
             'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế', 'scheduled_date' => today()->toDateString(),
         ])->assertSessionHas('success');
@@ -232,7 +240,7 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame('sensory_inspection', $lot->fresh()->qc_failure_stage);
         $this->assertSame(0, $lot->fresh()->inspections()->where('inspection_stage', 'laboratory_inspection')->count());
         $this->assertSame(0.0, MaterialStockMovement::balance('raw_material', $raw->id));
-        $this->actingAs($user)->get(route('purchase-orders.show', $order))->assertOk()->assertSee('Không đạt 150.00');
+        $this->actingAs($user)->get(route('purchase-orders.show', $order))->assertOk()->assertSee('Không đạt 150,00');
         $this->actingAs($user)->post(route('supplier-returns.store', $item), [
             'material_lot_id' => $lot->id, 'quantity' => 150, 'reason' => 'Không đạt',
         ])->assertSessionHas('error');
@@ -532,7 +540,7 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($user)->get(route('warehouse.material-stock', ['type' => 'raw_material', 'search' => 'DLT-RETURN']))
             ->assertOk()
             ->assertSeeInOrder(['Đã nhập', 'Nhập lại từ SX thừa', 'Đã xuất'])
-            ->assertSeeInOrder(['10.00 Kg', '2.00 Kg', '3.00 Kg', '9.00 Kg'])
+            ->assertSeeInOrder(['10,00 Kg', '2,00 Kg', '3,00 Kg', '9,00 Kg'])
             ->assertDontSee('20 biến động gần nhất');
     }
 
@@ -623,11 +631,11 @@ class RawMaterialFlowTest extends TestCase
     public function test_herbal_sales_order_still_uses_products_and_legacy_payload(): void
     {
         $user = $this->itUser();
-        $product = Product::create(['name' => 'SP', 'slug' => 'sp-x', 'sku' => 'SPX', 'unit' => 'Kg']);
+        $product = Product::create(['name' => 'SP', 'slug' => 'sp-x', 'sku' => 'SPX', 'unit' => 'Kg', 'classification' => 'DLSC']);
         $customer = Customer::create(['code' => 'KH2', 'name' => 'KH', 'type' => 'Retail']);
 
         $this->actingAs($user)->post(route('orders.store'), [
-            'order_code' => 'DL' . today()->format('ym') . '0001', 'customer_id' => $customer->id, 'order_type' => 'DL',
+            'order_code' => 'DLSC' . today()->format('ym') . '0001', 'customer_id' => $customer->id, 'order_type' => 'DLSC',
             'sales_approver_id' => $this->salesApprover()->id,
             'order_date' => today()->toDateString(), 'delivery_date' => today()->addDay()->toDateString(), 'province_city' => 'HN',
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
@@ -721,10 +729,10 @@ class RawMaterialFlowTest extends TestCase
         $rows = $xpath->query('//tr[@data-return-item-id="'.$item->id.'"]');
         $this->assertCount(1, $rows);
         $cells = $xpath->query('./td', $rows->item(0));
-        $this->assertSame('0.00 Kg', trim($cells->item(3)->textContent));
-        $this->assertSame('200.00 Kg', trim($cells->item(4)->textContent));
-        $this->assertSame('150.00 Kg', trim($cells->item(5)->textContent));
-        $this->assertSame('50.00 Kg', trim($cells->item(6)->textContent));
+        $this->assertSame('0,00 Kg', trim($cells->item(3)->textContent));
+        $this->assertSame('200,00 Kg', trim($cells->item(4)->textContent));
+        $this->assertSame('150,00 Kg', trim($cells->item(5)->textContent));
+        $this->assertSame('50,00 Kg', trim($cells->item(6)->textContent));
         $this->assertCount(1, $xpath->query('//button[@data-open-return-dialog="return-item-'.$item->id.'"]'));
         $this->assertCount(1, $xpath->query('//button[@data-open-return-dialog="return-item-'.$otherItem->id.'"]'));
         $this->assertCount(1, $xpath->query('//dialog[@id="return-item-'.$item->id.'"]//*[@data-return-order-id="'.$first->id.'"]'));
@@ -888,7 +896,7 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($viewer)->get(route('warehouse.material-lots.ready'))
             ->assertOk()
             ->assertSee('GROUP-A')
-            ->assertDontSee('name="lot_ids[]"', false)
+            ->assertDontSee('<input type="checkbox" name="lot_ids[]"', false)
             ->assertDontSee($route, false);
         $this->actingAs($viewer)->post($route, ['lot_ids' => [$first->id]])->assertForbidden();
         $this->actingAs($warehouse)->post($route, [])->assertSessionHasErrors('lot_ids');
@@ -1547,7 +1555,7 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(4.0, MaterialStockMovement::lotBalance('raw_material', $raw->id, 'TODAY-LOT'));
     }
 
-    public function test_packed_raw_material_is_rechecked_before_shipping_and_can_be_repacked(): void
+    public function test_raw_material_export_requires_production_packaging_before_shipping(): void
     {
         $warehouse = $this->itUser();
         $planning = User::factory()->create(['role' => 'planning']);
@@ -1566,6 +1574,12 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(5.0, MaterialStockMovement::balance('raw_material', $raw->id));
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
             'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế', 'scheduled_date' => today()->toDateString(),
+        ])->assertSessionHas('error');
+        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order))->assertSessionHas('success');
+        $this->assertNotNull($order->fresh()->production_packaged_at);
+        $this->assertNull($order->fresh()->warehouse_packed_at);
+        $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
+            'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế', 'scheduled_date' => today()->toDateString(),
         ])->assertSessionHas('success');
         MaterialStockMovement::create([
             'material_type' => 'raw_material', 'material_id' => $raw->id, 'movement_type' => 'ISSUE_PRODUCTION',
@@ -1576,11 +1590,13 @@ class RawMaterialFlowTest extends TestCase
         $this->assertSame(4.0, MaterialStockMovement::balance('raw_material', $raw->id));
         $this->assertNull($order->deliveryAssignments()->sole()->shipped_at);
         $this->actingAs($warehouse)->post(route('warehouse.material-issues.reopen-packing', $order))->assertSessionHas('error');
-        $this->actingAs($planning)->delete(route('delivery-planning.unassign', $order->deliveryAssignments()->sole()))->assertSessionHas('success');
-        $this->actingAs($warehouse)->post(route('warehouse.material-issues.reopen-packing', $order))->assertSessionHas('success');
-        $this->assertSame('pending_material_issue', $order->fresh()->status);
-        $this->assertNull($item->fresh()->raw_material_packed_lots);
-        $this->actingAs($warehouse)->post(route('warehouse.material-issues.issue', $order))->assertSessionHas('error');
+        MaterialStockMovement::create([
+            'material_type' => 'raw_material', 'material_id' => $raw->id, 'movement_type' => 'RECEIVE_PURCHASE',
+            'direction' => 'in', 'quantity' => 1, 'batch_number' => 'LOT-A',
+        ]);
+        $this->actingAs($warehouse)->post(route('warehouse.sales-orders.ship', $order))->assertSessionHas('success');
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertSame(5.0, (float) $item->fresh()->actual_quantity);
     }
 
     public function test_warehouse_production_issue_list_loads(): void

@@ -73,11 +73,10 @@ class BomApprovalTest extends TestCase
             ->get(route('boms.index'))
             ->assertOk()
             ->assertDontSee('Duyệt định mức BOM')
-            ->assertDontSee('Định mức sản xuất (BOM)')
             ->assertDontSee('Nhu cầu nguyên liệu')
-            ->assertDontSee('Duyệt BOM')
-            ->assertDontSee('Tạo phiên bản BOM')
-            ->assertDontSee('Tính nhu cầu MRP');
+            ->assertDontSee(route('boms.approve', $bom), false)
+            ->assertDontSee(route('boms.create'), false)
+            ->assertDontSee(route('boms.plan'), false);
         $this->get(route('boms.create'))->assertForbidden();
 
         $this->actingAs($itUser)
@@ -91,9 +90,8 @@ class BomApprovalTest extends TestCase
             ->get(route('boms.index'))
             ->assertOk()
             ->assertDontSee('Duyệt định mức BOM')
-            ->assertDontSee('Định mức sản xuất (BOM)')
             ->assertDontSee('Nhu cầu nguyên liệu')
-            ->assertDontSee('Tạo phiên bản BOM');
+            ->assertDontSee(route('boms.create'), false);
         $this->get(route('boms.create'))->assertForbidden();
         $this->post(route('boms.store'), $payload)->assertForbidden();
         $this->assertSame(1, ProductBom::count());

@@ -176,9 +176,21 @@ class OrderController extends Controller
                 if ($lockedOrder->items()->count() === 0) {
                     throw new DomainException('Không thể duyệt đơn hàng chưa có dòng sản phẩm.');
                 }
+                if ($lockedOrder->isMixOrder()) {
+                    foreach ($lockedOrder->items()->with('product')->get() as $item) {
+                        if (! in_array($item->line_type, ['DLT', 'DLSC', 'VTCT', 'TPCN'], true)
+                            || ($item->line_type === 'DLT' && (! $item->raw_material_id || $item->product_id || $item->ppcb_id))
+                            || ($item->line_type !== 'DLT' && (! $item->product || $item->raw_material_id || $item->require_label_printing
+                                || Product::classificationCode((string) $item->product->classification) !== $item->line_type))) {
+                            throw new DomainException('Loại hàng hoặc thông tin dòng MIX không còn hợp lệ.');
+                        }
+                    }
+                }
 
+                $onlyRawMix = $lockedOrder->isMixOrder()
+                    && ! $lockedOrder->items()->where(fn ($query) => $query->whereNull('line_type')->orWhere('line_type', '!=', 'DLT'))->exists();
                 $lockedOrder->update([
-                    'status' => $lockedOrder->order_type === 'DLT' ? 'pending_material_issue' : 'pending_warehouse_check',
+                    'status' => $lockedOrder->order_type === 'DLT' ? 'pending_material_issue' : ($onlyRawMix ? 'ready_to_ship' : 'pending_warehouse_check'),
                     'sales_approved_at' => now(),
                     'sales_approved_by' => auth()->id(),
                     'sales_rejection_reason' => null,
@@ -190,7 +202,9 @@ class OrderController extends Controller
 
         return back()->with('success', $order->order_type === 'DLT'
             ? 'Đã duyệt đơn dược liệu thô; đơn được chuyển sang Kho xuất hàng.'
-            : 'Đã duyệt '.$order->sales_channel_label.'; đơn được chuyển sang Kho xác nhận tồn.');
+            : ($order->isMixOrder()
+                ? 'Đã duyệt đơn MIX; các dòng được chuyển tới công đoạn tương ứng.'
+                : 'Đã duyệt '.$order->sales_channel_label.'; đơn được chuyển sang Kho xác nhận tồn.'));
     }
 
     public function submitSalesOrder(Order $order)
@@ -335,6 +349,10 @@ class OrderController extends Controller
             return back()->with('error', 'Đơn đã vào giai đoạn sản xuất/giao hàng hoặc đã kết thúc, không thể điều chỉnh bằng luồng này.');
         }
 
+        if ($validated['request_type'] === 'adjust'
+            && $order->isMixOrder()) {
+            return back()->with('error', 'Chưa thể điều chỉnh đơn MIX đã duyệt bằng chức năng này.');
+        }
         if ($validated['request_type'] === 'adjust'
             && $order->items()->whereHas('lotAllocations', fn ($query) => $query->where('status', 'reserved'))->exists()) {
             return back()->with('error', 'Đơn đã giữ lô/kho. Hãy giải phóng hàng giữ trước khi điều chỉnh số lượng.');
@@ -500,6 +518,9 @@ class OrderController extends Controller
                         'qa_confirmed_at' => null,
                     ]);
                 } else {
+                    if ($order->isMixOrder()) {
+                        throw new DomainException('Chưa thể điều chỉnh đơn MIX đã duyệt bằng chức năng này.');
+                    }
                     if ($order->items()->whereHas('lotAllocations', fn ($query) => $query->where('status', 'reserved'))->exists()) {
                         throw new DomainException('Đơn đã giữ lô/kho. Hãy giải phóng hàng giữ trước khi điều chỉnh số lượng.');
                     }
@@ -887,6 +908,10 @@ class OrderController extends Controller
     private function validateMixedOrderItems(array $items, string $orderType, string $itemIdKey): void
     {
         $allowedClassifications = match ($orderType) {
+            'DLSC' => ['DLSC'],
+            'VTCT' => ['VTCT'],
+            'TCT' => ['TCT'],
+            'TPCN' => ['TPCN'],
             default => null,
         };
         if ($allowedClassifications === null) {
@@ -1014,34 +1039,7 @@ class OrderController extends Controller
             if ($isMixOrder) {
                 // MIX order: each item has its own line_type, require_label_printing, etc.
                 foreach ($validated['items'] as $itemData) {
-                    $lineType = $itemData['line_type'];
-                    $itemId = $itemData['item_id'];
-                    $requireLabelPrinting = $itemData['require_label_printing'] ?? false;
-                    unset($itemData['item_id'], $itemData['line_type']);
-
-                    // Validate product/material type matches line_type
-                    if ($lineType === 'DLT') {
-                        // DLT line must reference raw material
-                        if (!RawMaterial::where('id', $itemId)->exists()) {
-                            throw new DomainException("Nguyên liệu ID {$itemId} không tồn tại");
-                        }
-                        $order->items()->create($itemData + [
-                            'line_type' => $lineType,
-                            'raw_material_id' => $itemId,
-                            'ppcb_id' => null, // DLT lines never have PPCB
-                            'require_label_printing' => $requireLabelPrinting,
-                        ]);
-                    } else {
-                        // DLSC/VTCT/TPCN lines must reference product
-                        if (!Product::where('id', $itemId)->exists()) {
-                            throw new DomainException("Sản phẩm ID {$itemId} không tồn tại");
-                        }
-                        $order->items()->create($itemData + [
-                            'line_type' => $lineType,
-                            'product_id' => $itemId,
-                            'require_label_printing' => false, // Non-DLT lines don't use label printing
-                        ]);
-                    }
+                    $order->items()->create($this->mixItemPayload($itemData));
                 }
             } else {
                 // Non-MIX order: use original logic
@@ -1078,6 +1076,23 @@ class OrderController extends Controller
         }
     }
 
+    private function mixItemPayload(array $item): array
+    {
+        $isRaw = $item['line_type'] === 'DLT';
+
+        return [
+            'line_type' => $item['line_type'],
+            'raw_material_id' => $isRaw ? $item['item_id'] : null,
+            'product_id' => $isRaw ? null : $item['item_id'],
+            'quantity' => $item['quantity'],
+            'packaging_spec' => $item['packaging_spec'] ?? null,
+            'finished_quantity' => $item['finished_quantity'] ?? null,
+            'ppcb_id' => $isRaw ? null : ($item['ppcb_id'] ?? null),
+            'require_label_printing' => $isRaw && (bool) ($item['require_label_printing'] ?? false),
+            'notes' => $item['notes'] ?? null,
+        ];
+    }
+
     private function validateMixOrderItems(array $items): void
     {
         // Validate each item's line_type matches its resource type
@@ -1098,7 +1113,8 @@ class OrderController extends Controller
                 }
             } else {
                 // DLSC/VTCT/TPCN lines must reference product
-                if (!Product::where('id', $itemId)->exists()) {
+                $product = Product::find($itemId);
+                if (! $product || Product::classificationCode((string) $product->classification) !== $lineType) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
                         "items.{$index}.item_id" => "Sản phẩm ID {$itemId} không tồn tại hoặc không phù hợp với loại dòng {$lineType}",
                     ]);
@@ -1123,6 +1139,7 @@ class OrderController extends Controller
             'items.product',
             'items.rawMaterial',
             'items.ppcb',
+            'items.manualLabelPrints.deliveries',
             'items.lotAllocations.supplierBatch',
             'items.lotAllocations.finishedBatch',
             'items.makeupPlanDemands.line.plan.approver',
@@ -1161,7 +1178,7 @@ class OrderController extends Controller
      */
     public function edit($id)
     {
-        $order = Order::with('items.product', 'customer', 'items.ppcb', 'items.lotAllocations', 'salesApprover')->findOrFail($id);
+        $order = Order::with('items.product', 'items.rawMaterial', 'customer', 'items.ppcb', 'items.lotAllocations', 'salesApprover')->findOrFail($id);
         if ($order->order_type === 'DLT') {
             return redirect()->route('orders.show', $order->id)->with('error', 'Đơn dược liệu thô chưa hỗ trợ chỉnh sửa; hãy xóa và tạo lại đơn.');
         }
@@ -1182,6 +1199,27 @@ class OrderController extends Controller
         $ppcbList = Ppcb::all();
         $salesApprovers = $this->salesApproverOptions();
 
+        if ($order->isMixOrder()) {
+            if (! in_array($order->status, ['draft', 'sales_rejected'], true)) {
+                return redirect()->route('orders.show', $order->id)->with('error', 'Chỉ có thể sửa đơn MIX ở trạng thái nháp hoặc bị từ chối.');
+            }
+            $editItems = old('items', $order->items->map(fn ($item) => [
+                'id' => $item->id, 'line_type' => $item->line_type,
+                'item_id' => $item->raw_material_id ?? $item->product_id,
+                'quantity' => $item->quantity, 'packaging_spec' => $item->packaging_spec,
+                'finished_quantity' => $item->finished_quantity, 'ppcb_id' => $item->ppcb_id,
+                'require_label_printing' => $item->require_label_printing, 'notes' => $item->notes,
+            ])->all());
+            foreach ($editItems as &$editItem) {
+                $editItem['catalog'] = ($editItem['line_type'] ?? '') === 'DLT'
+                    ? RawMaterial::find($editItem['item_id'] ?? null)
+                    : Product::find($editItem['item_id'] ?? null);
+            }
+            unset($editItem);
+            $editCustomer = Customer::find(old('customer_id', $order->customer_id));
+            return view('orders.edit-mix', compact('order', 'ppcbList', 'salesApprovers', 'editItems', 'editCustomer'));
+        }
+
         return view('orders.edit', compact('order', 'ppcbList', 'salesApprovers'));
     }
 
@@ -1193,6 +1231,12 @@ class OrderController extends Controller
         $order = Order::findOrFail($id);
         if ($order->order_type === 'DLT') {
             return redirect()->route('orders.show', $order->id)->with('error', 'Đơn dược liệu thô chưa hỗ trợ chỉnh sửa; hãy xóa và tạo lại đơn.');
+        }
+        if ($order->isMixOrder()) {
+            return $this->updateMixOrder($request, $order);
+        }
+        if ($request->input('order_type') === 'MIX') {
+            return redirect()->route('orders.show', $order->id)->with('error', 'Chưa thể chỉnh sửa hoặc chuyển sang đơn MIX; chức năng này đang được hoàn thiện.');
         }
         if ($order->isEditLockedAfterProgress()) {
             return redirect()->route('orders.show', $order->id)->with('error', 'Đơn đã chuyển sang công đoạn tiếp theo, không thể chỉnh sửa.');
@@ -1318,6 +1362,86 @@ class OrderController extends Controller
     /**
      * Remove the specified resource from storage.
      */
+    private function updateMixOrder(Request $request, Order $order)
+    {
+        $user = auth()->user();
+        abort_unless($user && ((method_exists($user, 'isSalesDepartment') && $user->isSalesDepartment()) || $this->isItOrAdmin($user)), 403);
+        if (! in_array($order->status, ['draft', 'sales_rejected'], true) || $order->sales_approved_at) {
+            return redirect()->route('orders.show', $order)->with('error', 'Chỉ có thể sửa đơn MIX ở trạng thái nháp hoặc bị từ chối.');
+        }
+
+        $validated = $request->validate([
+            'order_code' => ['required', 'string', 'unique:orders,order_code,'.$order->id],
+            'order_type' => ['required', 'in:MIX'],
+            'customer_id' => ['required', 'exists:customers,id'],
+            'sales_approver_id' => ['required', 'integer', 'exists:users,id'],
+            'order_date' => ['required', 'date'],
+            'delivery_date' => ['required', 'date'],
+            'province_city' => ['required', 'string'],
+            'contact_person' => ['nullable', 'string', 'max:255'],
+            'notes' => ['nullable', 'string'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.id' => ['nullable', 'integer', 'distinct'],
+            'items.*.line_type' => ['required', 'in:DLT,DLSC,VTCT,TPCN'],
+            'items.*.item_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'numeric', 'min:0.01'],
+            'items.*.packaging_spec' => ['nullable', 'string', 'max:255'],
+            'items.*.finished_quantity' => ['nullable', 'numeric', 'min:0'],
+            'items.*.ppcb_id' => ['nullable', 'exists:ppcb,id'],
+            'items.*.require_label_printing' => ['nullable', 'boolean'],
+            'items.*.notes' => ['nullable', 'string', 'max:500'],
+        ]);
+        if ((int) $validated['customer_id'] !== (int) $order->customer_id
+            && ! Customer::whereKey($validated['customer_id'])->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['customer_id' => 'Không thể chuyển đơn sang khách hàng đang không hoạt động.']);
+        }
+        $prefix = 'MIX'.Carbon::parse($validated['order_date'])->format('ym');
+        if (! preg_match('/^'.preg_quote($prefix, '/').'[0-9]{4,}$/', $validated['order_code'])) {
+            throw ValidationException::withMessages(['order_code' => 'Mã đơn phải đúng loại đơn và tháng nhận đơn.']);
+        }
+        $this->validateMixOrderItems($validated['items']);
+        [$approver, $channel] = $this->resolveSalesApprover($validated);
+
+        try {
+            DB::transaction(function () use ($order, $validated, $approver, $channel) {
+                $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if (! $locked->isMixOrder() || ! in_array($locked->status, ['draft', 'sales_rejected'], true) || $locked->sales_approved_at) {
+                    throw new DomainException('Đơn không còn ở trạng thái có thể chỉnh sửa.');
+                }
+                $existing = $locked->items()->lockForUpdate()->get()->keyBy('id');
+                $ids = collect($validated['items'])->pluck('id')->filter()->map(fn ($id) => (int) $id);
+                if ($ids->diff($existing->keys())->isNotEmpty()) {
+                    throw new DomainException('Dòng hàng không thuộc đơn MIX này.');
+                }
+                foreach ($existing->except($ids->all()) as $removed) {
+                    if ($removed->labelPrints()->exists()) {
+                        throw new DomainException('Không thể xóa dòng đã có lịch sử in nhãn.');
+                    }
+                    $removed->delete();
+                }
+                foreach ($validated['items'] as $item) {
+                    $payload = $this->mixItemPayload($item);
+                    if (! empty($item['id'])) {
+                        $existing->get((int) $item['id'])->update($payload);
+                    } else {
+                        $locked->items()->create($payload);
+                    }
+                }
+                $locked->update([
+                    'order_code' => $validated['order_code'], 'customer_id' => $validated['customer_id'],
+                    'sales_approver_id' => $approver->id, 'sales_channel' => $channel,
+                    'order_date' => $validated['order_date'], 'delivery_date' => $validated['delivery_date'],
+                    'province_city' => $validated['province_city'], 'contact_person' => $validated['contact_person'] ?? null,
+                    'notes' => $validated['notes'] ?? null,
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->withInput()->with('error', $exception->getMessage());
+        }
+
+        return redirect()->route('orders.show', $order)->with('success', 'Đã cập nhật đơn MIX.');
+    }
+
     public function destroy(string $id)
     {
         $order = Order::findOrFail($id);
@@ -1352,28 +1476,29 @@ class OrderController extends Controller
         }
     }
 
-    public function markLabelPrinted(Order $order)
+    public function markLabelPrinted(Request $request, Order $order)
     {
         abort_unless(auth()->user(), 403);
+        abort_unless(auth()->user()->canPrintLabels(), 403);
+        if ($order->isMixOrder()) {
+            $validated = $request->validate(['item_id' => ['required', 'integer']]);
+            $item = $order->items()->whereKey($validated['item_id'])->first();
+            abort_unless($item && $item->line_type === 'DLT' && $item->require_label_printing, 404);
+            if (! app(\App\Services\ManualLabelWorkflow::class)->labelsPrinted($item)) {
+                return back()->with('error', 'Chưa ghi nhận đủ số nhãn đã in cho dòng DLT.');
+            }
+
+            return back()->with('success', 'Số nhãn in đã được đối soát từ sổ in tay.');
+        }
         abort_unless($order->order_type === 'DLT', 404);
         abort_unless($order->require_label_printing, 404);
-
-        try {
-            DB::transaction(function () use ($order) {
-                $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
-                
-                abort_unless($lockedOrder->order_type === 'DLT', 404);
-                abort_unless($lockedOrder->require_label_printing, 404);
-                abort_unless($lockedOrder->label_printed_at === null, 400, 'Nhãn đã được đánh dấu in hoàn tất trước đó.');
-
-                $lockedOrder->update(['label_printed_at' => now()]);
-            });
-
-            return back()->with('success', 'Đã đánh dấu in nhãn hoàn tất.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $e) {
-            return back()->with('error', $e->getMessage());
-        } catch (\Exception $e) {
-            return back()->with('error', 'Không thể đánh dấu in nhãn: '.$e->getMessage());
+        $unprintedItem = $order->items()->where('require_label_printing', true)
+            ->where('label_print_status', '!=', 'printed')
+            ->first();
+        if ($unprintedItem) {
+            return back()->with('error', 'Chưa ghi nhận đủ số nhãn đã in cho tất cả dòng DLT.');
         }
+
+        return back()->with('success', 'Số nhãn in đã được đối soát từ sổ in tay.');
     }
 }

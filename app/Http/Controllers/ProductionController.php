@@ -161,9 +161,24 @@ class ProductionController extends Controller
 
     public function salesOrderPackingQueue(Request $request)
     {
-        $orders = Order::with(['customer', 'items.product', 'items.lotAllocations.supplierBatch', 'items.lotAllocations.finishedBatch'])
-            ->awaitingShipment()
-            ->where('order_type', '!=', 'DLT')
+        $orders = Order::with([
+            'customer',
+            'items.product',
+            'items.rawMaterial',
+            'items.manualLabelPrints.deliveries',
+            'items.lotAllocations.supplierBatch',
+            'items.lotAllocations.finishedBatch',
+        ])
+            ->where(function ($query) {
+                $query->where(fn ($query) => $query->awaitingShipment()->where('order_type', '!=', 'DLT'))
+                    ->orWhere(fn ($query) => $query->where('order_type', 'MIX')
+                        ->whereNotNull('sales_approved_at')
+                        ->whereNotIn('status', ['cancelled', 'completed'])
+                        ->whereHas('items', fn ($query) => $query->where('production_packing_status', 'pending')))
+                    ->orWhere(fn ($query) => $query->where('order_type', 'DLT')
+                        ->where('status', 'ready_to_ship')
+                        ->whereNotNull('material_exported_at'));
+            })
             ->whereNull('production_packaged_at')
             ->whereNull('warehouse_packed_at')
             ->when($request->filled('search'), function ($query) use ($request) {
@@ -180,6 +195,10 @@ class ProductionController extends Controller
             ->withQueryString();
 
         $canConfirmPacking = $this->userCanWorkInProduction();
+        $labelWorkflow = app(\App\Services\ManualLabelWorkflow::class);
+        $orders->getCollection()->each(fn (Order $order) => $order->items->each(
+            fn (OrderItem $item) => $item->setAttribute('label_delivery_complete', $labelWorkflow->labelsDelivered($item))
+        ));
 
         return view('production.sales-order-packings', compact('orders', 'canConfirmPacking'));
     }
@@ -187,6 +206,13 @@ class ProductionController extends Controller
     public function confirmSalesOrderPacking(Request $request, Order $order)
     {
         abort_unless($this->userCanWorkInProduction(), 403);
+
+        if ($order->isMixOrder()) {
+            return $this->confirmMixOrderItemPacking($request, $order);
+        }
+        if ($order->order_type === 'DLT') {
+            return $this->confirmDltOrderPacking($order);
+        }
 
         $order->load('items');
         $validated = $request->validate([
@@ -254,6 +280,114 @@ class ProductionController extends Controller
 
         return redirect()->route('production.sales-orders.packing')
             ->with('success', 'Đã xác nhận đóng hàng theo đơn. Đơn đã chuyển sang Kế hoạch phân bổ xe.');
+    }
+
+    private function confirmDltOrderPacking(Order $order)
+    {
+        try {
+            DB::transaction(function () use ($order) {
+                $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if ($lockedOrder->order_type !== 'DLT' || $lockedOrder->status !== 'ready_to_ship'
+                    || ! $lockedOrder->material_exported_at || $lockedOrder->production_packaged_at
+                    || $lockedOrder->warehouse_confirmed_at || $lockedOrder->warehouse_packed_at) {
+                    throw new DomainException('Đơn DLT chưa xuất đủ nguyên liệu hoặc không còn chờ Sản xuất đóng gói.');
+                }
+
+                $items = $lockedOrder->items()->with('rawMaterial')->lockForUpdate()->get();
+                if ($items->isEmpty()) {
+                    throw new DomainException('Đơn DLT chưa có dòng nguyên liệu để đóng gói.');
+                }
+
+                $labelWorkflow = app(\App\Services\ManualLabelWorkflow::class);
+                foreach ($items as $item) {
+                    $remaining = round((float) $item->quantity - (float) $item->actual_quantity, 4);
+                    $lots = $item->raw_material_packed_lots;
+                    if ($item->material_export_status !== 'exported' || $remaining <= 0
+                        || ! is_array($lots) || ! $lots || abs(collect($lots)->sum('quantity') - $remaining) > 0.0001) {
+                        throw new DomainException('Đơn DLT còn dòng chưa xuất đủ nguyên liệu theo lô.');
+                    }
+                    if ($lockedOrder->require_label_printing && ! $item->require_label_printing) {
+                        throw new DomainException('Đơn DLT yêu cầu in nhãn nhưng còn dòng chưa được cấu hình đối soát nhãn.');
+                    }
+                    if (! $labelWorkflow->labelsDelivered($item)) {
+                        throw new DomainException('Chưa in và bàn giao đủ số nhãn yêu cầu cho dược liệu.');
+                    }
+
+                    $item->update([
+                        'packed_quantity' => $remaining,
+                        'production_packing_status' => 'packed',
+                        'production_packed_at' => now(),
+                    ]);
+                }
+
+                $lockedOrder->update([
+                    'production_packaged_at' => now(),
+                    'production_packaged_by' => auth()->id(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->withErrors(['items' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('production.sales-orders.packing')
+            ->with('success', 'Đã xác nhận đóng gói đơn DLT. Đơn chờ Kế hoạch phân bổ xe.');
+    }
+
+    private function confirmMixOrderItemPacking(Request $request, Order $order)
+    {
+        $validated = $request->validate(['item_id' => ['required', 'integer']]);
+
+        try {
+            DB::transaction(function () use ($order, $validated) {
+                $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if (! $locked->isMixOrder() || ! $locked->sales_approved_at
+                    || in_array($locked->status, ['cancelled', 'completed'], true)
+                    || $locked->production_packaged_at || $locked->warehouse_confirmed_at) {
+                    throw new DomainException('Đơn không còn chờ đóng hàng.');
+                }
+                $item = $locked->items()->whereKey($validated['item_id'])->with('lotAllocations')->lockForUpdate()->first();
+                if (! $item || $item->production_packing_status !== 'pending') {
+                    throw new DomainException('Dòng hàng không còn chờ đóng hàng.');
+                }
+                $remaining = round((float) $item->quantity - (float) $item->actual_quantity, 4);
+                if ($remaining <= 0) {
+                    throw new DomainException('Dòng hàng không còn số lượng cần đóng.');
+                }
+
+                if ($item->line_type === 'DLT') {
+                    if ($item->material_export_status !== 'exported'
+                        || ! app(\App\Services\ManualLabelWorkflow::class)->labelsDelivered($item)) {
+                        throw new DomainException('Dòng dược liệu chưa xuất nguyên liệu hoặc chưa in và bàn giao đủ nhãn.');
+                    }
+                    $lots = $item->raw_material_packed_lots;
+                    if (! is_array($lots) || ! $lots || abs(collect($lots)->sum('quantity') - $remaining) > 0.0001) {
+                        throw new DomainException('Dòng dược liệu thiếu thông tin lô đã giữ.');
+                    }
+                } elseif (in_array($item->line_type, ['DLSC', 'VTCT', 'TPCN'], true)) {
+                    $reserved = $item->lotAllocations->where('status', 'reserved')
+                        ->sum(fn ($allocation) => max(0, (float) $allocation->reserved_quantity - (float) $allocation->shipped_quantity));
+                    if ($locked->status !== 'ready_to_ship' || ! $locked->qa_confirmed_at || $reserved + 0.0001 < $remaining) {
+                        throw new DomainException('Dòng sản phẩm chưa đủ hàng hoặc chưa hoàn tất kiểm tra chất lượng.');
+                    }
+                } else {
+                    throw new DomainException('Loại hàng của dòng MIX không hợp lệ.');
+                }
+
+                $item->update([
+                    'packed_quantity' => $remaining,
+                    'material_export_status' => $item->line_type === 'DLT' ? 'exported' : 'skipped',
+                    'production_packing_status' => 'packed',
+                    'production_packed_at' => now(),
+                ]);
+                if ($locked->status === 'ready_to_ship' && $locked->hasRequiredShipmentApproval() && $locked->isMixOrderComplete()) {
+                    $locked->update(['production_packaged_at' => now(), 'production_packaged_by' => auth()->id()]);
+                }
+            });
+        } catch (DomainException $exception) {
+            return back()->withErrors(['items' => $exception->getMessage()]);
+        }
+
+        return back()->with('success', 'Đã xác nhận đóng hàng cho dòng MIX.');
     }
 
     public function showOutputReport(ProductionOrder $productionOrder)
@@ -1074,7 +1208,10 @@ class ProductionController extends Controller
                 if (!$catalogItem) {
                     continue;
                 }
-                foreach (\App\Models\MaterialStockMovement::lotBalances($pair->material_type, (int) $pair->material_id) as $lot) {
+                $lots = $pair->material_type === 'raw_material'
+                    ? \App\Models\MaterialStockMovement::availableRawMaterialLots((int) $pair->material_id)
+                    : \App\Models\MaterialStockMovement::lotBalances($pair->material_type, (int) $pair->material_id);
+                foreach ($lots as $lot) {
                     $materialLots->push((object) [
                         'type' => $pair->material_type,
                         'id' => $pair->material_id,
@@ -1489,9 +1626,12 @@ class ProductionController extends Controller
                     if (!$catalogItem) {
                         throw new DomainException('Có nguyên liệu/phụ liệu được chọn không tồn tại.');
                     }
-                    $lotBalance = $row['type'] !== 'raw_material' && $row['material_lot_id']
+                    $lotBalance = $row['type'] === 'raw_material'
+                        ? (float) \App\Models\MaterialStockMovement::availableRawMaterialLots($row['id'], true)
+                            ->first(fn ($lot) => $lot->batch === $row['batch'])?->balance
+                        : ($row['material_lot_id']
                         ? \App\Models\MaterialStockMovement::layerBalance($row['type'], $row['id'], $row['material_lot_id'], true)
-                        : \App\Models\MaterialStockMovement::lotBalance($row['type'], $row['id'], $row['batch'], true);
+                        : \App\Models\MaterialStockMovement::lotBalance($row['type'], $row['id'], $row['batch'], true));
                     if (round($lotBalance - $row['quantity'], 4) < 0) {
                         $layerLabel = $row['type'] === 'raw_material'
                             ? 'Lô ' . $row['batch']

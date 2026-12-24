@@ -1,6 +1,6 @@
 # Hướng dẫn sử dụng DLNH ERP
 
-**Tài liệu thao tác theo vai trò · Phiên bản 1.8 · Rà soát luồng theo code ngày 18/12/2026**
+**Tài liệu thao tác theo vai trò · Phiên bản 1.9 · Rà soát luồng theo code ngày 24/12/2026**
 
 Tài liệu này mô tả cách sử dụng các màn hình nghiệp vụ đang có trong ứng dụng: chuẩn bị danh mục, mua hàng, nhận hàng, kiểm soát chất lượng, bán hàng, lập kế hoạch, sản xuất, nhập kho, giao hàng, điều chỉnh tồn và truy xuất. Tên menu, nút và trường được đối chiếu với giao diện, routes và xử lý hiện tại.
 
@@ -247,6 +247,15 @@ Trong chi tiết phiếu nhận sản phẩm mua ngoài, chọn **In phiếu** �
 3. Kho chọn các lô NCC còn hạn và số lượng đủ cho từng dòng, rồi xác nhận đóng hàng. Tồn cũ chưa ghi hạn dùng vẫn được hiển thị và cần đối chiếu hồ sơ. Đóng hàng chưa giữ hay trừ tồn.
 4. Sau khi đóng hàng, Kế hoạch phân bổ xe. Kho mở **Đóng gói và xuất hàng**, kiểm tra lô và xe rồi xác nhận gửi; hệ thống kiểm tra lại hạn dùng, số lượng tồn và chỉ trừ tồn khi gửi đủ đơn.
 5. Nếu lô không còn đủ tồn hoặc hết hạn, Kho chưa thể gửi. Kế hoạch hủy xe chưa gửi, sau đó Kho chọn **Đóng lại hàng** để chọn lô khác. Kinh doanh/Thầu xác nhận khách nhận hàng, theo dõi và khóa đơn sau khi Kho gửi.
+
+### 6.6. Đơn hỗn hợp MIX (Kinh doanh, Kho, người in nhãn và Sản xuất)
+
+1. Khi lập đơn, chọn **MIX · Đơn Hỗn Hợp (DLT + DLSC + VTCT + TPCN)**. Thêm từng dòng, chọn đúng **Loại dòng** và mặt hàng tương ứng. Dòng DLT lấy từ danh mục dược liệu thô, không dùng PPCB; các dòng DLSC, VTCT và TPCN chọn thành phẩm và PPCB theo biểu mẫu. Chỉ đánh dấu **Yêu cầu in nhãn** cho dòng DLT cần nhãn.
+2. Gửi đơn duyệt như đơn bán thông thường. Sau khi được duyệt, Kho xử lý từng loại dòng: với DLT, mở hàng đợi xuất DLT đơn bán, chọn lô nguyên liệu và số lượng, rồi nhập **Số nhãn cần in** nếu dòng yêu cầu nhãn trước khi xác nhận xuất. Với dòng thành phẩm, Kho xác nhận tồn và chọn lô theo luồng kiểm tra tồn đơn bán.
+3. Người được cấp quyền in nhãn mở hàng đợi **Đơn DLT / MIX DLT chờ in và bàn giao nhãn** từ thông báo công việc. In theo dòng đơn, đối chiếu sản phẩm/lô và số lượng nhãn yêu cầu; mỗi lần in ghi số bản thực in. Bàn giao nhãn cho Sản xuất và ghi nhận bàn giao trong lịch sử in. Nếu còn thiếu số bản in hoặc bàn giao, đơn chưa đủ điều kiện đóng gói.
+4. Sản xuất mở **Xác nhận đóng hàng theo đơn** và xác nhận đóng từng dòng MIX đủ điều kiện. Dòng DLT chỉ có thể đóng sau khi Kho xuất nguyên liệu và, nếu có yêu cầu, đủ nhãn đã in và bàn giao. Dòng thành phẩm cần Kho xác nhận tồn. Kiểm tra số lượng từng dòng trước khi xác nhận.
+5. Kế hoạch chỉ phân xe khi mọi dòng đã hoàn tất công đoạn bắt buộc. Kho kiểm tra đơn, lô và xe tại **Đóng gói và xuất hàng**, rồi xác nhận gửi khi hàng thực tế rời kho; tồn chỉ bị trừ ở bước gửi hàng. Đơn MIX có nhiều dòng nên theo dõi tiến độ từng dòng trên chi tiết đơn.
+6. Đơn DLT độc lập cũng theo chuỗi xuất DLT → in/bàn giao nhãn nếu được yêu cầu → Sản xuất xác nhận đóng gói → phân xe và Kho xác nhận gửi. Đơn thành phẩm không phải DLT tiếp tục dùng luồng kiểm tra tồn và đóng gói hiện có.
 
 ## 7. BOM, MRP và duyệt kế hoạch
 

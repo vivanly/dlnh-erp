@@ -84,12 +84,14 @@ class ProductionBatchAssignmentTest extends TestCase
         $this->actingAs($it)->get(route('production-orders.show', $order))
             ->assertOk()->assertDontSee('name="batch_number"', false)
             ->assertDontSee('name="actual_quantity"', false)
-            ->assertDontSee('Lập phiếu xuất và trừ kho');
+            ->assertDontSee(route('production-orders.issue-materials', $order), false);
         $this->actingAs($it)->get(route('qa.production-batch-assignments.show', $order))
             ->assertOk()->assertSee('name="batch_number"', false)
-            ->assertDontSee('Lập phiếu xuất và trừ kho')->assertDontSee('name="actual_quantity"', false);
+            ->assertDontSee(route('production-orders.issue-materials', $order), false)
+            ->assertDontSee('name="actual_quantity"', false);
         $this->actingAs($warehouse)->get(route('warehouse.production-issues.show', $order))
-            ->assertOk()->assertSee('Chờ QA gán số lô thành phẩm hợp lệ')->assertDontSee('Lập phiếu xuất và trừ kho');
+            ->assertOk()->assertSee('Chờ QA gán số lô thành phẩm hợp lệ')
+            ->assertDontSee(route('production-orders.issue-materials', $order), false);
         $this->actingAs($warehouse)->post(route('production-orders.assign-batch-number', $order), ['batch_number' => 'MENU-LOT'])
             ->assertForbidden();
         $this->actingAs($qa)->post(route('production-orders.assign-batch-number', $order), ['batch_number' => 'MENU-LOT'])
@@ -107,13 +109,14 @@ class ProductionBatchAssignmentTest extends TestCase
         $this->actingAs($it)->get(route('production.work-orders.show', $order))
             ->assertOk()->assertSee(route('production.output-reports.show', $order), false)
             ->assertDontSee('name="actual_quantity"', false)
-            ->assertDontSee('Lập phiếu xuất và trừ kho')->assertDontSee('name="batch_number"', false);
+            ->assertDontSee(route('production-orders.issue-materials', $order), false)
+            ->assertDontSee('name="batch_number"', false);
         $this->actingAs($it)->get(route('production.output-reports.show', $order))
             ->assertOk()->assertSee('name="actual_quantity"', false);
         $this->actingAs($qa)->get(route('production.work-orders.show', $order))
             ->assertOk()->assertDontSee('name="actual_quantity"', false);
         $this->actingAs($qa)->get(route('production.output-reports.show', $order))
-            ->assertRedirect(route('production.work-orders.show', $order));
+            ->assertOk()->assertDontSee('name="actual_quantity"', false);
         $this->actingAs($production)->post(route('production-orders.confirm-completion', $order), [])
             ->assertForbidden();
 
@@ -227,7 +230,7 @@ class ProductionBatchAssignmentTest extends TestCase
             ->post(route('production-orders.report-output', $productionOrder), [
                 'actual_quantity' => 3.5,
             ])
-            ->assertRedirect(route('production.work-orders.show', $productionOrder))
+            ->assertRedirect(route('production.output-reports.index'))
             ->assertSessionHas('success');
 
         $batch->refresh();

@@ -38,6 +38,73 @@
                             </div>
                             <span class="text-slate-600">Hẹn giao {{ $order->delivery_date ? date('d/m/Y', strtotime($order->delivery_date)) : '---' }}</span>
                         </div>
+                        @if($order->isMixOrder())
+                            <div class="overflow-x-auto">
+                                <table class="w-full border-collapse text-left text-xs">
+                                    <thead class="bg-slate-50 text-[10px] uppercase text-slate-600"><tr>
+                                        <th class="p-2">Loại / hàng</th>
+                                        <th class="p-2">Tiến độ</th>
+                                        <th class="p-2 text-right">Số lượng</th>
+                                        <th class="p-2">Đóng hàng</th>
+                                    </tr></thead>
+                                    <tbody class="divide-y divide-slate-200">
+                                        @foreach($order->items as $item)
+                                            @php
+                                                $printedCopies = $item->manualLabelPrints->sum('copies_count');
+                                                $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
+                                                $canPackItem = $item->line_type !== 'DLT'
+                                                    || ($item->material_export_status === 'exported' && $item->label_delivery_complete);
+                                            @endphp
+                                            <tr>
+                                                <td class="p-2 font-semibold">{{ $item->line_type }} · {{ $item->catalogItem->name ?? '---' }}</td>
+                                                <td class="p-2">
+                                                    @if($item->line_type === 'DLT')
+                                                        Kho: {{ $item->material_export_status === 'exported' ? 'Đã xuất' : 'Chưa xuất' }} · Nhãn:
+                                                        {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }} ·
+                                                    @else
+                                                        {{ $order->status === 'ready_to_ship' && $order->qa_confirmed_at ? 'Đã kiểm tra' : 'Đang xử lý' }} ·
+                                                    @endif
+                                                    {{ $item->production_packing_status === 'packed' ? 'Đã đóng' : 'Chưa đóng' }}
+                                                </td>
+                                                <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
+                                                <td class="p-2">
+                                                    @if($canConfirmPacking && $canPackItem && $item->production_packing_status === 'pending')
+                                                        <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}">
+                                                            @csrf
+                                                            <input type="hidden" name="item_id" value="{{ $item->id }}">
+                                                            <button class="bg-emerald-700 px-3 py-1 font-bold text-white">Xác nhận đóng</button>
+                                                        </form>
+                                                    @endif
+                                                </td>
+                                            </tr>
+                                        @endforeach
+                                    </tbody>
+                                </table>
+                            </div>
+                        @elseif($order->order_type === 'DLT')
+                            @php
+                                $canPackDltOrder = $order->material_exported_at && $order->items->isNotEmpty()
+                                    && $order->items->every(fn ($item) => $item->material_export_status === 'exported' && $item->label_delivery_complete);
+                            @endphp
+                            <div class="space-y-2 p-3 text-xs">
+                                @foreach($order->items as $item)
+                                    @php
+                                        $printedCopies = $item->manualLabelPrints->sum('copies_count');
+                                        $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
+                                    @endphp
+                                    <div>{{ $item->rawMaterial->name ?? '---' }} · {{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->rawMaterial->unit ?? '' }} ·
+                                        Nhãn: {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }}</div>
+                                @endforeach
+                                @if($canConfirmPacking && $canPackDltOrder)
+                                    <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" data-confirm="{{ 'Xác nhận đã đóng gói đơn DLT '.$order->order_code.' và chuyển đơn cho Kế hoạch phân bổ xe?' }}">
+                                        @csrf
+                                        <button class="bg-emerald-700 px-3 py-1 font-bold text-white">Xác nhận đóng gói đơn DLT</button>
+                                    </form>
+                                @else
+                                    <span class="text-amber-700">Chờ Kho xuất đủ nguyên liệu và bàn giao đủ nhãn (nếu có).</span>
+                                @endif
+                            </div>
+                        @else
                         @if($canConfirmPacking)
                             <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" data-confirm="{{ 'Xác nhận số lượng đã đóng theo đơn '.$order->order_code.' và chuyển đơn cho Kế hoạch phân bổ xe?' }}">
                                 @csrf
@@ -100,6 +167,7 @@
                             </div>
                         @if($canConfirmPacking)
                             </form>
+                        @endif
                         @endif
                     </section>
                 @empty

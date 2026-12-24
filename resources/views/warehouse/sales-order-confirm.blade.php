@@ -2,7 +2,7 @@
     <x-slot name="header">
         <div class="flex items-center justify-between gap-3">
             <div>
-                <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">{{ $isPackedForShipment ? 'Xác nhận gửi hàng' : ($order->order_type === 'DLT' ? 'Kho đóng hàng DLT' : 'Chờ Sản xuất đóng hàng') }}</h2>
+                <h2 class="font-bold text-sm text-slate-800 uppercase tracking-wide">{{ $isPackedForShipment ? 'Xác nhận gửi hàng' : ($order->order_type === 'DLT' ? 'Chờ Sản xuất đóng gói DLT' : 'Chờ Sản xuất đóng hàng') }}</h2>
                 <p class="mt-1 text-xs text-slate-500">Đơn {{ $order->order_code }} · {{ $order->customer->name ?? '---' }}</p>
             </div>
             <a href="{{ route('warehouse.sales-orders') }}" class="px-3 py-1.5 bg-slate-200 text-slate-700 text-xs font-bold uppercase hover:bg-slate-300">Quay lại</a>
@@ -41,7 +41,7 @@
                     · Lái xe: {{ $openAssignment->driver_label }}{{ $openAssignment->driver_phone ? ' · '.$openAssignment->driver_phone : '' }}
                     · Ngày giao: {{ $openAssignment->scheduled_date->format('d/m/Y') }}
                 @else
-                    <span class="font-semibold text-rose-700">{{ $isPackedForShipment ? 'Chưa phân bổ xe sau lần đóng hàng này' : ($order->order_type === 'DLT' ? 'Kế hoạch điều xe sau khi Kho đóng hàng DLT' : 'Kế hoạch điều xe sau khi Sản xuất xác nhận đóng hàng') }}</span>
+                    <span class="font-semibold text-rose-700">{{ $isPackedForShipment ? 'Chưa phân bổ xe sau lần đóng hàng này' : ($order->order_type === 'DLT' ? 'Kế hoạch điều xe sau khi Sản xuất đóng gói DLT' : 'Kế hoạch điều xe sau khi Sản xuất xác nhận đóng hàng') }}</span>
                 @endif
             </div>
 
@@ -69,7 +69,7 @@
                                     <tr>
                                         <td class="p-2.5">
                                             {{ $item->catalog_item->name ?? 'Sản phẩm' }}
-                                            @if($order->order_type === 'DLT')
+                                            @if($order->order_type === 'DLT' || ($order->isMixOrder() && $item->line_type === 'DLT'))
                                                 @foreach($item->raw_material_packed_lots ?? [] as $lot)
                                                     <span class="block text-slate-500">Lô {{ $lot['batch'] ?: '---' }} · {{ \App\Support\QuantityFormatter::format($lot['quantity']) }}</span>
                                                 @endforeach
@@ -82,12 +82,6 @@
                         </table>
                     </div>
                     @if($canManageWarehouse)
-                    @if($order->order_type === 'DLT')
-                    <form method="POST" action="{{ route('warehouse.material-issues.reopen-packing', $order) }}" class="px-3 pt-3" data-confirm="Mở lại đơn để chọn lô và đóng hàng?">
-                        @csrf
-                        <button type="submit" class="px-3 py-1.5 border border-slate-300 text-xs font-bold">Đóng lại hàng</button>
-                    </form>
-                    @endif
                     <form method="POST" action="{{ route('warehouse.sales-orders.ship', $order) }}" class="p-3 border-t border-slate-200 flex justify-end">
                         @csrf
                         <button type="submit" @disabled($shipmentBlockers) class="px-4 py-2 bg-emerald-600 text-white text-xs font-bold uppercase hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-400" data-confirm="{{ 'Xác nhận đơn hàng đã gửi đi? Hệ thống sẽ trừ tồn kho.' }}">Xác nhận đã gửi hàng</button>
@@ -101,8 +95,7 @@
                 </div>
             @else
                 <div class="border border-slate-300 bg-white p-3 text-xs text-slate-600">
-                    Đơn dược liệu thô được đóng theo lô nguyên liệu tại
-                    <a href="{{ route('warehouse.material-issues') }}" class="font-semibold text-blue-700 underline">Kho → Đóng hàng DLT</a>.
+                    Kho đã xuất dược liệu. Đơn đang chờ Sản xuất xác nhận đóng gói trước khi Kế hoạch phân bổ xe.
                 </div>
             @endif
         </div>

@@ -221,21 +221,13 @@
     <script src="{{ asset('js/mix-order-handler.js') }}"></script>
     <script>
         $(document).ready(function() {
-            console.log('Page ready, initializing form...');
-            
             // Define initRowAutocomplete FIRST before using it
             function initRowAutocomplete(tr) {
-                console.log('initRowAutocomplete called for:', tr);
                 const $tr = $(tr);
                 const $productSelect = $tr.find('select.product-select');
-                console.log('Product select found:', $productSelect.length);
 
-                if ($productSelect.length === 0) {
-                    console.warn('No product-select found in row');
-                    return;
-                }
+                if ($productSelect.length === 0) return;
 
-                console.log('Calling autocompleteSelect on product select...');
                 $productSelect.autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn vị thuốc --',
@@ -269,7 +261,6 @@
                     $tr.find('.product-sku, .product-unit, .product-classification, .product-origin').val('');
                 });
 
-                console.log('Calling autocompleteSelect on ppcb select...');
                 $tr.find('select.ppcb-select').autocompleteSelect({
                     theme: 'bootstrap-5',
                     placeholder: '-- Chọn PPCB --',
@@ -288,35 +279,8 @@
                 }).on('autocomplete:clear', function() {
                     $tr.find('.ppcb-code').val('');
                 });
-                console.log('autocompleteSelect initialized for row');
             }
 
-            // Reset form on page load - use form selector instead of getElementById
-            const $form = $('form[action="{{ route("orders.store") }}"]');
-            if ($form.length) {
-                $form[0].reset();
-                console.log('Form reset successfully');
-            } else {
-                console.warn('Form not found, cannot reset');
-            }
-            
-            // Reset items table to 1 row
-            const tbody = $('#itemsTable tbody');
-            tbody.find('tr:not(:first)').remove();
-            const $firstRow = tbody.find('tr:first');
-            $firstRow.find('select').val('');
-            $firstRow.find('input[type="text"]').val('');
-            $firstRow.find('input[type="number"]').val('0');
-            $firstRow.find('input[type="checkbox"]').prop('checked', false);
-            
-            // Initialize autocomplete for the first row
-            if ($firstRow.length) {
-                console.log('Initializing autocomplete for first row');
-                initRowAutocomplete($firstRow[0]);
-            } else {
-                console.warn('No first row found in table');
-            }
-            
             let codeRequest = 0;
             function refreshSuggestedCode() {
                 const orderType = $('#order_type').val();
@@ -408,48 +372,32 @@
             $('select[name=order_type]').on('change', function () {
                 updateLabelPrintingVisibility();
                 MixOrderHandler.updateUIForMixOrder();
-                
-                // Clear all rows except the first one, then reset first row
-                const tbody = $('#itemsTable tbody');
-                
-                // Remove all rows except first
-                tbody.find('tr:not(:first)').remove();
-                
-                // Reset the first row's data only (not HTML structure)
-                const $firstRow = tbody.find('tr:first');
-                
-                // Reset selects and inputs
-                $firstRow.find('select').val('');
-                $firstRow.find('input[type="text"]').val('');
-                $firstRow.find('input[type="number"]').val('0');
-                $firstRow.find('input[type="checkbox"]').prop('checked', false);
-                
-                // For autocomplete fields, we need to trigger clear to update wrapper
-                $firstRow.find('select.product-select').trigger('change');
-                $firstRow.find('select.ppcb-select').trigger('change');
-                
-                // Trigger line_type change to update visibility
-                $firstRow.find('select.line-type-select').trigger('change');
+
+                $('#itemsTable tbody tr').each(function () {
+                    $(this).find('select.product-select, select.ppcb-select')
+                        .each(function () {
+                            $(this).siblings('.ajax-autocomplete').find('.ajax-autocomplete-clear').trigger('click');
+                        });
+                    $(this).find('select.ppcb-select').prop('disabled', false)
+                        .closest('td').removeClass('opacity-50')
+                        .find('.ajax-autocomplete-input').prop('disabled', false);
+                });
             });
 
             // Handle line_type change in MIX orders
             $(document).on('change', '.line-type-select', function () {
                 const $tr = $(this).closest('tr');
                 MixOrderHandler.updateLineTypeVisibility($tr);
-                
-                // Reinitialize product select autocomplete with new line_type
-                const $productSelect = $tr.find('select.product-select');  // Find select specifically
-                $productSelect.val('').trigger('change');
-                
-                // Clear autocomplete init flag and wrapper for reinit
-                $productSelect[0].dataset.autocompleteInitialized = '';  // Clear flag on DOM element
-                $productSelect.siblings('.ajax-autocomplete-wrapper').remove();
-                
-                // Destroy old autocomplete and reinit with new URL based on line_type
-                if ($productSelect.data('select2')) {
-                    $productSelect.select2('destroy');
+
+                $tr.find('select.product-select').siblings('.ajax-autocomplete')
+                    .find('.ajax-autocomplete-clear').trigger('click');
+                const $ppcbSelect = $tr.find('select.ppcb-select');
+                if ($ppcbSelect.prop('disabled')) {
+                    $ppcbSelect.siblings('.ajax-autocomplete')
+                        .find('.ajax-autocomplete-clear').trigger('click');
                 }
-                initRowAutocomplete($tr[0]);
+                $ppcbSelect.siblings('.ajax-autocomplete').find('.ajax-autocomplete-input')
+                    .prop('disabled', $ppcbSelect.prop('disabled'));
             });
 
             // Initialize MIX order UI on page load

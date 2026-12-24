@@ -10,7 +10,7 @@ class ManualLabelPrint extends Model
         'label_type', 'traditional_medicine_name', 'product_name', 'batch', 'scientific_name',
         'mfg_date', 'part_used', 'exp_date', 'origin', 'net_weight', 'registration', 'standard',
         'storage', 'qr_content', 'hide_net_weight', 'include_packaging_control', 'packaging_controller', 'packaging_performer',
-        'watermark', 'copies_count', 'delivered_count', 'returned_count', 'customer', 'note', 'order_code', 'label_code', 'printed_by',
+        'watermark', 'copies_count', 'delivered_count', 'returned_count', 'customer', 'note', 'order_id', 'order_item_id', 'order_code', 'label_code', 'printed_by',
     ];
 
     protected $casts = [
@@ -23,6 +23,16 @@ class ManualLabelPrint extends Model
     public function printedBy()
     {
         return $this->belongsTo(User::class, 'printed_by');
+    }
+
+    public function order()
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function orderItem()
+    {
+        return $this->belongsTo(OrderItem::class);
     }
 
     public function deliveries()

@@ -47,6 +47,7 @@ class Order extends Model
         'locked_by',
         'require_label_printing',
         'label_printed_at',
+        'material_exported_at',
     ];
 
     protected $casts = [
@@ -62,6 +63,7 @@ class Order extends Model
         'locked_at' => 'datetime',
         'require_label_printing' => 'boolean',
         'label_printed_at' => 'datetime',
+        'material_exported_at' => 'datetime',
     ];
 
     /**
@@ -78,6 +80,11 @@ class Order extends Model
     public function items()
     {
         return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
+    public function manualLabelPrints()
+    {
+        return $this->hasMany(ManualLabelPrint::class);
     }
     public function productionOrders()
     {
@@ -108,7 +115,19 @@ class Order extends Model
     {
         $query->where('status', 'ready_to_ship')
             ->whereNull('warehouse_confirmed_at')
-            ->where(fn (Builder $query) => $query->where('order_type', 'DLT')->orWhereNotNull('qa_confirmed_at'));
+            ->where(fn (Builder $query) => $query->where('order_type', 'DLT')
+                ->orWhereNotNull('qa_confirmed_at')
+                ->orWhere(fn (Builder $query) => $query->where('order_type', 'MIX')
+                    ->whereHas('items')
+                    ->whereDoesntHave('items', fn (Builder $items) => $items
+                        ->where(fn (Builder $items) => $items->whereNull('line_type')->orWhere('line_type', '!=', 'DLT')))));
+    }
+
+    public function hasRequiredShipmentApproval(): bool
+    {
+        return $this->order_type === 'DLT' || $this->qa_confirmed_at !== null
+            || ($this->isMixOrder() && $this->items()->exists()
+                && ! $this->items()->where(fn (Builder $query) => $query->whereNull('line_type')->orWhere('line_type', '!=', 'DLT'))->exists());
     }
 
     public function scopePackedForShipment(Builder $query): void
@@ -179,18 +198,11 @@ class Order extends Model
             return true;
         }
 
-        return $this->items()->whereRaw("
-            NOT (
-                (line_type IN ('DLT', 'DL') AND
-                 material_export_status = 'exported' AND
-                 (require_label_printing = 0 OR label_print_status = 'printed') AND
-                 production_packing_status = 'packed')
-                OR
-                (line_type NOT IN ('DLT', 'DL') AND
-                 (material_export_status = 'exported' OR material_export_status = 'skipped') AND
-                 production_packing_status = 'packed')
-            )
-        ")->doesntExist();
+        $items = $this->items()->get();
+
+        return $items->isNotEmpty()
+            && $items->every(fn (OrderItem $item) => in_array($item->line_type, ['DLT', 'DLSC', 'VTCT', 'TPCN'], true)
+                && $item->isMixProcessingComplete());
     }
 
 

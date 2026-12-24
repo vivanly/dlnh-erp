@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\FleetVehicle;
 use App\Models\MaterialLot;
+use App\Models\OrderItem;
 use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionMonthlyPlan;
@@ -60,6 +61,34 @@ class NotificationService
                 'Nhãn sản xuất chờ cấp phát',
                 $productionLabelRequests->filter(fn ($labelRequest) => ProductionLabelWorkflow::requestNeedsDelivery($labelRequest))->count(),
                 'production-labels.management',
+            );
+        }
+
+        if ($user->canPrintLabels()) {
+            $labelWorkflow = app(ManualLabelWorkflow::class);
+            $standaloneDltLabels = Order::with('items')
+                ->where('order_type', 'DLT')
+                ->where('require_label_printing', true)
+                ->whereNotNull('material_exported_at')
+                ->where('status', 'ready_to_ship')
+                ->whereNull('production_packaged_at')
+                ->get()
+                ->sum(fn (Order $order) => $order->items->filter(fn ($item) => ! $labelWorkflow->labelsDelivered($item))->count());
+            $mixDltLabels = OrderItem::with('order')
+                ->where('line_type', 'DLT')
+                ->where('require_label_printing', true)
+                ->where('material_export_status', 'exported')
+                ->whereHas('order', fn ($query) => $query
+                    ->where('order_type', 'MIX')
+                    ->whereNotNull('sales_approved_at')
+                    ->whereNotIn('status', ['cancelled', 'completed']))
+                ->get()
+                ->filter(fn (OrderItem $item) => ! $labelWorkflow->labelsDelivered($item))
+                ->count();
+            $add(
+                'Đơn DLT / dòng DLT MIX chờ in và giao nhãn',
+                $standaloneDltLabels + $mixDltLabels,
+                'manual-labels.pending',
             );
         }
 
@@ -185,6 +214,17 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isWarehouseDepartment()) {
+            $add(
+                'Dược liệu thô đơn MIX chờ xuất kho',
+                OrderItem::where('line_type', 'DLT')
+                    ->where('material_export_status', 'pending')
+                    ->whereHas('order', fn ($query) => $query
+                        ->where('order_type', 'MIX')
+                        ->whereNotNull('sales_approved_at')
+                        ->whereNotIn('status', ['cancelled', 'completed']))
+                    ->count(),
+                'warehouse.material-issues',
+            );
             $add('Lô NCC cần Kho nhập hoặc sửa hồ sơ', SupplierBatch::where('status', 'pending_qa')
                 ->where(function ($query) {
                     $query->whereNull('warehouse_recorded_at')
@@ -206,7 +246,7 @@ class NotificationService
                 \App\Models\MaterialLot::where('status', 'qc_passed_pending_receipt')->count(),
                 'warehouse.material-lots.ready',
             );
-            $add('Đơn dược liệu thô cần đóng hàng', Order::where('order_type', 'DLT')->where('status', 'pending_material_issue')->count(), 'warehouse.material-issues');
+            $add('Đơn DLT chờ xuất kho', Order::where('order_type', 'DLT')->where('status', 'pending_material_issue')->count(), 'warehouse.material-issues');
             $add('Lệnh sản xuất chờ Kho xuất nguyên liệu', ProductionOrder::readyForMaterialIssue()->count(), 'warehouse.production-issues');
             $add('Lệnh sản xuất cần lập phiếu nhập nguyên liệu trả', ProductionOrder::where('status', 'production_reported')
                 ->whereHas('materials.lots', fn ($query) => $query->where('reported_returned_quantity', '>', 0))
@@ -225,11 +265,22 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isProductionDepartment()) {
+            $labelWorkflow = app(ManualLabelWorkflow::class);
+            $standaloneDltPacking = Order::with('items')
+                ->where('order_type', 'DLT')
+                ->where('status', 'ready_to_ship')
+                ->whereNotNull('material_exported_at')
+                ->whereNull('production_packaged_at')
+                ->get()
+                ->filter(fn (Order $order) => $order->items->isNotEmpty()
+                    && $order->items->every(fn ($item) => $labelWorkflow->labelsDelivered($item)))
+                ->count();
             $add('Đơn hàng chờ Sản xuất đóng hàng theo đơn', Order::awaitingShipment()
                 ->where('order_type', '!=', 'DLT')
                 ->whereNull('production_packaged_at')
                 ->whereNull('warehouse_packed_at')
-                ->count(), 'production.sales-orders.packing');
+                ->count()
+                + $standaloneDltPacking, 'production.sales-orders.packing');
             $add('Lệnh sản xuất cần xác nhận bắt đầu', ProductionOrder::where('status', 'materials_issued')->count(), 'production-orders.index');
             $add(
                 'Lệnh chờ Sản xuất xác nhận đóng gói nhãn',

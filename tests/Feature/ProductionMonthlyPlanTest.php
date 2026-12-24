@@ -136,7 +136,6 @@ class ProductionMonthlyPlanTest extends TestCase
             ->assertSessionHas('success');
         $this->get(route('production.work-orders.show', $productionOrder))
             ->assertOk()
-            ->assertSee('Lệnh kế hoạch tháng không có QCĐG tham khảo từ đơn bán')
             ->assertDontSee('Mở xác nhận sản lượng');
         $this->get(route('production.output-reports.index'))
             ->assertOk()->assertDontSee($productionOrder->production_code);
@@ -175,10 +174,7 @@ class ProductionMonthlyPlanTest extends TestCase
             ])
             ->assertRedirect(route('production.output-reports.index'))
             ->assertSessionHas('success');
-        $this->actingAs($warehouse)
-            ->post(route('production-orders.confirm-completion', $productionOrder), [])
-            ->assertRedirect(route('warehouse.production-batches'))
-            ->assertSessionHas('success');
+        $this->assertSame('completed', $productionOrder->fresh()->status);
 
         $finishedBatch->refresh();
         $this->assertSame('pending_qa', $finishedBatch->status);

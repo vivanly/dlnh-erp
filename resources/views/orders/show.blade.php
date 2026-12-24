@@ -269,27 +269,40 @@
                 </section>
             @endif
 
-            @if($order->order_type === 'DLT' && $order->require_label_printing && $order->label_printed_at === null)
+            @if($order->isMixOrder())
                 <section class="border border-blue-300 bg-blue-50 p-3 text-xs">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <h3 class="font-bold uppercase text-blue-900">In Nhãn</h3>
-                            <p class="mt-1 text-blue-800">Nhãn chưa được đánh dấu in hoàn tất. Hãy xác nhận sau khi in nhãn.</p>
+                    <h3 class="font-bold uppercase text-blue-900">Tiến độ dược liệu thô trong đơn MIX</h3>
+                    @foreach($order->items->where('line_type', 'DLT') as $item)
+                        @php
+                            $printedCopies = $item->manualLabelPrints->sum('copies_count');
+                            $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
+                        @endphp
+                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <span>{{ $item->rawMaterial->name ?? '---' }} · Kho: {{ $item->material_export_status === 'exported' ? 'Đã xuất' : 'Chưa xuất' }} ·
+                                Nhãn: {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }} ·
+                                Đóng hàng: {{ $item->production_packing_status === 'packed' ? 'Đã đóng' : 'Chưa đóng' }}</span>
+                            @if($item->require_label_printing && $item->material_export_status === 'exported' && $printedCopies < (int) $item->required_label_count && auth()->user()->canPrintLabels())
+                                <a href="{{ route('manual-labels.create', ['sales_order' => $order->id, 'order_item' => $item->id]) }}" class="text-blue-700 underline">In nhãn</a>
+                            @endif
                         </div>
-                        <form action="{{ route('orders.mark-label-printed', $order) }}" method="POST" class="shrink-0">
-                            @csrf
-                            <button type="submit" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold uppercase text-xs rounded-none transition">
-                                Đánh dấu in nhãn hoàn tất
-                            </button>
-                        </form>
-                    </div>
+                    @endforeach
                 </section>
-            @elseif($order->order_type === 'DLT' && $order->require_label_printing && $order->label_printed_at !== null)
-                <section class="border border-emerald-300 bg-emerald-50 p-3 text-xs">
-                    <div class="flex items-center gap-2">
-                        <span class="text-emerald-700 font-bold">✓ In nhãn hoàn tất</span>
-                        <span class="text-emerald-600">{{ $order->label_printed_at->format('d/m/Y H:i') }}</span>
-                    </div>
+            @elseif($order->order_type === 'DLT' && $order->require_label_printing)
+                <section class="border border-blue-300 bg-blue-50 p-3 text-xs">
+                    <h3 class="font-bold uppercase text-blue-900">Tiến độ nhãn DLT</h3>
+                    @foreach($order->items as $item)
+                        @php
+                            $printedCopies = $item->manualLabelPrints->sum('copies_count');
+                            $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
+                        @endphp
+                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+                            <span>{{ $item->rawMaterial->name ?? '---' }} · Kho: {{ $item->material_export_status === 'exported' ? 'Đã xuất' : 'Chưa xuất' }} ·
+                                Nhãn: {{ $printedCopies }}/{{ $item->required_label_count }} in · {{ $deliveredCopies }}/{{ $item->required_label_count }} đã giao</span>
+                            @if($item->material_export_status === 'exported' && $printedCopies < (int) $item->required_label_count && auth()->user()->canPrintLabels())
+                                <a href="{{ route('manual-labels.create', ['sales_order' => $order->id, 'order_item' => $item->id]) }}" class="text-blue-700 underline">In nhãn</a>
+                            @endif
+                        </div>
+                    @endforeach
                 </section>
             @endif
 

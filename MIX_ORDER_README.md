@@ -11,10 +11,10 @@ This implementation adds support for **MIX orders** to the DLNH ERP system. A MI
 ✅ **Type-Safe Product Selection**: Autocomplete filters based on line type  
 ✅ **DLT-Specific Handling**: 
    - No PPCB required
-   - Optional label printing per line
+   - Optional label printing with an expected label count per DLT line
 ✅ **Independent Workflow Tracking**: Each line has separate workflow status  
 ✅ **Atomic Dispatch**: Order can only be dispatched when all lines complete their workflows  
-✅ **Backward Compatible**: Old order types (DLT, DLSC, VTCT, etc.) work unchanged  
+✅ **Standalone DLT Alignment**: Standalone DLT orders use the same export, label handoff, and Production packaging stages
 
 ## 📁 Files Modified/Created
 
@@ -87,12 +87,14 @@ This implementation adds support for **MIX orders** to the DLNH ERP system. A MI
 After order approval, the system tracks each line independently:
 
 **For DLT lines:**
-- Warehouse Export → Label Printing (if required) → Production Packing → Ready to Dispatch
+- Warehouse exports the selected lots and records the expected label count when needed.
+- Authorized label users print and record the full label quantity, then record handoff to Production.
+- Production confirms packaging only after the DLT export and any required label handoff are complete.
 
 **For Other lines:**
-- Warehouse Export → Production Packing → Ready to Dispatch
+- Warehouse confirms available finished goods, then Production confirms packing.
 
-Order can only be dispatched when **all lines** complete their workflows.
+For MIX orders, Production confirms DLT and finished-good lines independently. Vehicle planning and shipment become available only after all order lines are complete. Standalone DLT orders use the same export → label handoff (if required) → Production packaging sequence.
 
 ## 🔄 Database Schema
 
@@ -101,6 +103,7 @@ Order can only be dispatched when **all lines** complete their workflows.
 ```sql
 - line_type (enum: 'DLT', 'DLSC', 'VTCT', 'TPCN') - nullable
 - require_label_printing (boolean, default: false)
+- required_label_count (unsigned integer, nullable until Warehouse exports a labeled DLT line)
 - material_export_status (enum: 'pending', 'exported', 'failed', default: 'pending')
 - label_print_status (enum: 'pending', 'printed', 'failed', default: 'pending')
 - production_packing_status (enum: 'pending', 'packed', 'failed', default: 'pending')
@@ -108,6 +111,8 @@ Order can only be dispatched when **all lines** complete their workflows.
 - label_printed_at (timestamp, nullable)
 - production_packed_at (timestamp, nullable)
 ```
+
+`orders.material_exported_at` records standalone DLT export completion. Manual label print records link to `orders` and `order_items` so printed, issued, and returned quantities can be reconciled per DLT line.
 
 ## 🧪 Testing
 
@@ -149,18 +154,19 @@ Tests: 10 passed
 
 ## ⚠️ Important Notes
 
-1. **Backward Compatibility**: Old order types (DLT, DLSC, etc.) are unaffected
-   - They use order_type instead of line_type
-   - New fields default to null/pending/false
+1. **Backward Compatibility**: Non-DLT legacy order types remain unchanged
+   - Standalone DLT uses `order_type`; MIX DLT uses `line_type`
+   - New per-line fields default to null/pending/false
    
 2. **PPCB Rules**:
    - DLT lines in MIX orders: PPCB always null
    - Other lines in MIX orders: PPCB required
-   - Non-MIX orders: Follow existing rules
+   - Non-MIX, non-DLT orders: Follow existing rules
 
 3. **Label Printing**:
-   - Only applies to DLT lines in MIX orders
-   - Controlled by per-line checkbox
+   - Applies to standalone DLT orders or individual MIX DLT lines when requested
+   - Warehouse records expected quantity at export; authorized label users print and record handoff
+   - Production packaging is blocked until the expected label quantity is printed and handed off
    - Other lines ignore this setting
 
 4. **Dispatch Logic**:
@@ -168,14 +174,17 @@ Tests: 10 passed
    - Only dispatch when this returns true
    - Each line must complete its required workflow steps
 
-## 🔧 Integration Points (Next Phase)
+## 🔧 Integrated Workflows
 
-The following workflows need updates to handle per-line status:
+The existing warehouse, label printing, packing, and delivery flows now handle MIX lines independently:
 
-- **Warehouse Export**: Update to track per-line `material_export_status`
-- **Label Printing**: Update to only show DLT items, track per-line `label_print_status`
-- **Packing Confirmation**: Update to show per-line status table, check `isMixOrderComplete()`
-- **Vehicle Dispatch**: Check `Order.isMixOrderComplete()` before dispatch
+- **Warehouse Export** records `material_export_status`, reserves raw material lots, and records the expected label count for each labeled DLT line.
+- **Label Printing** links print history to the DLT order line and reconciles printed and handed-off quantities before Production can confirm packaging.
+- **Printer Notifications** open a pending-label queue showing the order, DLT product, required quantity, and remaining print/handoff actions.
+- **Packing Confirmation** records `production_packing_status` per line.
+- **Vehicle Dispatch** checks `Order.isMixOrderComplete()` before assignment; standalone DLT also requires Production packaging.
+
+The end-to-end coverage is in `tests/Feature/MixOrderWorkflowIntegrationTest.php`.
 
 ## 📚 API Reference
 

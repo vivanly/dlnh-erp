@@ -55,6 +55,9 @@ class ProductionMakeupPlanController extends Controller
         $shortages = collect();
         foreach ($orders as $order) {
             foreach ($order->items as $item) {
+                if ($order->isMixOrder() && $item->line_type === 'DLT') {
+                    continue;
+                }
                 $unplanned = $planner->unplannedMakeupQuantity($item, (float) ($activePlanned[$item->id] ?? 0));
                 if ($unplanned <= 0.0001) {
                     continue;
@@ -163,6 +166,9 @@ class ProductionMakeupPlanController extends Controller
                 $demandByProduct = [];
                 foreach ($openOrders as $order) {
                     foreach ($order->items as $item) {
+                        if ($order->isMixOrder() && $item->line_type === 'DLT') {
+                            continue;
+                        }
                         $unplanned = $planner->unplannedMakeupQuantity($item, (float) ($activePlanned[$item->id] ?? 0));
                         if ($unplanned > 0.0001) {
                             $demandByProduct[$item->product_id][] = [

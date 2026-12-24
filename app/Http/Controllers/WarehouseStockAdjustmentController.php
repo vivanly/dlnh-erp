@@ -284,7 +284,10 @@ class WarehouseStockAdjustmentController extends Controller
             $lotLabel = 'Lần nhập #' . $materialLotId;
         } elseif ($lotType === 'batch') {
             $batchNumber = $lotValue;
-            $balance = MaterialStockMovement::lotBalance($type, $itemId, $batchNumber, true);
+            $balance = $type === 'raw_material'
+                ? (float) MaterialStockMovement::availableRawMaterialLots($itemId, true)
+                    ->first(fn ($lot) => $lot->batch === $batchNumber)?->balance
+                : MaterialStockMovement::lotBalance($type, $itemId, $batchNumber, true);
             $lotLabel = 'Lô NCC ' . ($batchNumber !== '' ? $batchNumber : '(không số lô)');
         } else {
             $balance = (float) MaterialStockMovement::lotBalances($type, $itemId, false, true)
@@ -370,7 +373,10 @@ class WarehouseStockAdjustmentController extends Controller
         foreach (self::MATERIAL_TYPES as $type) {
             $model = CatalogItem::modelForType($type);
             foreach ($model::query()->orderBy('name')->get() as $catalogItem) {
-                foreach (MaterialStockMovement::lotBalances($type, (int) $catalogItem->id) as $lot) {
+                $lots = $type === 'raw_material'
+                    ? MaterialStockMovement::availableRawMaterialLots((int) $catalogItem->id)
+                    : MaterialStockMovement::lotBalances($type, (int) $catalogItem->id);
+                foreach ($lots as $lot) {
                     if ($type === 'raw_material') {
                         $lotType = 'batch';
                         $lotValue = $lot->batch;

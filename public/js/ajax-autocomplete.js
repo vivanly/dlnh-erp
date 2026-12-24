@@ -246,6 +246,10 @@
             }
 
             function clearSelection(preserveInput) {
+                clearTimeout(timer);
+                if (controller) {
+                    controller.abort();
+                }
                 const inputValue = input.value;
                 select.replaceChildren(new Option('', '', true, true));
                 select.value = '';
@@ -295,7 +299,9 @@
                 }
             });
 
-            clearButton.addEventListener('click', clearSelection);
+            clearButton.addEventListener('click', function () {
+                clearSelection();
+            });
             document.addEventListener('click', function (event) {
                 if (!wrapper.contains(event.target) && !dropdown.contains(event.target)) {
                     closeDropdown();

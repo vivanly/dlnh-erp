@@ -123,7 +123,7 @@ class AuthorizationEdgeCasesTest extends TestCase
 
     public function test_regular_user_can_view_all_modules_without_write_controls(): void
     {
-        $viewer = User::factory()->create(['role' => 'admin']);
+        $viewer = User::factory()->create(['role' => 'user']);
         $this->actingAs($viewer);
 
         foreach ([
@@ -160,8 +160,16 @@ class AuthorizationEdgeCasesTest extends TestCase
             $this->assertSame(200, $response->getStatusCode(), "Route {$routeName} should be available to read-only users.");
         }
 
-        $this->get(route('boms.index'))->assertDontSee('Tạo phiên bản BOM');
-        $this->get(route('production-monthly-plans.index'))->assertDontSee('Lưu dự thảo');
+        $this->assertSame($viewer->id, auth()->id());
+        $bomResponse = $this->get(route('boms.index'));
+        $this->assertFalse($bomResponse->original->getData()['canManageBoms']);
+        $bomResponse->assertDontSee(route('boms.create'), false);
+        $monthlyPlansResponse = $this->get(route('production-monthly-plans.index'));
+        $this->assertFalse($monthlyPlansResponse->original->getData()['canManagePlans']);
+        $monthlyPlansResponse->assertDontSee(
+            'method="POST" action="'.route('production-monthly-plans.store').'"',
+            false,
+        );
         $this->get(route('production-planning.index'))->assertDontSee('Lập kế hoạch / lệnh');
         $this->get(route('production-planning.approvals'))
             ->assertOk()
@@ -493,7 +501,7 @@ class AuthorizationEdgeCasesTest extends TestCase
             ->assertOk()
             ->assertSee($order->order_code)
             ->assertDontSee('EXPIRED-LOT-1')
-            ->assertSee('Chưa có lô khả dụng');
+            ->assertSee('Không có lô QA ban hành');
     }
 
     public function test_finished_goods_receipt_cannot_exceed_pending_quantity(): void

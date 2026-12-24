@@ -342,6 +342,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/warehouse/stock', [WarehouseController::class, 'stockOverview'])->name('warehouse.stock');
     Route::get('/warehouse/stock/lot-movements', [WarehouseController::class, 'stockProductLotMovements'])->name('warehouse.stock.lot-movements');
     Route::get('/warehouse/stock/{product}', [WarehouseController::class, 'showStockProduct'])->name('warehouse.stock.product');
+    Route::get('/manual-labels/pending', [\App\Http\Controllers\ManualLabelController::class, 'pending'])->name('manual-labels.pending');
+    Route::post('/manual-labels/pending/{order}/{orderItem}/print', [\App\Http\Controllers\ManualLabelController::class, 'printPending'])
+        ->name('manual-labels.pending.print');
     Route::get('/manual-labels', [\App\Http\Controllers\ManualLabelController::class, 'create'])->name('manual-labels.create');
     Route::post('/manual-labels', [\App\Http\Controllers\ManualLabelController::class, 'store'])->name('manual-labels.store');
     Route::get('/manual-labels/history', [\App\Http\Controllers\ManualLabelController::class, 'history'])->name('manual-labels.history');

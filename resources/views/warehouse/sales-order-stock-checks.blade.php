@@ -41,6 +41,9 @@
                 @php
                     $orderFull = true;
                     foreach ($order->items as $summaryItem) {
+                        if ($order->isMixOrder() && $summaryItem->line_type === 'DLT') {
+                            continue;
+                        }
                         $remaining = max(0, (float) $summaryItem->quantity - (float) $summaryItem->actual_quantity - (float) $summaryItem->warehouse_stock_confirmed_quantity);
                         if ($remaining > (float) $summaryItem->stock_check_available + 0.0001) {
                             $orderFull = false;
@@ -79,6 +82,7 @@
 
                     <div class="divide-y divide-slate-200">
                         @foreach($order->items as $item)
+                            @continue($order->isMixOrder() && $item->line_type === 'DLT')
                             @php
                                 $availableQuantity = (float) $item->stock_check_available;
                                 $alreadyReserved = (float) $item->warehouse_stock_confirmed_quantity;

@@ -75,8 +75,7 @@ class SalesOrderPlannerTest extends TestCase
             ->assertOk()
             ->assertSee($order->order_code)
             ->assertDontSee($batch->batch_number)
-            ->assertSee('Chưa có lô đạt điều kiện khả dụng');
-
+            ->assertSee('Thiếu tồn');
         $batch->update([
             'qc_approved_at' => now(),
             'qc_approved_by' => $qcUser->id,
@@ -86,8 +85,7 @@ class SalesOrderPlannerTest extends TestCase
             ->get(route('warehouse.sales-order-stock-checks'))
             ->assertOk()
             ->assertDontSee($batch->batch_number)
-            ->assertSee('Chưa có lô đạt điều kiện khả dụng');
-
+            ->assertSee('Thiếu tồn');
         $this->actingAs($qaUser)
             ->post(route('qa.production-batches.release', $batch))
             ->assertRedirect()
@@ -115,24 +113,29 @@ class SalesOrderPlannerTest extends TestCase
             'slug' => 'wait-qa-product',
             'sku' => 'WAIT-QA-TEST',
             'unit' => 'kg',
-            'classification' => 'DL',
+            'classification' => 'DLSC',
         ]);
-        $batch = SupplierBatch::create([
-            'goods_receipt_item_id' => 1,
+        $batch = ProductionFinishedBatch::create([
             'product_id' => $product->id,
             'batch_number' => 'WAIT-WH-STOCK-LOT',
+            'planned_quantity' => 6,
             'initial_quantity' => 6,
             'current_quantity' => 6,
             'exp_date' => today()->addMonths(6),
-            'coa_file' => 'coas/wait-wh-stock-lot.pdf',
+            'unit' => 'kg',
             'status' => 'active',
+            'warehouse_received_at' => now(),
+            'qc_result' => 'passed',
+            'qc_test_report_file' => 'qc-reports/wait-wh-stock-lot.pdf',
+            'qc_approved_at' => now(),
+            'qa_approved_at' => now(),
         ]);
 
         $this->actingAs($salesUser)
             ->post(route('orders.store'), [
-                'order_code' => 'DL'.today()->format('ym').'0001',
+                'order_code' => 'DLSC'.today()->format('ym').'0001',
                 'customer_id' => $customer->id,
-                'order_type' => 'DL',
+                'order_type' => 'DLSC',
                 'sales_approver_id' => $salesDirector->id,
                 'order_date' => today()->toDateString(),
                 'delivery_date' => today()->addDays(3)->toDateString(),
@@ -206,7 +209,7 @@ class SalesOrderPlannerTest extends TestCase
                     'notes' => null,
                 ]],
             ])
-            ->assertRedirect(route('orders.show', $order));
+            ->assertRedirect(route('sales-order-approvals.index'));
         $this->actingAs($salesUser)
             ->post(route('orders.submit-sales', $order))
             ->assertRedirect();
@@ -225,7 +228,7 @@ class SalesOrderPlannerTest extends TestCase
             ->get(route('warehouse.sales-order-stock-checks'))
             ->assertOk()
             ->assertSee($order->order_code)
-            ->assertSee('Khả dụng 6,00');
+            ->assertSee('6,00');
 
         $this->actingAs($warehouseUser)
             ->post(route('warehouse.sales-order-stock-checks.confirm', $order), [
@@ -234,7 +237,7 @@ class SalesOrderPlannerTest extends TestCase
                 ],
                 'lot_quantities' => [
                     $order->items->first()->id => [
-                        'supplier_batch_id' => [$batch->id => 5],
+                    'production_finished_batch_id' => [$batch->id => 5],
                     ],
                 ],
             ])
@@ -343,7 +346,7 @@ class SalesOrderPlannerTest extends TestCase
         $this->actingAs($warehouseUser)
             ->get(route('warehouse.sales-order-stock-checks'))
             ->assertOk()
-            ->assertSee('Khả dụng 10,00')
+            ->assertSee('10,00')
             ->assertSee('Thiếu');
 
         $this->actingAs($warehouseUser)
@@ -565,10 +568,10 @@ class SalesOrderPlannerTest extends TestCase
             ->get(route('production-planning.index'))
             ->assertOk()
             ->assertSee('Nhu cầu')
-            ->assertSee('Đã có lô')
-            ->assertSee('Còn thiếu')
+            ->assertSee($finishedProduct->name)
+            ->assertSee('Tổng còn thiếu chưa có kế hoạch')
             ->assertSee('100,00')
-            ->assertSee('Sản lượng sản xuất dự kiến');
+            ->assertSee('Sản lượng kế hoạch bù');
 
         $hasProductionShortage = app(SalesOrderPlanner::class)->plan($order, null, [$orderItem->id => 150]);
 

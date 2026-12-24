@@ -28,6 +28,7 @@ class OrderItem extends Model
         'notes',
         'line_type',
         'require_label_printing',
+        'required_label_count',
         'material_export_status',
         'label_print_status',
         'production_packing_status',
@@ -45,6 +46,7 @@ class OrderItem extends Model
         'warehouse_stock_available_quantity' => 'decimal:4',
         'warehouse_stock_confirmed_quantity' => 'decimal:4',
         'require_label_printing' => 'boolean',
+        'required_label_count' => 'integer',
         'material_exported_at' => 'datetime',
         'label_printed_at' => 'datetime',
         'production_packed_at' => 'datetime',
@@ -54,6 +56,11 @@ class OrderItem extends Model
     public function order()
     {
         return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    public function manualLabelPrints()
+    {
+        return $this->hasMany(ManualLabelPrint::class);
     }
 
     // Quan hệ tới vị thuốc/sản phẩm
@@ -205,6 +212,10 @@ class OrderItem extends Model
                 return false;
             }
             if ($this->require_label_printing && $this->label_print_status !== 'printed') {
+                return false;
+            }
+            if ($this->require_label_printing
+                && ! app(\App\Services\ManualLabelWorkflow::class)->labelsDelivered($this)) {
                 return false;
             }
             if ($this->production_packing_status !== 'packed') {

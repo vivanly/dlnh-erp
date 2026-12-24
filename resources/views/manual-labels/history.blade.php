@@ -90,8 +90,10 @@
                                         @endif
                                         @if($print->deliveries->isNotEmpty())<button type="button" @click="log = !log; form = null" class="{{ $btn }} text-slate-500 hover:underline">Nhật ký ({{ $print->deliveries->count() }})</button>@endif
                                         @if($canPrintLabels)
+                                        @unless($print->order_item_id)
                                         <form method="POST" action="{{ route('manual-labels.reprint', $print) }}" target="_blank">@csrf<button class="{{ $btn }} text-blue-600 hover:underline">In lại</button></form>
                                         <form method="POST" action="{{ route('manual-labels.destroy', $print) }}" data-confirm="{{ 'Xóa lần in này' . ($print->delivered_count > 0 ? ' cùng nhật ký xuất/trả nhãn' : '') . '? Không thể hoàn tác.' }}">@csrf @method('DELETE')<button class="{{ $btn }} text-rose-600 hover:underline">Xóa</button></form>
+                                        @endunless
                                         @endif
                                     </div>
                                 </td>

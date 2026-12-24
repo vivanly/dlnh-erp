@@ -138,7 +138,8 @@ class FleetController extends Controller
                 }
                 foreach ($orders as $order) {
                     $packingTimestamp = $order->current_packing_timestamp;
-                    if ($order->status !== 'ready_to_ship' || ($order->order_type !== 'DLT' && ! $order->qa_confirmed_at)
+                    if (! $order->isMixOrderComplete()
+                        || $order->status !== 'ready_to_ship' || ! $order->hasRequiredShipmentApproval()
                         || $order->warehouse_confirmed_at || ! $packingTimestamp
                         || $order->deliveryAssignments()->whereNull('shipped_at')->exists()) {
                         throw new DomainException('Đơn '.$order->order_code.' chưa đóng hàng hoặc đã có xe chưa gửi.');

@@ -80,9 +80,10 @@ class DeliveryController extends Controller
                 }
                 $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 $packingTimestamp = $locked->current_packing_timestamp;
-                if ($locked->status !== 'ready_to_ship' || ($locked->order_type !== 'DLT' && ! $locked->qa_confirmed_at)
+                if (! $locked->isMixOrderComplete()
+                    || $locked->status !== 'ready_to_ship' || ! $locked->hasRequiredShipmentApproval()
                     || $locked->warehouse_confirmed_at || ! $packingTimestamp) {
-                    throw new DomainException('Chỉ phân bổ xe sau khi Sản xuất đóng hàng theo đơn hoặc Kho đóng hàng DLT.');
+                    throw new DomainException('Chỉ phân bổ xe sau khi Sản xuất xác nhận đóng hàng hoặc đóng gói DLT.');
                 }
                 if ($locked->deliveryAssignments()->whereNull('shipped_at')->exists()) {
                     throw new DomainException('Đơn đã có xe chưa gửi; hãy hủy xe cũ trước khi phân bổ lại.');

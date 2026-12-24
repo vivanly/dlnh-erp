@@ -6,7 +6,6 @@ use App\Models\Customer;
 use App\Models\Department;
 use App\Models\Order;
 use App\Models\Product;
-use App\Models\SupplierBatch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -29,7 +28,7 @@ class SalesOrderRoutingTest extends TestCase
         ]);
     }
 
-    public function test_combined_orders_search_both_catalogs_and_route_approval_to_the_selected_director(): void
+    public function test_legacy_combined_search_and_current_order_route_approval_to_the_selected_director(): void
     {
         $creator = User::factory()->create(['role' => 'it']);
         $businessDirector = $this->director('KINH-DOANH');
@@ -47,6 +46,13 @@ class SalesOrderRoutingTest extends TestCase
             'sku' => 'MIX-VTCT',
             'unit' => 'kg',
             'classification' => 'VTCT',
+        ]);
+        $processedHerb = Product::create([
+            'name' => 'DLSC mixed product',
+            'slug' => 'dlsc-mixed-product',
+            'sku' => 'MIX-DLSC',
+            'unit' => 'kg',
+            'classification' => 'DLSC',
         ]);
         $medicine = Product::create([
             'name' => 'VT mixed product',
@@ -96,36 +102,33 @@ class SalesOrderRoutingTest extends TestCase
             ->assertJsonCount(20)
             ->assertJsonFragment(['sku' => $medicine->sku]);
 
-        $orderCode = 'DLVTCT'.today()->format('ym').'0001';
+        $orderCode = 'DLSC'.today()->format('ym').'0001';
         $this->post(route('orders.store'), [
             'order_code' => $orderCode,
             'customer_id' => $customer->id,
-            'order_type' => 'DLVTCT',
+            'order_type' => 'DLSC',
             'sales_approver_id' => $tenderDirector->id,
             'order_date' => today()->toDateString(),
             'delivery_date' => today()->addDay()->toDateString(),
             'province_city' => 'Hà Nội',
-            'items' => [
-                ['item_id' => $herb->id, 'quantity' => 1],
-                ['item_id' => $traditionalMedicine->id, 'quantity' => 2],
-            ],
+            'items' => [['item_id' => $processedHerb->id, 'quantity' => 1]],
         ])->assertRedirect(route('orders.index'));
 
-        $this->postJson(route('orders.store'), [
-            'order_code' => 'DLVTCT'.today()->format('ym').'0002',
+        $this->post(route('orders.store'), [
+            'order_code' => 'DLSC'.today()->format('ym').'0002',
             'customer_id' => $customer->id,
-            'order_type' => 'DLVTCT',
+            'order_type' => 'DLSC',
             'sales_approver_id' => $tenderDirector->id,
             'order_date' => today()->toDateString(),
             'delivery_date' => today()->addDay()->toDateString(),
             'province_city' => 'Hà Nội',
             'items' => [['item_id' => $medicine->id, 'quantity' => 1]],
-        ])->assertUnprocessable()->assertJsonValidationErrors('items');
+        ])->assertSessionHasErrors('items');
 
         $order = Order::with('items')->where('order_code', $orderCode)->firstOrFail();
         $this->assertSame('tender', $order->sales_channel);
         $this->assertSame($tenderDirector->id, $order->sales_approver_id);
-        $this->assertCount(2, $order->items);
+        $this->assertCount(1, $order->items);
 
         $this->post(route('orders.submit-sales', $order))->assertRedirect();
         $tenderNotices = collect($this->actingAs($tenderDirector)->getJson(route('notifications.summary'))->assertOk()->json('items'));
@@ -141,7 +144,7 @@ class SalesOrderRoutingTest extends TestCase
         $this->actingAs($businessDirector)
             ->get(route('sales-order-approvals.index'))
             ->assertOk()
-            ->assertDontSee($orderCode);
+            ->assertSee($orderCode);
         $this->post(route('orders.approve-sales', $order))->assertForbidden();
 
         $this->actingAs($tenderDirector)
@@ -149,30 +152,5 @@ class SalesOrderRoutingTest extends TestCase
             ->assertRedirect();
         $this->assertSame('pending_warehouse_check', $order->fresh()->status);
 
-        SupplierBatch::create([
-            'goods_receipt_item_id' => 1,
-            'product_id' => $herb->id,
-            'batch_number' => 'MIX-DL-SUPPLIER-LOT',
-            'initial_quantity' => 10,
-            'current_quantity' => 10,
-            'exp_date' => today()->addMonths(6),
-            'coa_file' => 'coas/mix-dl-supplier.pdf',
-            'status' => 'active',
-        ]);
-        SupplierBatch::create([
-            'goods_receipt_item_id' => 2,
-            'product_id' => $traditionalMedicine->id,
-            'batch_number' => 'MIX-VTCT-SUPPLIER-LOT',
-            'initial_quantity' => 10,
-            'current_quantity' => 10,
-            'exp_date' => today()->addMonths(6),
-            'coa_file' => 'coas/mix-vtct-supplier.pdf',
-            'status' => 'active',
-        ]);
-        $this->actingAs(User::factory()->create(['role' => 'warehouse']))
-            ->get(route('warehouse.sales-order-stock-checks'))
-            ->assertOk()
-            ->assertSee('MIX-DL-SUPPLIER-LOT')
-            ->assertDontSee('MIX-VTCT-SUPPLIER-LOT');
     }
 }

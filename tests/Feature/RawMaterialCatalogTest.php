@@ -238,13 +238,13 @@ class RawMaterialCatalogTest extends TestCase
         $user = $this->itUser();
         $salesApprover = $this->salesApprover();
         $customer = Customer::create(['code' => 'MODAL-CUST', 'name' => 'Modal customer', 'type' => 'Retail', 'is_active' => true]);
-        $product = Product::create(['name' => 'Modal product', 'slug' => 'modal-product', 'sku' => 'MODAL-DL', 'unit' => 'Kg', 'classification' => 'DL']);
-        $orderCode = 'DL' . today()->format('ym') . '0001';
+        $product = Product::create(['name' => 'Modal product', 'slug' => 'modal-product', 'sku' => 'MODAL-DLSC', 'unit' => 'Kg', 'classification' => 'DLSC']);
+        $orderCode = 'DLSC' . today()->format('ym') . '0001';
         $payload = [
             '_modal_create' => '1',
             'order_code' => $orderCode,
             'customer_id' => $customer->id,
-            'order_type' => 'DL',
+            'order_type' => 'DLSC',
             'sales_approver_id' => $salesApprover->id,
             'order_date' => today()->toDateString(),
             'delivery_date' => today()->addDay()->toDateString(),
@@ -366,7 +366,7 @@ class RawMaterialCatalogTest extends TestCase
         $this->actingAs($user)->get(route('orders.create'))
             ->assertOk()
             ->assertSee('DLSC · Dược Liệu Sơ Chế')
-            ->assertSee('DLVTCT · Dược liệu + Vị thuốc cổ truyền')
+            ->assertSee('VTCT · Vị Thuốc Cổ Truyền')
             ->assertSee('A Đại (Giám Đốc Điều Hành)')
             ->assertSee('A Thọ (Giám Đốc Chuyên Môn)')
             ->assertSee('Vị Thuốc');

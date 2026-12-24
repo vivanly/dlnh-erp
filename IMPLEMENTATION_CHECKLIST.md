@@ -13,8 +13,8 @@
 - [x] New method: isMixOrder() - checks if order_type === 'MIX'
 - [x] New method: isMixOrderComplete() - validates all items meet workflow requirements
 - [x] isMixOrderComplete() logic:
-  - DLT items: material_exported AND (not require_label OR label_printed) AND packed
-  - Other items: material_exported AND packed
+  - DLT items: material_exported AND (not require_label OR expected labels printed and handed off) AND Production packed
+  - Other items: Production packed
 
 ## ✅ Model Layer - OrderItem
 - [x] 8 new fields in $fillable array
@@ -37,7 +37,7 @@
   - [x] DLT lines: validate RawMaterial, set ppcb_id = null, include require_label_printing
   - [x] Other lines: validate Product, allow ppcb_id, ignore require_label_printing
 - [x] validateMixOrderItems() method implemented with proper error handling
-- [x] Backward compatibility: non-MIX orders unchanged
+- [x] Non-DLT legacy orders unchanged; standalone DLT uses the same export/label/Production packaging flow
 
 ## ✅ View Layer - create.blade.php
 - [x] MIX option added to order_type dropdown
@@ -99,10 +99,13 @@
 - [x] DLT-specific handling:
   - [x] No PPCB display/save
   - [x] Checkbox "require_label_printing" per line
+  - [x] Warehouse records expected label quantity during DLT export
+  - [x] Print and handoff counts reconcile through the manual label ledger
+  - [x] Standalone and MIX DLT both require Production packaging confirmation
 - [x] Per-line workflow status tracking
 - [x] Independent per-line processing
 - [x] Order dispatch only when all lines complete
-- [x] Old order types preserved and unchanged
+- [x] Other legacy order types remain unchanged
 
 ### Technical Requirements
 - [x] Database schema supports per-line tracking
@@ -111,15 +114,17 @@
 - [x] JavaScript manages line_type → autocomplete switching
 - [x] Backward compatibility maintained
 
-## ⏳ Tasks for Integration (Next Phase)
+## ✅ Integration and User Handover
 
-- [ ] Update warehouse export workflow (per-line tracking)
-- [ ] Update label printing workflow (DLT-only, per-line status)
-- [ ] Update packing confirmation view (per-line status display)
-- [ ] Update vehicle dispatch logic (check isMixOrderComplete())
-- [ ] Integration tests for complete workflow
-- [ ] API endpoints for per-line resource search (if needed)
-- [ ] User documentation/training
+- [x] Update warehouse export workflow (per-line tracking)
+- [x] Update label printing workflow (DLT-only, per-line status)
+- [x] Update packing confirmation view (per-line status display)
+- [x] Update vehicle dispatch logic (check isMixOrderComplete())
+- [x] Integration tests for complete workflow
+- [x] API endpoints for per-line resource search (existing endpoints are reused)
+- [x] User guide updated with MIX order creation, warehouse, label handoff, packing, and dispatch steps (`docs/user-guide.md`, section 6.6)
+
+**Verification:** `php artisan test tests/Feature/MixOrderWorkflowIntegrationTest.php` passed (10 tests, 111 assertions). Older `MixOrderTest` fixtures fail because `CustomerFactory` is not present; use the integration test for current end-to-end behavior.
 
 ---
 

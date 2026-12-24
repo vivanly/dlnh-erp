@@ -6,7 +6,10 @@
                 <h2 class="font-bold text-sm uppercase tracking-wide text-slate-800">Sản xuất / In Nhãn Tay</h2>
                 <p class="mt-1 text-xs text-slate-500">Nhập thông tin nhãn, chọn số lượng và in. Mỗi lần in được lưu vào lịch sử.</p>
             </div>
-            <a href="{{ route('manual-labels.history') }}" class="bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase text-white hover:bg-slate-700">Lịch sử in nhãn tay</a>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ route('manual-labels.pending') }}" class="bg-emerald-700 px-3 py-1.5 text-[10px] font-bold uppercase text-white hover:bg-emerald-600">Đơn DLT / MIX DLT chờ nhãn</a>
+                <a href="{{ route('manual-labels.history') }}" class="bg-slate-800 px-3 py-1.5 text-[10px] font-bold uppercase text-white hover:bg-slate-700">Lịch sử in nhãn tay</a>
+            </div>
         </div>
     </x-slot>
 
@@ -14,6 +17,7 @@
         $input = 'mt-1 h-8 w-full rounded border border-slate-200 px-2 py-1 text-[11px] shadow-sm focus:border-blue-500 focus:ring-0';
         $lbl = 'block text-[10px] font-semibold text-slate-600';
         $err = fn ($f) => $errors->first($f) ? '<p class="mt-0.5 text-[11px] text-rose-600">' . e($errors->first($f)) . '</p>' : '';
+        $isSalesOrderLabel = !empty($prefill['sales_order_id']) || old('sales_order_id');
     @endphp
 
     <div class="py-3">
@@ -25,7 +29,12 @@
                 @csrf
                 <input type="hidden" name="order_code" value="{{ old('order_code', $prefill['order_code'] ?? null) }}">
                 <input type="hidden" name="label_code" value="{{ old('label_code', $prefill['label_code'] ?? null) }}">
+                <input type="hidden" name="sales_order_id" value="{{ old('sales_order_id', $prefill['sales_order_id'] ?? null) }}">
+                <input type="hidden" name="order_item_id" value="{{ old('order_item_id', $prefill['order_item_id'] ?? null) }}">
                 <div x-show="ref" x-cloak class="flex items-center gap-2 border border-blue-100 bg-blue-50/60 px-3 py-1.5 text-xs text-slate-700">Mã nhãn: <b x-text="ref"></b></div>
+                @if(!empty($prefill['sales_order_id']))
+                    <div class="border border-blue-100 bg-blue-50/60 px-3 py-1.5 text-xs text-slate-700">Gắn với đơn <strong class="font-mono">{{ $prefill['order_code'] }}</strong> · số lượng còn cần in được tính theo dòng DLT.</div>
+                @endif
                 @if($hasSources)
                     <div class="relative rounded-md border border-blue-100 bg-blue-50/60 p-3" @resize.window="positionResults()" @scroll.window.capture="positionResults()">
                         <label class="{{ $lbl }}">Tìm lệnh sản xuất (mã nhãn, lệnh SX, tên hàng, số lô)</label>
@@ -60,8 +69,8 @@
                     <div><label class="{{ $lbl }}">Bộ phận dùng</label><input data-check name="part_used" value="{{ old('part_used', $prefill['part_used'] ?? null) }}" class="{{ $input }}">{!! $err('part_used') !!}</div>
                     <div><label class="{{ $lbl }}">Số lô *</label><input data-check name="batch" value="{{ old('batch', $prefill['batch'] ?? null) }}" class="{{ $input }}" required>{!! $err('batch') !!}</div>
                     <div>
-                        <label class="{{ $lbl }}">Khối lượng tịnh</label>
-                        <input data-check name="net_weight" value="{{ old('net_weight', $prefill['net_weight'] ?? null) }}" placeholder="VD: 10 kg" class="{{ $input }}">
+                        <label class="{{ $lbl }}">{{ $isSalesOrderLabel ? 'QCĐG / Khối lượng nhãn *' : 'Khối lượng tịnh' }}</label>
+                        <input data-check name="net_weight" value="{{ old('net_weight', $prefill['net_weight'] ?? null) }}" placeholder="VD: 1 kg hoặc 500 g" class="{{ $input }}" @required($isSalesOrderLabel)>
                         <label class="mt-1 inline-flex items-center gap-2 text-[11px] font-medium text-slate-600">
                             <input type="checkbox" name="hide_net_weight" value="1" @checked(old('hide_net_weight')) class="rounded border-slate-300">
                             Ẩn Khối Lượng Tịnh
