@@ -138,7 +138,7 @@ class FleetController extends Controller
                 }
                 foreach ($orders as $order) {
                     $packingTimestamp = $order->current_packing_timestamp;
-                    if (! $order->isMixOrderComplete()
+                    if (! $order->hasPackedMixItemsForShipment()
                         || $order->status !== 'ready_to_ship' || ! $order->hasRequiredShipmentApproval()
                         || $order->warehouse_confirmed_at || ! $packingTimestamp
                         || $order->deliveryAssignments()->whereNull('shipped_at')->exists()) {

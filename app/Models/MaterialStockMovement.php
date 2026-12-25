@@ -10,6 +10,16 @@ class MaterialStockMovement extends Model
 
     protected $guarded = [];
 
+    public function orderItem()
+    {
+        return $this->belongsTo(OrderItem::class);
+    }
+
+    public function salesOrderReturnItem()
+    {
+        return $this->belongsTo(SalesOrderReturnItem::class);
+    }
+
     public static function labelForType(string $type): string
     {
         return [
@@ -18,6 +28,7 @@ class MaterialStockMovement extends Model
             self::REJECT_PURCHASE_REPLACE => 'Không tiếp nhận · chờ giao bổ sung',
             'RETURN_SUPPLIER' => 'Đơn trả NCC',
             'ISSUE_SALE' => 'Xuất bán',
+            'CUSTOMER_RETURN' => 'Khách trả hàng',
             'ISSUE_PRODUCTION' => 'Xuất sản xuất',
             'RETURN_PRODUCTION' => 'Trả từ sản xuất',
             'STOCK_ADJUSTMENT' => 'Điều chỉnh hao hụt',
@@ -52,6 +63,7 @@ class MaterialStockMovement extends Model
                     'material_lot_id' => $first?->material_lot_id,
                     'received' => (float) $group->where('movement_type', 'RECEIVE_PURCHASE')->sum('quantity'),
                     'returned' => (float) $group->where('movement_type', 'RETURN_SUPPLIER')->sum('quantity'),
+                    'customer_returned' => (float) $group->where('movement_type', 'CUSTOMER_RETURN')->sum('quantity'),
                     'issued' => (float) $group->whereIn('movement_type', ['ISSUE_SALE', 'ISSUE_PRODUCTION'])->sum('quantity') - (float) $group->where('movement_type', 'RETURN_PRODUCTION')->sum('quantity'),
                     'adjusted' => (float) $group->where('movement_type', 'STOCK_ADJUSTMENT')->sum('quantity')
                         - (float) $group->where('movement_type', 'STOCK_ADJUSTMENT_REVERSAL')->sum('quantity'),
@@ -115,7 +127,8 @@ class MaterialStockMovement extends Model
 
         foreach ($reservations as $item) {
             $reservedLots = $item->raw_material_packed_lots;
-            if (! is_array($reservedLots) || ! $reservedLots || (float) $item->actual_quantity !== 0.0) {
+            $remainingQuantity = max(0, round((float) $item->quantity - (float) $item->actual_quantity, 4));
+            if (! is_array($reservedLots) || ! $reservedLots || $remainingQuantity <= 0) {
                 throw new \DomainException('Thông tin giữ lô dược liệu của đơn MIX không hợp lệ.');
             }
             $total = 0.0;
@@ -124,15 +137,30 @@ class MaterialStockMovement extends Model
                     || ! isset($row['quantity']) || ! is_numeric($row['quantity']) || (float) $row['quantity'] <= 0) {
                     throw new \DomainException('Thông tin giữ lô dược liệu của đơn MIX không hợp lệ.');
                 }
-                $lot = $lots->first(fn ($candidate) => $candidate->batch === $row['batch']);
-                if (! $lot) {
+                if (! $lots->contains(fn ($candidate) => $candidate->batch === $row['batch'])) {
                     throw new \DomainException('Không tìm thấy lô dược liệu đang được giữ cho đơn MIX.');
                 }
-                $lot->balance = round($lot->balance - (float) $row['quantity'], 4);
                 $total += (float) $row['quantity'];
             }
-            if (round($total - (float) $item->quantity, 4) !== 0.0) {
+            if (abs(round($total - $remainingQuantity, 4)) > 0.0001
+                && abs(round($total - (float) $item->quantity, 4)) <= 0.0001
+                && (float) $item->actual_quantity > 0) {
+                // Older partial shipments kept the original lot split; trim sent quantity in the same FIFO order.
+                $toRemove = (float) $item->actual_quantity;
+                $reservedLots = collect($reservedLots)->map(function (array $row) use (&$toRemove) {
+                    $quantity = (float) $row['quantity'];
+                    $removed = min($quantity, $toRemove);
+                    $toRemove = max(0, round($toRemove - $removed, 4));
+                    return array_merge($row, ['quantity' => round($quantity - $removed, 4)]);
+                })->filter(fn (array $row) => $row['quantity'] > 0)->values()->all();
+                $total = array_sum(array_map(fn (array $row) => (float) $row['quantity'], $reservedLots));
+            }
+            if (abs(round($total - $remainingQuantity, 4)) > 0.0001) {
                 throw new \DomainException('Số lượng giữ lô dược liệu của đơn MIX không khớp số lượng đơn.');
+            }
+            foreach ($reservedLots as $row) {
+                $lot = $lots->first(fn ($candidate) => $candidate->batch === $row['batch']);
+                $lot->balance = round($lot->balance - (float) $row['quantity'], 4);
             }
         }
 

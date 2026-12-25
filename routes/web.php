@@ -193,6 +193,7 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/production-planning/approvals', [OrderController::class, 'productionApprovalQueue'])->name('production-planning.approvals');
     Route::post('/production-planning/approvals/{order}/approve', [OrderController::class, 'approveProductionPlan'])->name('production-planning.approve');
+    Route::post('/production-planning/customer-return-rework/{productionOrder}/approve', [OrderController::class, 'approveCustomerReturnRework'])->name('production-planning.customer-return-rework.approve');
     Route::post('/production-planning/approvals/{order}/reject', [OrderController::class, 'rejectProductionPlan'])->name('production-planning.reject');
     Route::get('/production-monthly-plans', [ProductionMonthlyPlanController::class, 'index'])->name('production-monthly-plans.index');
     Route::post('/production-monthly-plans', [ProductionMonthlyPlanController::class, 'store'])->name('production-monthly-plans.store');
@@ -380,8 +381,13 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::get('/warehouse/sales-orders/{order}/confirm', [WarehouseController::class, 'showSalesOrder'])->name('warehouse.sales-orders.confirm-form');
     Route::post('/warehouse/sales-orders/{order}/ship', [WarehouseController::class, 'confirmSalesOrderShipment'])->name('warehouse.sales-orders.ship');
     Route::get('/warehouse/customer-returns', [SalesOrderReturnController::class, 'index'])->name('warehouse.customer-returns');
-    Route::post('/warehouse/customer-returns/{order}', [SalesOrderReturnController::class, 'receive'])->name('warehouse.customer-returns.receive');
+    Route::post('/delivery-tracking/{order}/customer-returns', [SalesOrderReturnController::class, 'report'])->name('delivery-tracking.customer-returns.report');
+    Route::post('/warehouse/customer-returns/{salesOrderReturn}/receive', [SalesOrderReturnController::class, 'receive'])->name('warehouse.customer-returns.receive');
     Route::patch('/warehouse/customer-returns/items/{salesOrderReturnItem}/inspect', [SalesOrderReturnController::class, 'inspect'])->name('warehouse.customer-returns.inspect');
+    Route::post('/warehouse/customer-returns/items/{salesOrderReturnItem}/warehouse-disposition', [SalesOrderReturnController::class, 'warehouseDisposition'])->name('warehouse.customer-returns.warehouse-disposition');
+    Route::post('/warehouse/customer-returns/items/{salesOrderReturnItem}/rework-qc', [SalesOrderReturnController::class, 'recordReworkQc'])->name('warehouse.customer-returns.rework-qc');
+    Route::post('/warehouse/customer-returns/items/{salesOrderReturnItem}/rework-packaging', [SalesOrderReturnController::class, 'confirmReworkPackaging'])->name('warehouse.customer-returns.rework-packaging');
+    Route::post('/warehouse/customer-returns/items/{salesOrderReturnItem}/rework-again', [SalesOrderReturnController::class, 'planReworkAgain'])->name('warehouse.customer-returns.rework-again');
 
     // ==========================================
     // MODULE: QA & LÔ HÀNG NHÀ CUNG CẤP (SUPPLIER BATCHES & COA)
@@ -447,6 +453,8 @@ Route::delete('/manual-label-products/{product}', [\App\Http\Controllers\ManualL
     Route::put('/fleet/fuel/{entry}', [FleetController::class, 'updateFuel'])->name('fleet.fuel.update');
     Route::get('/delivery-tracking', [DeliveryController::class, 'tracking'])->name('delivery-tracking.index');
     Route::post('/delivery-tracking/orders/{order}/confirm', [DeliveryController::class, 'confirmDelivered'])->name('delivery-tracking.confirm');
+    Route::post('/delivery-tracking/orders/{order}/confirm-items', [DeliveryController::class, 'confirmItemOutcomes'])->name('delivery-tracking.confirm-items');
+    Route::post('/delivery-tracking/orders/{order}/confirm-redelivery', [DeliveryController::class, 'confirmRedelivery'])->name('delivery-tracking.confirm-redelivery');
     Route::post('/delivery-tracking/orders/{order}/issue', [DeliveryController::class, 'reportIssue'])->name('delivery-tracking.issue');
     Route::post('/delivery-tracking/orders/{order}/lock', [DeliveryController::class, 'lock'])->name('delivery-tracking.lock');
     Route::resource('orders', OrderController::class);

@@ -4,17 +4,20 @@ namespace Tests\Feature;
 
 use App\Models\Customer;
 use App\Models\InventoryMovement;
+use App\Models\MaterialStockMovement;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductBom;
 use App\Models\ProductionOrder;
+use App\Models\ProductionFinishedBatch;
 use App\Models\SalesOrderLotAllocation;
 use App\Models\SalesOrderReturn;
 use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 class SalesOrderReturnTest extends TestCase
@@ -27,15 +30,13 @@ class SalesOrderReturnTest extends TestCase
         $qc = User::factory()->create(['role' => 'qc']);
         [$order, $item, $batch, $allocation] = $this->shippedSupplierItem();
 
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.customer-returns.receive', $order), [
-                'items' => [$allocation->id => ['quantity' => 2]],
-                'note' => 'Bao bì móp',
-            ])
-            ->assertRedirect()
-            ->assertSessionHas('success');
-
-        $returnItem = SalesOrderReturnItem::sole();
+        $returnItem = $this->reportSupplierReturn($order, $allocation, 2, 'damaged', 'Bao bì móp');
+        $this->assertSame('pending_warehouse_receipt', $returnItem->status);
+        $this->assertSame(0.0, (float) $returnItem->quantity);
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $returnItem->salesOrderReturn), [
+            'items' => [$returnItem->id => ['quantity' => 2]], 'note' => 'Đã đối chiếu thực nhận 2.',
+        ])->assertSessionHas('success');
+        $returnItem->refresh();
         $this->assertSame('pending_inspection', $returnItem->status);
         $this->assertSame($batch->id, $returnItem->supplier_batch_id);
         $this->assertSame(0.0, (float) $batch->fresh()->current_quantity);
@@ -53,33 +54,67 @@ class SalesOrderReturnTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('success');
 
+        $this->assertSame('qc_passed_pending_restock', $returnItem->fresh()->status);
+        $this->assertSame('awaiting_warehouse_disposition', SalesOrderReturn::sole()->status);
+        $this->assertSame(0.0, (float) $batch->fresh()->current_quantity);
+        $this->assertSame(0, InventoryMovement::count());
+
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.warehouse-disposition', $returnItem), [
+            'note' => 'Đã đối chiếu hàng thực nhận, nhập lại lô nguồn.',
+        ])->assertSessionHas('success');
+
         $this->assertSame('restocked', $returnItem->fresh()->status);
         $this->assertSame('processed', SalesOrderReturn::sole()->status);
         $this->assertSame(2.0, (float) $batch->fresh()->current_quantity);
         $this->assertSame('CUSTOMER_RETURN', InventoryMovement::sole()->movement_type);
         $this->assertSame($item->id, $returnItem->fresh()->order_item_id);
+        $this->assertSame('NHT-'.now()->format('ymd').'-'.str_pad((string) $returnItem->id, 6, '0', STR_PAD_LEFT), $returnItem->fresh()->warehouseDisposition->document_number);
     }
 
-    public function test_return_window_and_shipped_quantity_are_enforced(): void
+    public function test_old_unlocked_order_can_be_returned_and_report_quantity_is_capped_by_shipped_quantity(): void
     {
-        $warehouse = User::factory()->create(['role' => 'warehouse']);
         [$order, , , $allocation] = $this->shippedSupplierItem();
         $order->update(['warehouse_confirmed_at' => now()->subDays(31)]);
 
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.customer-returns.receive', $order), [
-                'items' => [$allocation->id => ['quantity' => 1]],
-            ])
-            ->assertSessionHas('error', 'Chỉ nhận hàng trả trong vòng 30 ngày kể từ khi đơn được giao.');
-        $this->assertSame(0, SalesOrderReturn::count());
+        $this->reportSupplierReturn($order, $allocation, 1);
+        $this->assertSame(1, SalesOrderReturn::count());
+        $order->returns()->delete();
 
-        $order->update(['warehouse_confirmed_at' => now()]);
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.customer-returns.receive', $order), [
-                'items' => [$allocation->id => ['quantity' => 6]],
-            ])
-            ->assertSessionHas('error');
+        $this->actingAs(User::factory()->create(['role' => 'sales']))
+            ->post(route('delivery-tracking.customer-returns.report', $order), ['items' => [
+                $allocation->id => ['quantity' => 6, 'return_type' => 'damaged', 'reason' => 'Vượt lượng đã giao'],
+            ]])->assertSessionHas('error');
         $this->assertSame(0, SalesOrderReturn::count());
+    }
+
+    public function test_qc_discard_requires_a_warehouse_disposal_document_without_adding_good_stock(): void
+    {
+        $warehouse = User::factory()->create(['role' => 'warehouse']);
+        $qc = User::factory()->create(['role' => 'qc']);
+        [, , $batch, $allocation] = $this->shippedSupplierItem();
+        $order = $allocation->orderItem->order;
+
+        $returnItem = $this->reportSupplierReturn($order, $allocation, 2, 'quality_defect', 'QC kiểm tra thấy lỗi');
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $returnItem->salesOrderReturn), [
+            'items' => [$returnItem->id => ['quantity' => 2]], 'note' => 'Đã nhận đúng 2 kg',
+        ])->assertSessionHas('success');
+        $returnItem->refresh();
+        $this->actingAs($qc)->patch(route('warehouse.customer-returns.inspect', $returnItem), [
+            'decision' => 'discard', 'inspection_note' => 'QC NG, không đủ điều kiện sử dụng.',
+        ])->assertSessionHas('success');
+
+        $this->assertSame('qc_failed_pending_disposal', $returnItem->fresh()->status);
+        $this->assertSame(0.0, (float) $batch->fresh()->current_quantity);
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.warehouse-disposition', $returnItem), [
+            'note' => 'Đã lập biên bản hủy hàng khách trả.',
+        ])->assertSessionHas('success');
+
+        $disposition = $returnItem->fresh()->warehouseDisposition;
+        $this->assertSame('discard', $disposition->disposition);
+        $this->assertStringStartsWith('HHT-', $disposition->document_number);
+        $this->assertSame(2.0, (float) $disposition->quantity);
+        $this->assertSame(0.0, (float) $batch->fresh()->current_quantity);
+        $this->assertSame(0, InventoryMovement::count());
     }
 
     public function test_qc_rework_decision_creates_an_approval_gated_replacement_order(): void
@@ -107,10 +142,11 @@ class SalesOrderReturnTest extends TestCase
             'yield_rate' => 1,
             'status' => 'completed',
         ]);
-        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $order), [
-            'items' => [$allocation->id => ['quantity' => 2]],
+        $returnItem = $this->reportSupplierReturn($order, $allocation, 2, 'quality_defect', 'Cần tái sản xuất');
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $returnItem->salesOrderReturn), [
+            'items' => [$returnItem->id => ['quantity' => 2]], 'note' => 'Đã nhận 2 kg',
         ])->assertSessionHas('success');
-        $returnItem = SalesOrderReturnItem::sole();
+        $returnItem->refresh();
 
         $this->actingAs($qc)
             ->patch(route('warehouse.customer-returns.inspect', $returnItem), [
@@ -124,14 +160,15 @@ class SalesOrderReturnTest extends TestCase
         $this->assertSame($order->id, $productionOrder->order_id);
         $this->assertSame($item->id, $productionOrder->order_item_id);
         $this->assertSame($productionOrder->id, $returnItem->fresh()->rework_production_order_id);
-        $this->assertSame('pending_production_approval', $order->fresh()->status);
-        $this->assertSame(3.0, (float) $item->fresh()->actual_quantity);
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertSame(5.0, (float) $item->fresh()->actual_quantity);
 
         $director = User::factory()->create(['role' => 'general_director']);
         $this->actingAs($director)
-            ->post(route('production-planning.approve', $order))
+            ->post(route('production-planning.customer-return-rework.approve', $productionOrder))
             ->assertSessionHas('success');
         $this->assertSame('released', $productionOrder->fresh()->status);
+        $this->assertSame('completed', $order->fresh()->status);
 
         $qa = User::factory()->create(['role' => 'qa']);
         $this->actingAs($qa)
@@ -139,9 +176,107 @@ class SalesOrderReturnTest extends TestCase
                 'batch_number' => 'RETURN-REWORK-LOT',
             ])
             ->assertSessionHas('success');
-        $replacementAllocation = SalesOrderLotAllocation::where('status', 'reserved')->sole();
-        $this->assertEquals(2, $replacementAllocation->reserved_quantity);
-        $this->assertSame($productionOrder->id, $replacementAllocation->finishedBatch->production_order_id);
+        $reworkBatch = ProductionFinishedBatch::where('production_order_id', $productionOrder->id)->sole();
+        $this->assertSame($productionOrder->id, $reworkBatch->production_order_id);
+        $reworkBatch->update([
+            'planned_quantity' => 2, 'initial_quantity' => 2, 'pending_warehouse_quantity' => 2,
+            'status' => 'pending_qa', 'warehouse_received_at' => null,
+        ]);
+        $productionOrder->update(['status' => 'completed', 'actual_quantity' => 2, 'pending_finished_quantity' => 2]);
+        $this->actingAs($qc)->post(route('warehouse.customer-returns.rework-qc', $returnItem), [
+            'qc_result' => 'passed', 'qc_test_report' => 'PKN-RETURN-001', 'qc_date' => today()->toDateString(),
+            'qc_test_report_file' => UploadedFile::fake()->create('return-qc.pdf', 20, 'application/pdf'),
+            'qc_note' => 'Lô tái sản xuất đạt QC.',
+        ])->assertSessionHas('success');
+        $this->assertSame('rework_qc_passed_pending_packaging', $returnItem->fresh()->status);
+        $this->assertSame(0, InventoryMovement::count());
+
+        $production = User::factory()->create(['role' => 'production']);
+        $this->actingAs($production)->post(route('warehouse.customer-returns.rework-packaging', $returnItem), [
+            'packaged_quantity' => 2, 'packaging_note' => 'Đã đóng gói đủ 2 kg.',
+        ])->assertSessionHas('success');
+        $this->assertSame('rework_packaged_pending_receipt', $returnItem->fresh()->status);
+
+        $this->actingAs($warehouse)->get(route('warehouse.production-batches'))
+            ->assertOk()->assertSee($reworkBatch->batch_number);
+        $this->actingAs($warehouse)->post(route('warehouse.production-batches.receive', $reworkBatch), [
+            'received_quantity' => 2, 'production_order_id' => $productionOrder->id,
+        ])->assertSessionHas('success');
+        $this->assertSame('reworked_received', $returnItem->fresh()->status);
+        $this->assertSame(2.0, (float) $reworkBatch->fresh()->current_quantity);
+        $this->assertSame('RECEIVE_PRODUCTION', InventoryMovement::where('production_finished_batch_id', $reworkBatch->id)->sole()->movement_type);
+    }
+
+    public function test_warehouse_can_receive_standalone_and_mix_dlt_returns_by_shipped_supplier_lot(): void
+    {
+        $warehouse = User::factory()->create(['role' => 'warehouse']);
+        $qc = User::factory()->create(['role' => 'qc']);
+        [$dltOrder, $dltItem, $dltRaw] = $this->shippedDltItem('DLT', 'DLT-RETURN-ORDER');
+        [$mixOrder, $mixItem] = $this->shippedDltItem('MIX', 'MIX-DLT-RETURN-ORDER');
+
+        $this->actingAs($warehouse)->get(route('warehouse.customer-returns'))
+            ->assertOk()
+            ->assertDontSee($dltOrder->order_code)
+            ->assertDontSee($mixOrder->order_code);
+
+        $dltReturn = $this->reportDltReturn($dltOrder, $dltItem, 'DLT-RETURN-LOT', 2);
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $dltReturn->salesOrderReturn), [
+            'items' => [$dltReturn->id => ['quantity' => 2]], 'note' => 'Đã nhận 2 kg',
+        ])->assertSessionHas('success');
+        $dltReturn = SalesOrderReturnItem::where('order_item_id', $dltItem->id)->sole();
+        $this->assertSame('DLT-RETURN-LOT', $dltReturn->raw_material_batch);
+        $this->assertNull($dltReturn->sales_order_lot_allocation_id);
+        $this->assertSame(0.0, MaterialStockMovement::lotBalance('raw_material', $dltRaw->id, 'DLT-RETURN-LOT'));
+
+        $this->actingAs(User::factory()->create(['role' => 'sales']))
+            ->post(route('delivery-tracking.customer-returns.report', $dltOrder), ['items' => [
+                'dlt_'.$dltItem->id.'_'.bin2hex('DLT-RETURN-LOT') => ['quantity' => 2, 'return_type' => 'other', 'reason' => 'Báo trùng vượt lượng đã giao'],
+            ]])->assertSessionHas('error');
+        $this->assertSame(1, SalesOrderReturnItem::where('order_item_id', $dltItem->id)->count());
+
+        $mixReturn = $this->reportDltReturn($mixOrder, $mixItem, 'DLT-RETURN-LOT', 1);
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $mixReturn->salesOrderReturn), [
+            'items' => [$mixReturn->id => ['quantity' => 1]], 'note' => 'Đã nhận 1 kg',
+        ])->assertSessionHas('success');
+        $mixReturn = SalesOrderReturnItem::where('order_item_id', $mixItem->id)->sole();
+        $this->assertSame('DLT-RETURN-LOT', $mixReturn->raw_material_batch);
+
+        $this->actingAs($qc)->patch(route('warehouse.customer-returns.inspect', $dltReturn), [
+            'decision' => 'restock', 'inspection_note' => 'QC đạt, nhập lại đúng lô NCC.',
+        ])->assertSessionHas('success');
+        $this->assertSame(0.0, MaterialStockMovement::lotBalance('raw_material', $dltRaw->id, 'DLT-RETURN-LOT'));
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.warehouse-disposition', $dltReturn), [
+            'note' => 'Kho xác nhận nhập đúng lô NCC.',
+        ])->assertSessionHas('success');
+        $this->assertSame(2.0, MaterialStockMovement::lotBalance('raw_material', $dltRaw->id, 'DLT-RETURN-LOT'));
+        $this->assertSame(2.0, MaterialStockMovement::lotBalances('raw_material', $dltRaw->id, false)->firstWhere('batch', 'DLT-RETURN-LOT')->customer_returned);
+        $returnMovement = MaterialStockMovement::where('movement_type', 'CUSTOMER_RETURN')->where('sales_order_return_item_id', $dltReturn->id)->sole();
+        $this->assertStringContainsString($dltOrder->order_code, $returnMovement->note);
+        $this->actingAs($warehouse)->get(route('warehouse.material-stock.lot-movements', [
+            'type' => 'raw_material', 'item_id' => $dltRaw->id, 'batch_number' => 'DLT-RETURN-LOT', 'legacy' => 1,
+        ]))->assertOk()->assertSee('Phiếu trả #'.$dltReturn->sales_order_return_id)->assertSee($dltOrder->order_code);
+        $this->assertSame('restocked', $dltReturn->fresh()->status);
+    }
+
+    private function reportSupplierReturn(Order $order, SalesOrderLotAllocation $allocation, float $quantity, string $type = 'damaged', string $reason = 'Bao bì bị hư'): SalesOrderReturnItem
+    {
+        $sales = User::factory()->create(['role' => 'sales']);
+        $this->actingAs($sales)->post(route('delivery-tracking.customer-returns.report', $order), ['items' => [
+            $allocation->id => ['quantity' => $quantity, 'return_type' => $type, 'reason' => $reason],
+        ]])->assertSessionHas('success');
+
+        return SalesOrderReturn::latest('id')->firstOrFail()->items()->sole();
+    }
+
+    private function reportDltReturn(Order $order, OrderItem $item, string $batch, float $quantity): SalesOrderReturnItem
+    {
+        $sales = User::factory()->create(['role' => 'sales']);
+        $key = 'dlt_'.$item->id.'_'.bin2hex($batch);
+        $this->actingAs($sales)->post(route('delivery-tracking.customer-returns.report', $order), ['items' => [
+            $key => ['quantity' => $quantity, 'return_type' => 'quality_defect', 'reason' => 'Hàng không đạt chất lượng'],
+        ]])->assertSessionHas('success');
+
+        return SalesOrderReturn::latest('id')->firstOrFail()->items()->sole();
     }
 
     private function shippedSupplierItem(): array
@@ -195,5 +330,45 @@ class SalesOrderReturnTest extends TestCase
         ]);
 
         return [$order, $item, $batch, $allocation];
+    }
+
+    private function shippedDltItem(string $orderType, string $orderCode): array
+    {
+        $customer = Customer::create([
+            'code' => $orderCode.'-CUSTOMER', 'name' => $orderCode.' customer', 'type' => 'Retail',
+        ]);
+        $raw = \App\Models\RawMaterial::create([
+            'name' => $orderCode.' raw herb', 'slug' => strtolower($orderCode).'-raw', 'sku' => $orderCode.'-RAW', 'unit' => 'kg',
+        ]);
+        $order = Order::create([
+            'order_code' => $orderCode,
+            'customer_id' => $customer->id,
+            'order_type' => $orderType,
+            'order_date' => today(),
+            'delivery_date' => today(),
+            'province_city' => 'Hà Nội',
+            'status' => 'completed',
+            'warehouse_confirmed_at' => now(),
+            'sales_approved_at' => $orderType === 'MIX' ? now() : null,
+        ]);
+        $item = $order->items()->create([
+            'line_type' => $orderType === 'MIX' ? 'DLT' : null,
+            'raw_material_id' => $raw->id,
+            'quantity' => 3,
+            'actual_quantity' => 3,
+            'material_export_status' => 'exported',
+        ]);
+        MaterialStockMovement::create([
+            'material_type' => 'raw_material', 'material_id' => $raw->id, 'movement_type' => 'RECEIVE_PURCHASE',
+            'direction' => 'in', 'quantity' => 3, 'unit' => 'kg', 'batch_number' => 'DLT-RETURN-LOT',
+            'exp_date' => today()->addYear(),
+        ]);
+        MaterialStockMovement::create([
+            'material_type' => 'raw_material', 'material_id' => $raw->id, 'movement_type' => 'ISSUE_SALE',
+            'direction' => 'out', 'quantity' => 3, 'unit' => 'kg', 'batch_number' => 'DLT-RETURN-LOT',
+            'order_item_id' => $item->id,
+        ]);
+
+        return [$order, $item, $raw];
     }
 }

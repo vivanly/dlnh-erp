@@ -60,6 +60,29 @@
                     <div class="border border-slate-300 bg-white p-8 text-center text-xs text-slate-500">Không có kế hoạch sản xuất nào đang chờ duyệt.</div>
                 @endforelse
             </div>
+            @if($returnReworkOrders->isNotEmpty())
+                <section class="space-y-2">
+                    <h3 class="text-xs font-bold uppercase text-slate-700">Lệnh tái sản xuất hàng khách trả</h3>
+                    @foreach($returnReworkOrders as $productionOrder)
+                        <div class="flex flex-wrap items-center justify-between gap-3 border border-amber-300 bg-amber-50 p-3">
+                            <div class="text-xs">
+                                <strong class="font-mono">{{ $productionOrder->production_code }}</strong>
+                                · Đơn gốc {{ $productionOrder->order->order_code ?? '---' }}
+                                · {{ $productionOrder->orderItem->product->name ?? 'Sản phẩm' }}
+                                · {{ \App\Support\QuantityFormatter::format($productionOrder->planned_quantity) }} {{ $productionOrder->unit }}
+                            </div>
+                            @if($canApproveProductionPlan)
+                                <form method="POST" action="{{ route('production-planning.customer-return-rework.approve', $productionOrder) }}" data-confirm="Duyệt lệnh tái sản xuất hàng trả? Đơn bán gốc không bị mở lại.">
+                                    @csrf
+                                    <button class="bg-emerald-700 px-4 py-2 text-[10px] font-bold uppercase text-white">Duyệt lệnh tái sản xuất</button>
+                                </form>
+                            @else
+                                <span class="text-[10px] text-slate-500">Chỉ xem</span>
+                            @endif
+                        </div>
+                    @endforeach
+                </section>
+            @endif
             <div class="flex flex-wrap items-center justify-between gap-2">
                 <x-per-page-select />
                 {{ $orders->links() }}

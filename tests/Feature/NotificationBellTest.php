@@ -14,6 +14,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\PackagingMaterial;
 use App\Models\Product;
+use App\Models\ProductBom;
 use App\Models\ProductionFinishedBatch;
 use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
@@ -22,6 +23,8 @@ use App\Models\RawMaterial;
 use App\Models\SalesOrderChangeRequest;
 use App\Models\SalesOrderLabelPrint;
 use App\Models\SalesOrderLotAllocation;
+use App\Models\SalesOrderReturn;
+use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
 use App\Models\Supplier;
 use App\Models\SupplierReturnOrder;
@@ -264,6 +267,100 @@ class NotificationBellTest extends TestCase
         Order::where('status', 'pending_material_issue')->update(['order_type' => 'DLT']);
         $items = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
         $this->assertSame(1, $items->firstWhere('label', 'Đơn DLT chờ xuất kho')['count']);
+    }
+
+    public function test_customer_return_report_notifies_warehouse_until_it_is_received(): void
+    {
+        $this->order('completed');
+        $order = Order::latest('id')->firstOrFail();
+        SalesOrderReturn::create([
+            'order_id' => $order->id,
+            'reported_at' => now(),
+            'status' => 'pending_warehouse_receipt',
+            'note' => 'Customer reported returned goods',
+        ]);
+        $warehouse = $this->user('KHO');
+        $notice = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'))
+            ->firstWhere('label', 'Hàng khách trả chờ Kho tiếp nhận');
+        $this->assertSame(1, $notice['count']);
+        $this->assertSame(route('warehouse.customer-returns'), $notice['url']);
+
+        SalesOrderReturn::query()->update(['status' => 'pending_inspection']);
+        $this->assertNotContains('Hàng khách trả chờ Kho tiếp nhận', $this->labels($warehouse));
+    }
+
+    public function test_customer_return_notifications_follow_qc_rework_and_warehouse_stages(): void
+    {
+        $customer = Customer::create(['code' => 'RETURN-STAGE-NOTIFY', 'name' => 'Return stage customer', 'type' => 'Retail']);
+        $product = Product::create(['name' => 'Return stage product', 'slug' => 'return-stage-notify', 'sku' => 'RETURN-STAGE-NOTIFY', 'unit' => 'kg', 'classification' => 'VT']);
+        $order = Order::create([
+            'order_code' => 'RETURN-STAGE-NOTIFY', 'customer_id' => $customer->id, 'order_type' => 'VT',
+            'order_date' => today(), 'delivery_date' => today(), 'province_city' => 'HN', 'status' => 'completed',
+        ]);
+        $orderItem = $order->items()->create(['product_id' => $product->id, 'quantity' => 5, 'actual_quantity' => 5, 'packaging_spec' => '1', 'finished_quantity' => 5]);
+        $allocation = SalesOrderLotAllocation::create(['order_item_id' => $orderItem->id, 'reserved_quantity' => 5, 'shipped_quantity' => 5, 'status' => 'shipped']);
+        $return = SalesOrderReturn::create(['order_id' => $order->id, 'reported_at' => now(), 'received_at' => now(), 'status' => 'awaiting_warehouse_disposition']);
+        $returnItem = SalesOrderReturnItem::create([
+            'sales_order_return_id' => $return->id, 'order_item_id' => $orderItem->id,
+            'sales_order_lot_allocation_id' => $allocation->id, 'quantity' => 1, 'reported_quantity' => 1,
+            'status' => 'qc_passed_pending_restock',
+        ]);
+        $warehouse = $this->user('KHO');
+        $qc = $this->user('QC');
+        $planning = $this->user('KE-HOACH');
+        $production = $this->user('SAN-XUAT');
+        $director = $this->user('RETURN-DIRECTOR', 'Giám Đốc', 'director');
+
+        $warehouseNotices = collect($this->actingAs($warehouse)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $this->assertSame(1, $warehouseNotices->firstWhere('label', 'Hàng trả QC Đạt / NG chờ Kho xử lý')['count']);
+        $this->assertSame(route('warehouse.customer-returns'), $warehouseNotices->firstWhere('label', 'Hàng trả QC Đạt / NG chờ Kho xử lý')['url']);
+
+        $returnItem->update(['status' => 'rework_qc_passed_pending_packaging']);
+        $this->assertContains('Hàng tái sản xuất QC đạt chờ đóng gói', $this->labels($production));
+        $returnItem->update(['status' => 'rework_qc_failed_pending_plan']);
+        $this->assertContains('Hàng tái sản xuất QC NG chờ Kế hoạch', $this->labels($planning));
+        $returnItem->update(['status' => 'rework_packaged_pending_receipt']);
+        $this->assertContains('Hàng tái sản xuất chờ Kho nhập thành phẩm', $this->labels($warehouse));
+
+        $bom = ProductBom::create([
+            'product_id' => $product->id, 'version' => 1, 'output_quantity' => 1,
+            'output_unit' => 'kg', 'yield_rate' => 1, 'is_active' => false, 'status' => 'pending_approval',
+        ]);
+        $reworkOrder = ProductionOrder::create([
+            'production_code' => 'MO-RETURN-NOTIFY', 'order_id' => $order->id, 'order_item_id' => $orderItem->id,
+            'product_bom_id' => $bom->id, 'product_id' => $product->id, 'planned_quantity' => 1, 'unit' => 'kg', 'yield_rate' => 1,
+            'status' => 'pending_director_approval',
+        ]);
+        $this->assertContains('Lệnh tái sản xuất hàng trả chờ duyệt', $this->labels($director));
+
+        $returnItem->update(['status' => 'rework', 'rework_production_order_id' => $reworkOrder->id]);
+        $reworkOrder->update(['status' => 'completed']);
+        $this->assertContains('Lô tái sản xuất hàng trả chờ QC', $this->labels($qc));
+    }
+
+    public function test_partial_shipment_notifications_follow_sales_confirmation_and_locking(): void
+    {
+        $sales = $this->user('KINH-DOANH');
+        $customer = Customer::create(['code' => 'PARTIAL-SHIP-NOTIFY', 'name' => 'Partial shipment customer', 'type' => 'Retail']);
+        $product = Product::create(['name' => 'Partial shipment product', 'slug' => 'partial-ship-notify', 'sku' => 'PARTIAL-SHIP-NOTIFY', 'unit' => 'kg', 'classification' => 'VT']);
+        $order = Order::create([
+            'order_code' => 'PARTIAL-SHIP-NOTIFY', 'customer_id' => $customer->id, 'order_type' => 'VT',
+            'order_date' => today(), 'delivery_date' => today(), 'province_city' => 'HN', 'status' => 'ready_to_ship',
+        ]);
+        $order->items()->create(['product_id' => $product->id, 'quantity' => 5, 'actual_quantity' => 2, 'packaging_spec' => '1', 'finished_quantity' => 5]);
+
+        $items = collect($this->actingAs($sales)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $pending = $items->firstWhere('label', 'Đơn hàng chờ xác nhận giao thành công');
+        $this->assertSame(1, $pending['count']);
+        $this->assertSame(route('delivery-tracking.index'), $pending['url']);
+
+        $order->update(['delivery_confirmed_at' => now()]);
+        $items = collect($this->actingAs($sales)->getJson(route('notifications.summary'))->assertOk()->json('items'));
+        $tracking = $items->firstWhere('label', 'Đơn hàng đang theo dõi, chờ khóa');
+        $this->assertSame(1, $tracking['count']);
+        $this->assertSame(route('delivery-tracking.index', ['stage' => 'tracking']), $tracking['url']);
+        $order->update(['locked_at' => now()]);
+        $this->assertNotContains('Đơn hàng đang theo dõi, chờ khóa', $this->labels($sales));
     }
 
     public function test_dlt_and_mix_dlt_label_notifications_reach_only_authorized_printers(): void

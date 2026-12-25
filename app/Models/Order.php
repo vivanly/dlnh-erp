@@ -101,6 +101,28 @@ class Order extends Model
         return $this->hasMany(SalesOrderReturn::class, 'order_id');
     }
 
+    public function deliveryItemOutcomes()
+    {
+        return $this->hasMany(DeliveryItemOutcome::class, 'order_id');
+    }
+
+    public function hasPendingDeliveryShortage(): bool
+    {
+        return $this->deliveryItemOutcomes()
+            ->whereRaw('redelivery_quantity > redelivery_fulfilled_quantity')
+            ->exists();
+    }
+
+    public function hasShippedQuantity(): bool
+    {
+        return $this->items()->where('actual_quantity', '>', 0)->exists();
+    }
+
+    public function hasUnshippedQuantity(): bool
+    {
+        return $this->items()->whereRaw('COALESCE(actual_quantity, 0) + 0.0001 < quantity')->exists();
+    }
+
     public function changeRequests()
     {
         return $this->hasMany(SalesOrderChangeRequest::class, 'order_id')->latest();
@@ -158,9 +180,16 @@ class Order extends Model
             return false;
         }
 
-        $received = $this->returns()->where('received_at', '>=', $this->delivery_issue_reported_at)->exists();
+        $returnsAfterIssue = $this->returns()->where('received_at', '>=', $this->delivery_issue_reported_at);
+        if (! (clone $returnsAfterIssue)->exists()) {
+            return true;
+        }
 
-        return ! $received || $this->returns()->where('status', 'pending_inspection')->exists();
+        return (clone $returnsAfterIssue)->whereHas('items', fn (Builder $query) => $query
+            ->whereIn('status', [
+                'pending_inspection', 'qc_passed_pending_restock', 'qc_failed_pending_disposal', 'rework',
+                'rework_qc_passed_pending_packaging', 'rework_qc_failed_pending_plan', 'rework_packaged_pending_receipt',
+            ]))->exists();
     }
 
     public function isApproved(): bool
@@ -203,6 +232,20 @@ class Order extends Model
         return $items->isNotEmpty()
             && $items->every(fn (OrderItem $item) => in_array($item->line_type, ['DLT', 'DLSC', 'VTCT', 'TPCN'], true)
                 && $item->isMixProcessingComplete());
+    }
+
+    public function hasPackedMixItemsForShipment(): bool
+    {
+        if (! $this->isMixOrder()) {
+            return true;
+        }
+
+        $items = $this->items()->get();
+
+        return $items->isNotEmpty()
+            && $items->every(fn (OrderItem $item) => in_array($item->line_type, ['DLT', 'DLSC', 'VTCT', 'TPCN'], true)
+                && ((float) $item->packed_quantity <= 0 || $item->isMixProcessingComplete()))
+            && $items->contains(fn (OrderItem $item) => (float) $item->packed_quantity > 0);
     }
 
 

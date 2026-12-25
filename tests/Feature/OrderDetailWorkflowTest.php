@@ -103,6 +103,26 @@ class OrderDetailWorkflowTest extends TestCase
         $this->assertStringNotContainsString(route('orders.edit', $rawOrder), $html);
     }
 
+    public function test_fully_shipped_mix_raw_line_does_not_show_its_stale_lot_as_held(): void
+    {
+        [$order, $item] = $this->order('MIX', 'completed');
+        $item->forceFill([
+            'line_type' => 'DLT', 'raw_material_id' => 1, 'quantity' => 20,
+            'actual_quantity' => 20, 'raw_material_packed_lots' => [['batch' => 'NCC-BTN-2026-001', 'quantity' => 20]],
+        ]);
+        $item->setRelation('rawMaterial', new RawMaterial(['name' => 'Ba tử nhân', 'unit' => 'kg']));
+        $movement = (new MaterialStockMovement)->forceFill([
+            'batch_number' => 'NCC-BTN-2026-001', 'quantity' => 20, 'unit' => 'kg', 'created_at' => now(),
+        ]);
+        $item->setRelation('saleMovements', collect([$movement]));
+
+        $html = $this->renderOrder($order, app(OrderProgressTimeline::class)->build($order));
+
+        $this->assertStringContainsString('NCC-BTN-2026-001', $html);
+        $this->assertStringContainsString('Đã xuất 20,00 kg', $html);
+        $this->assertStringNotContainsString('Đang giữ 20,00 kg', $html);
+    }
+
     public function test_rejected_order_shows_reason_and_submit_action(): void
     {
         [$order] = $this->order('DL', 'sales_rejected');

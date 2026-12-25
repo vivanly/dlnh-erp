@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Customer;
 use App\Models\Ppcb;
 use App\Models\Product;
+use App\Models\ProductionOrder;
 use App\Models\ProductionMonthlyPlan;
 use App\Models\ProductionMakeupPlan;
 use App\Models\RawMaterial;
@@ -774,8 +775,32 @@ class OrderController extends Controller
             ->withQueryString();
 
         $canApproveProductionPlan = $this->canApproveProductionPlan(auth()->user());
+        $returnReworkOrders = ProductionOrder::with(['order.customer', 'orderItem.product'])
+            ->where('status', 'pending_director_approval')
+            ->whereHas('reworkReturnItems')
+            ->latest()
+            ->get();
 
-        return view('production-planning.approval-queue', compact('orders', 'canApproveProductionPlan'));
+        return view('production-planning.approval-queue', compact('orders', 'canApproveProductionPlan', 'returnReworkOrders'));
+    }
+
+    public function approveCustomerReturnRework(ProductionOrder $productionOrder)
+    {
+        abort_unless($this->canApproveProductionPlan(auth()->user()), 403);
+
+        try {
+            DB::transaction(function () use ($productionOrder) {
+                $locked = ProductionOrder::whereKey($productionOrder->id)->lockForUpdate()->firstOrFail();
+                if ($locked->status !== 'pending_director_approval' || ! str_starts_with($locked->production_code, 'MO-RETURN-')) {
+                    throw new DomainException('Lệnh tái sản xuất hàng trả không còn chờ Kế hoạch duyệt.');
+                }
+                $locked->update(['status' => 'released']);
+            });
+        } catch (DomainException $exception) {
+            return back()->with('error', $exception->getMessage());
+        }
+
+        return back()->with('success', 'Đã duyệt lệnh tái sản xuất hàng khách trả; đơn bán ban đầu vẫn giữ nguyên trạng thái đã giao/đã khóa.');
     }
 
     public function approveProductionPlan(Order $order)
@@ -1153,6 +1178,12 @@ class OrderController extends Controller
             'deliveryAssignments.driver',
             'stockIssues',
             'deliveryConfirmedBy',
+            'deliveryItemOutcomes.orderItem.product',
+            'deliveryItemOutcomes.orderItem.rawMaterial',
+            'returns.items.orderItem.product',
+            'returns.items.orderItem.rawMaterial',
+            'returns.reportedBy',
+            'returns.receivedBy',
             'lockedBy',
             'salesApprover',
             'productionOrders.finishedBatches',

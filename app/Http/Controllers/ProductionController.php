@@ -174,7 +174,9 @@ class ProductionController extends Controller
                     ->orWhere(fn ($query) => $query->where('order_type', 'MIX')
                         ->whereNotNull('sales_approved_at')
                         ->whereNotIn('status', ['cancelled', 'completed'])
-                        ->whereHas('items', fn ($query) => $query->where('production_packing_status', 'pending')))
+                        ->whereHas('items', fn ($query) => $query
+                            ->where('production_packing_status', 'pending')
+                            ->orWhere('packed_quantity', '>', 0)))
                     ->orWhere(fn ($query) => $query->where('order_type', 'DLT')
                         ->where('status', 'ready_to_ship')
                         ->whereNotNull('material_exported_at'));
@@ -208,10 +210,14 @@ class ProductionController extends Controller
         abort_unless($this->userCanWorkInProduction(), 403);
 
         if ($order->isMixOrder()) {
+            if ($request->boolean('finalize')) {
+                return $this->finalizeMixOrderPacking($order);
+            }
+
             return $this->confirmMixOrderItemPacking($request, $order);
         }
         if ($order->order_type === 'DLT') {
-            return $this->confirmDltOrderPacking($order);
+            return $this->confirmDltOrderPacking($request, $order);
         }
 
         $order->load('items');
@@ -282,10 +288,15 @@ class ProductionController extends Controller
             ->with('success', 'Đã xác nhận đóng hàng theo đơn. Đơn đã chuyển sang Kế hoạch phân bổ xe.');
     }
 
-    private function confirmDltOrderPacking(Order $order)
+    private function confirmDltOrderPacking(Request $request, Order $order)
     {
+        $validated = $request->validate([
+            'items' => ['required', 'array'],
+            'items.*' => ['required', 'numeric', 'decimal:0,4', 'min:0'],
+        ]);
+
         try {
-            DB::transaction(function () use ($order) {
+            DB::transaction(function () use ($order, $validated) {
                 $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 if ($lockedOrder->order_type !== 'DLT' || $lockedOrder->status !== 'ready_to_ship'
                     || ! $lockedOrder->material_exported_at || $lockedOrder->production_packaged_at
@@ -298,26 +309,47 @@ class ProductionController extends Controller
                     throw new DomainException('Đơn DLT chưa có dòng nguyên liệu để đóng gói.');
                 }
 
+                $submittedItemIds = array_map('intval', array_keys($validated['items']));
+                $expectedItemIds = $items->modelKeys();
+                sort($submittedItemIds);
+                sort($expectedItemIds);
+                if ($submittedItemIds !== $expectedItemIds) {
+                    throw new DomainException('Vui lòng nhập số lượng đóng cho tất cả dòng DLT.');
+                }
+
                 $labelWorkflow = app(\App\Services\ManualLabelWorkflow::class);
+                $hasPackedQuantity = false;
                 foreach ($items as $item) {
                     $remaining = round((float) $item->quantity - (float) $item->actual_quantity, 4);
+                    $packedQuantity = round((float) $validated['items'][$item->id], 4);
                     $lots = $item->raw_material_packed_lots;
-                    if ($item->material_export_status !== 'exported' || $remaining <= 0
-                        || ! is_array($lots) || ! $lots || abs(collect($lots)->sum('quantity') - $remaining) > 0.0001) {
-                        throw new DomainException('Đơn DLT còn dòng chưa xuất đủ nguyên liệu theo lô.');
+                    if ($packedQuantity > $remaining) {
+                        throw new DomainException('Số lượng đóng vượt số lượng DLT còn lại của đơn.');
+                    }
+                    if ($packedQuantity <= 0) {
+                        $item->update(['packed_quantity' => 0, 'production_packing_status' => $remaining > 0 ? 'pending' : 'packed']);
+                        continue;
+                    }
+                    if ($item->material_export_status !== 'exported' || ! is_array($lots) || ! $lots
+                        || collect($lots)->sum('quantity') + 0.0001 < $packedQuantity) {
+                        throw new DomainException('Dòng DLT được chọn đóng chưa xuất đủ nguyên liệu theo lô.');
                     }
                     if ($lockedOrder->require_label_printing && ! $item->require_label_printing) {
-                        throw new DomainException('Đơn DLT yêu cầu in nhãn nhưng còn dòng chưa được cấu hình đối soát nhãn.');
+                        throw new DomainException('Đơn DLT yêu cầu in nhãn nhưng dòng được chọn chưa cấu hình đối soát nhãn.');
                     }
                     if (! $labelWorkflow->labelsDelivered($item)) {
-                        throw new DomainException('Chưa in và bàn giao đủ số nhãn yêu cầu cho dược liệu.');
+                        throw new DomainException('Chưa in và bàn giao đủ số nhãn yêu cầu cho dòng DLT được chọn.');
                     }
 
                     $item->update([
-                        'packed_quantity' => $remaining,
+                        'packed_quantity' => $packedQuantity,
                         'production_packing_status' => 'packed',
                         'production_packed_at' => now(),
                     ]);
+                    $hasPackedQuantity = true;
+                }
+                if (! $hasPackedQuantity) {
+                    throw new DomainException('Lượt đóng hàng phải có ít nhất một dòng DLT với số lượng lớn hơn 0.');
                 }
 
                 $lockedOrder->update([
@@ -335,10 +367,13 @@ class ProductionController extends Controller
 
     private function confirmMixOrderItemPacking(Request $request, Order $order)
     {
-        $validated = $request->validate(['item_id' => ['required', 'integer']]);
+        $validated = $request->validate([
+            'item_id' => ['required', 'integer'],
+            'packed_quantity' => ['nullable', 'numeric', 'decimal:0,4', 'min:0'],
+        ]);
 
         try {
-            DB::transaction(function () use ($order, $validated) {
+            DB::transaction(function () use ($order, $validated, $request) {
                 $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 if (! $locked->isMixOrder() || ! $locked->sales_approved_at
                     || in_array($locked->status, ['cancelled', 'completed'], true)
@@ -353,6 +388,12 @@ class ProductionController extends Controller
                 if ($remaining <= 0) {
                     throw new DomainException('Dòng hàng không còn số lượng cần đóng.');
                 }
+                $packedQuantity = $request->filled('packed_quantity')
+                    ? round((float) $validated['packed_quantity'], 4)
+                    : $remaining;
+                if ($packedQuantity <= 0 || $packedQuantity > $remaining) {
+                    throw new DomainException('Số lượng đóng phải lớn hơn 0 và không vượt số lượng còn lại.');
+                }
 
                 if ($item->line_type === 'DLT') {
                     if ($item->material_export_status !== 'exported'
@@ -360,7 +401,7 @@ class ProductionController extends Controller
                         throw new DomainException('Dòng dược liệu chưa xuất nguyên liệu hoặc chưa in và bàn giao đủ nhãn.');
                     }
                     $lots = $item->raw_material_packed_lots;
-                    if (! is_array($lots) || ! $lots || abs(collect($lots)->sum('quantity') - $remaining) > 0.0001) {
+                    if (! is_array($lots) || ! $lots || collect($lots)->sum('quantity') + 0.0001 < $packedQuantity) {
                         throw new DomainException('Dòng dược liệu thiếu thông tin lô đã giữ.');
                     }
                 } elseif (in_array($item->line_type, ['DLSC', 'VTCT', 'TPCN'], true)) {
@@ -374,20 +415,41 @@ class ProductionController extends Controller
                 }
 
                 $item->update([
-                    'packed_quantity' => $remaining,
+                    'packed_quantity' => $packedQuantity,
                     'material_export_status' => $item->line_type === 'DLT' ? 'exported' : 'skipped',
                     'production_packing_status' => 'packed',
                     'production_packed_at' => now(),
                 ]);
-                if ($locked->status === 'ready_to_ship' && $locked->hasRequiredShipmentApproval() && $locked->isMixOrderComplete()) {
-                    $locked->update(['production_packaged_at' => now(), 'production_packaged_by' => auth()->id()]);
-                }
             });
         } catch (DomainException $exception) {
             return back()->withErrors(['items' => $exception->getMessage()]);
         }
 
         return back()->with('success', 'Đã xác nhận đóng hàng cho dòng MIX.');
+    }
+
+    private function finalizeMixOrderPacking(Order $order)
+    {
+        try {
+            DB::transaction(function () use ($order) {
+                $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                if (! $locked->isMixOrder() || ! $locked->hasRequiredShipmentApproval()
+                    || in_array($locked->status, ['cancelled', 'completed'], true)
+                    || $locked->production_packaged_at || $locked->warehouse_confirmed_at
+                    || ! $locked->hasPackedMixItemsForShipment()) {
+                    throw new DomainException('Chọn và xác nhận đóng ít nhất một dòng trước khi chốt lượt gửi MIX.');
+                }
+
+                $locked->update([
+                    'production_packaged_at' => now(),
+                    'production_packaged_by' => auth()->id(),
+                ]);
+            });
+        } catch (DomainException $exception) {
+            return back()->withErrors(['items' => $exception->getMessage()]);
+        }
+
+        return redirect()->route('production.sales-orders.packing')->with('success', 'Đã chốt các dòng đã đóng cho lượt gửi MIX.');
     }
 
     public function showOutputReport(ProductionOrder $productionOrder)
@@ -1370,12 +1432,21 @@ class ProductionController extends Controller
                     throw new DomainException('Lệnh không còn ở trạng thái Sản xuất đang thực hiện.');
                 }
                 $lockedOrder->load('materials.lots');
-                ProductionLabelWorkflow::assertReadyForCompletion(
-                    $lockedOrder,
-                    (float) $validated['actual_quantity'],
-                    (float) ($validated['packaging_loss_quantity'] ?? 0),
-                    $validated['packaging_loss_reason'] ?? null,
-                );
+                $isCustomerReturnRework = \App\Models\SalesOrderReturnItem::where('rework_production_order_id', $lockedOrder->id)
+                    ->where('status', 'rework')->exists();
+                if ($isCustomerReturnRework) {
+                    $reportedQuantity = (float) $validated['actual_quantity'] + (float) ($validated['packaging_loss_quantity'] ?? 0);
+                    if ($reportedQuantity > (float) $lockedOrder->planned_quantity + 0.0001) {
+                        throw new DomainException('Sản lượng và hao hụt tái sản xuất vượt số lượng hàng trả đã được duyệt.');
+                    }
+                } else {
+                    ProductionLabelWorkflow::assertReadyForCompletion(
+                        $lockedOrder,
+                        (float) $validated['actual_quantity'],
+                        (float) ($validated['packaging_loss_quantity'] ?? 0),
+                        $validated['packaging_loss_reason'] ?? null,
+                    );
+                }
 
                 $issuedLots = $lockedOrder->materials
                     ->flatMap(fn ($material) => $material->lots)

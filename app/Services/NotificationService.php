@@ -13,6 +13,7 @@ use App\Models\ProductionMakeupPlan;
 use App\Models\ProductionOrder;
 use App\Models\PurchaseOrder;
 use App\Models\SalesOrderChangeRequest;
+use App\Models\SalesOrderReturn;
 use App\Models\SalesOrderReturnItem;
 use App\Models\SupplierBatch;
 use App\Models\SupplierReturnOrder;
@@ -131,6 +132,8 @@ class NotificationService
         if ($user->canApproveProductionPlan()) {
             $add('Kế hoạch sản xuất bù cần duyệt', ProductionMakeupPlan::where('status', 'pending_approval')->count(), 'production-makeup-plans.approvals');
             $add('Kế hoạch sản xuất cần duyệt', Order::where('status', 'pending_production_approval')->count(), 'production-planning.approvals');
+            $add('Lệnh tái sản xuất hàng trả chờ duyệt', ProductionOrder::where('status', 'pending_director_approval')
+                ->where('production_code', 'like', 'MO-RETURN-%')->count(), 'production-planning.approvals');
         }
 
         if ($user->canApproveMonthlyPlan()) {
@@ -172,11 +175,16 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->canConfirmDelivery()) {
-            $add('Đơn hàng chờ xác nhận giao thành công', Order::where('status', 'completed')
+            $shippedOrders = fn ($query) => $query->where('status', 'completed')
+                ->orWhere(fn ($partial) => $partial->where('status', 'ready_to_ship')
+                    ->whereHas('items', fn ($items) => $items->where('actual_quantity', '>', 0)));
+            $add('Đơn hàng chờ xác nhận giao thành công', Order::where($shippedOrders)
                 ->whereNull('delivery_confirmed_at')
-                ->where('warehouse_confirmed_at', '>=', now()->subDays(60))
+                ->where(fn ($query) => $query
+                    ->where(fn ($complete) => $complete->where('status', 'completed')->where('warehouse_confirmed_at', '>=', now()->subDays(60)))
+                    ->orWhere('status', 'ready_to_ship'))
                 ->count(), 'delivery-tracking.index');
-            $add('Đơn hàng đang theo dõi, chờ khóa', Order::where('status', 'completed')
+            $add('Đơn hàng đang theo dõi, chờ khóa', Order::where($shippedOrders)
                 ->whereNotNull('delivery_confirmed_at')
                 ->whereNull('locked_at')
                 ->count(), 'delivery-tracking.index', ['stage' => 'tracking']);
@@ -211,9 +219,15 @@ class NotificationService
         if (! $isExecutiveBoardMember && $user->isQCDepartment()) {
             $add('Lô thành phẩm chờ QC ghi nhận PKN / duyệt phiếu', ProductionFinishedBatch::awaitingQcAction()->count(), 'qc.production-batches.index');
             $add('Hàng khách trả chờ QC kiểm tra', SalesOrderReturnItem::where('status', 'pending_inspection')->count(), 'warehouse.customer-returns');
+            $add('Lô tái sản xuất hàng trả chờ QC', SalesOrderReturnItem::where('status', 'rework')
+                ->whereHas('reworkProductionOrder', fn ($query) => $query->where('status', 'completed'))
+                ->count(), 'warehouse.customer-returns');
         }
 
         if (! $isExecutiveBoardMember && $user->isWarehouseDepartment()) {
+            $add('Hàng khách trả chờ Kho tiếp nhận', SalesOrderReturn::where('status', 'pending_warehouse_receipt')->count(), 'warehouse.customer-returns');
+            $add('Hàng trả QC Đạt / NG chờ Kho xử lý', SalesOrderReturnItem::whereIn('status', ['qc_passed_pending_restock', 'qc_failed_pending_disposal'])->count(), 'warehouse.customer-returns');
+            $add('Hàng tái sản xuất chờ Kho nhập thành phẩm', SalesOrderReturnItem::where('status', 'rework_packaged_pending_receipt')->count(), 'warehouse.customer-returns');
             $add(
                 'Dược liệu thô đơn MIX chờ xuất kho',
                 OrderItem::where('line_type', 'DLT')
@@ -265,6 +279,7 @@ class NotificationService
         }
 
         if (! $isExecutiveBoardMember && $user->isProductionDepartment()) {
+            $add('Hàng tái sản xuất QC đạt chờ đóng gói', SalesOrderReturnItem::where('status', 'rework_qc_passed_pending_packaging')->count(), 'warehouse.customer-returns');
             $labelWorkflow = app(ManualLabelWorkflow::class);
             $standaloneDltPacking = Order::with('items')
                 ->where('order_type', 'DLT')
@@ -292,6 +307,10 @@ class NotificationService
                 $activeProductionOrders->filter(fn (ProductionOrder $order) => ProductionLabelWorkflow::readyForOutputReport($order))->count(),
                 'production.output-reports.index',
             );
+        }
+
+        if (! $isExecutiveBoardMember && $user->isPlanningDepartment()) {
+            $add('Hàng tái sản xuất QC NG chờ Kế hoạch', SalesOrderReturnItem::where('status', 'rework_qc_failed_pending_plan')->count(), 'warehouse.customer-returns');
         }
 
         return $items;

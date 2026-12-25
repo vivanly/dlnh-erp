@@ -38,7 +38,7 @@
                                 @endphp
                                 <tr>
                                     <td class="p-3">
-                                        <a href="{{ route('orders.show', $order) }}" class="font-mono font-semibold text-blue-700 hover:underline">{{ $order->order_code }}</a>
+                                        <span class="font-mono font-semibold text-slate-800">{{ $order->order_code }}</span>
                                         <div class="mt-1 text-slate-500">{{ $order->order_type === 'MIX' ? 'Đơn MIX' : 'Đơn DLT' }} · {{ $order->customer->name ?? '---' }}</div>
                                     </td>
                                     <td class="p-3 font-semibold">
@@ -138,12 +138,12 @@
                                             </form>
                                         @endif
                                         @if($row['required'] > 0 && $row['remaining_to_deliver'] > 0 && $row['printed'] > 0)
-                                            <a href="{{ route('manual-labels.history', ['order_code' => $order->order_code]) }}" class="block font-semibold text-emerald-700 hover:underline">
+                                            <a href="{{ route('manual-labels.history', ['order_code' => $order->order_code, 'order_item_id' => $item->id]) }}" class="block font-semibold text-emerald-700 hover:underline">
                                                 Ghi nhận / xem bàn giao (còn {{ number_format($row['remaining_to_deliver']) }})
                                             </a>
                                         @endif
                                         @if($row['required'] < 1)
-                                            <a href="{{ route('orders.show', $order) }}" class="block font-semibold text-rose-700 hover:underline">Mở đơn để kiểm tra số nhãn</a>
+                                            <span class="block text-amber-700">Nhập số nhãn cần in ở trên; số lượng sẽ được chốt khi bản in đầu tiên được ghi nhận.</span>
                                         @endif
                                         @if($item->material_export_status !== 'exported')
                                             <span class="block text-amber-700">Đang chờ Kho xuất dược liệu</span>

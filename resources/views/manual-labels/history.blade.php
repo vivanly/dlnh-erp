@@ -27,6 +27,7 @@
             @if($errors->any())<div class="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">{{ $errors->first() }}</div>@endif
 
             <form method="GET" class="flex flex-wrap items-center gap-2 border border-slate-300 bg-white p-2">
+                @if($orderItemId > 0)<input type="hidden" name="order_item_id" value="{{ $orderItemId }}">@endif
                 <input name="q" value="{{ $q }}" placeholder="Lệnh SX, mã nhãn, tên hàng, số lô, khách hàng" class="h-8 w-80 border border-slate-300 px-2 text-xs focus:border-blue-500 focus:ring-0">
                 <select name="order_code" class="h-8 border border-slate-300 py-0 pl-2 pr-7 text-xs"><option value="">Tất cả lệnh SX</option>@foreach($orderCodes as $code)<option value="{{ $code }}" @selected($orderCode === $code)>{{ $code }}</option>@endforeach</select>
                 <input name="label_code" value="{{ $labelCode }}" placeholder="Mã nhãn chính xác" class="h-8 w-36 border border-slate-300 px-2 text-xs">
@@ -36,7 +37,7 @@
                     <option value="empty" @selected($status === 'empty')>Hết tồn</option>
                 </select>
                 <button class="h-8 bg-blue-700 px-4 text-[11px] font-bold uppercase text-white hover:bg-blue-600">Lọc</button>
-                @if($q !== '' || $status !== '' || $orderCode !== '' || $labelCode !== '')<a href="{{ route('manual-labels.history') }}" class="text-[11px] font-semibold text-slate-500 hover:underline">Bỏ lọc</a>@endif
+                @if($q !== '' || $status !== '' || $orderCode !== '' || $labelCode !== '' || $orderItemId > 0)<a href="{{ route('manual-labels.history') }}" class="text-[11px] font-semibold text-slate-500 hover:underline">Bỏ lọc</a>@endif
                 <div class="ml-auto flex flex-wrap items-center gap-x-5 text-[11px] text-slate-500">
                     <span>Số nhãn in: <strong class="text-slate-800">{{ number_format($totals['printed'], 0, ',', '.') }}</strong></span>
                     <span>Thực xuất: <strong class="text-emerald-700">{{ number_format($totals['delivered'], 0, ',', '.') }}</strong></span>

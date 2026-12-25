@@ -577,6 +577,7 @@ class WarehouseController extends Controller
             'product',
             'qcApprover',
             'productionOrder.order',
+            'productionOrder.reworkReturnItems',
             'productionOrder.monthlyPlanLine.plan',
             'productionOrder.makeupPlanLine.plan',
             'orderAllocations.productionOrder.monthlyPlanLine',
@@ -585,6 +586,10 @@ class WarehouseController extends Controller
             ->withCount(['salesOrderAllocations', 'inputs', 'inventoryMovements', 'orderAllocations'])
             ->withSum(['inventoryMovements as received_quantity' => fn ($query) => $query->where('direction', 'in')], 'quantity')
             ->awaitingWarehouseReceipt()
+            ->where(fn ($query) => $query->whereDoesntHave('productionOrder.reworkReturnItems')
+                ->orWhereHas('productionOrder.reworkReturnItems', fn ($returns) => $returns
+                    ->where('status', 'rework_packaged_pending_receipt')
+                    ->whereColumn('sales_order_return_items.rework_finished_batch_id', 'production_finished_batches.id')))
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = trim($request->input('search'));
                 $query->where(function ($subQuery) use ($search) {
@@ -682,6 +687,15 @@ class WarehouseController extends Controller
                     : (float) $productionOrder->planned_quantity;
                 if ($productionOrder->status !== 'completed' || (int) $productionOrder->product_id !== (int) $batch->product_id || $actualProductionQuantity <= 0) {
                     throw new DomainException('Chỉ nhận thành phẩm theo lệnh đã hoàn thành, còn sản lượng và đúng sản phẩm.');
+                }
+                $returnReworkItem = \App\Models\SalesOrderReturnItem::where('rework_production_order_id', $productionOrder->id)
+                    ->where('rework_finished_batch_id', $batch->id)
+                    ->lockForUpdate()
+                    ->first();
+                if ($returnReworkItem && ($returnReworkItem->status !== 'rework_packaged_pending_receipt'
+                    || $returnReworkItem->rework_qc_result !== 'passed'
+                    || (float) $returnReworkItem->rework_packaging_quantity + 0.0001 < $quantity)) {
+                    throw new DomainException('Lô tái sản xuất hàng trả chỉ được nhập sau khi QC đạt và Sản xuất xác nhận đóng gói đủ.');
                 }
                 $allocation = $batch->orderAllocations()
                     ->where('production_order_id', $productionOrder->id)
@@ -827,6 +841,29 @@ class WarehouseController extends Controller
 
                 $this->releaseOrdersWaitingForFinishedGoodsReceipt($batch);
 
+                $reworkReturnItems = \App\Models\SalesOrderReturnItem::query()
+                    ->where('rework_production_order_id', $productionOrder->id)
+                    ->where('status', 'rework_packaged_pending_receipt')
+                    ->get();
+                $receivedForReworkOrder = (float) ProductionOrderBatchAllocation::query()
+                    ->where('production_order_id', $productionOrder->id)
+                    ->sum('received_quantity');
+                if ($reworkReturnItems->isNotEmpty() && $receivedForReworkOrder + 0.0001 >= $actualProductionQuantity) {
+                    foreach ($reworkReturnItems as $returnItem) {
+                        $returnItem->update(['status' => 'reworked_received']);
+                        $return = \App\Models\SalesOrderReturn::whereKey($returnItem->sales_order_return_id)->lockForUpdate()->first();
+                        if ($return) {
+                            $openItemsRemain = $return->items()->whereIn('status', [
+                                'pending_inspection', 'qc_passed_pending_restock', 'qc_failed_pending_disposal', 'rework',
+                                'rework_qc_passed_pending_packaging', 'rework_qc_failed_pending_plan', 'rework_packaged_pending_receipt',
+                            ])->exists();
+                            if (! $openItemsRemain) {
+                                $return->update(['status' => 'processed']);
+                            }
+                        }
+                    }
+                }
+
                 return $receipt;
             });
         } catch (DomainException $exception) {
@@ -923,6 +960,8 @@ class WarehouseController extends Controller
         }
 
         $movements = $query->orderByDesc('created_at')->orderByDesc('id')->get();
+
+        $movements->load(['orderItem.order', 'salesOrderReturnItem.salesOrderReturn.order']);
 
         return view('warehouse.partials.material-stock-lot-movements', compact('movements'));
     }
@@ -1466,7 +1505,7 @@ class WarehouseController extends Controller
                     ->firstOrFail();
 
                 $packingTimestamp = $lockedOrder->production_packaged_at ?? $lockedOrder->warehouse_packed_at;
-                if (! $lockedOrder->isMixOrderComplete() || $lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->hasRequiredShipmentApproval() || $lockedOrder->warehouse_confirmed_at || ! $packingTimestamp) {
+                if (! $lockedOrder->hasPackedMixItemsForShipment() || $lockedOrder->status !== 'ready_to_ship' || ! $lockedOrder->hasRequiredShipmentApproval() || $lockedOrder->warehouse_confirmed_at || ! $packingTimestamp) {
                     throw new DomainException('Đơn hàng chưa được đóng hàng hoặc không còn chờ xác nhận gửi.');
                 }
 
@@ -1488,7 +1527,7 @@ class WarehouseController extends Controller
                 if ($lockedOrder->order_type === 'DLT') {
                     $this->shipPackedRawMaterialOrder($lockedOrder, $assignment, $issue);
 
-                    return true;
+                    return $lockedOrder->fresh()->status === 'completed';
                 }
 
                 foreach ($lockedOrder->items as $item) {
@@ -1517,7 +1556,12 @@ class WarehouseController extends Controller
                 $allItemsShipped = true;
                 foreach ($lockedOrder->items as $item) {
                     if ($lockedOrder->isMixOrder() && $item->line_type === 'DLT') {
-                        $this->shipMixRawMaterialItem($lockedOrder, $item, $issue);
+                        if ((float) $item->packed_quantity > 0) {
+                            $this->shipPackedRawMaterialItem($lockedOrder, $item, $issue);
+                        }
+                        if ((float) $item->actual_quantity + 0.0001 < (float) $item->quantity) {
+                            $allItemsShipped = false;
+                        }
                         continue;
                     }
                     $remainingToShip = (float) $item->packed_quantity;
@@ -1555,7 +1599,12 @@ class WarehouseController extends Controller
                     }
 
                     $cumulativeQuantity = (float) $item->actual_quantity + (float) $item->packed_quantity;
-                    $item->update(['actual_quantity' => $cumulativeQuantity, 'packed_quantity' => 0]);
+                    $item->update([
+                        'actual_quantity' => $cumulativeQuantity,
+                        'packed_quantity' => 0,
+                        'production_packing_status' => $cumulativeQuantity + 0.0001 >= (float) $item->quantity ? 'packed' : 'pending',
+                        'production_packed_at' => $cumulativeQuantity + 0.0001 >= (float) $item->quantity ? $item->production_packed_at : null,
+                    ]);
                     if ($cumulativeQuantity + 0.0001 < (float) $item->quantity) {
                         $allItemsShipped = false;
                     }
@@ -1566,6 +1615,8 @@ class WarehouseController extends Controller
                 $lockedOrder->update([
                     'status' => $allItemsShipped ? 'completed' : 'ready_to_ship',
                     'warehouse_confirmed_at' => $allItemsShipped ? now() : null,
+                    'delivery_confirmed_at' => null,
+                    'delivery_confirmed_by' => null,
                     'warehouse_packed_at' => null,
                     'production_packaged_at' => null,
                     'production_packaged_by' => null,
@@ -1582,48 +1633,65 @@ class WarehouseController extends Controller
             : 'Đã xác nhận gửi hàng và ghi nhận xuất kho; đơn vẫn chờ giao phần còn lại.');
     }
 
-    private function shipMixRawMaterialItem(Order $order, OrderItem $item, WarehouseStockIssue $issue): void
+    private function shipPackedRawMaterialItem(Order $order, OrderItem $item, WarehouseStockIssue $issue): void
     {
         $raw = \App\Models\RawMaterial::whereKey($item->raw_material_id)->lockForUpdate()->first();
         $rows = $item->raw_material_packed_lots;
+        $packedQuantity = round((float) $item->packed_quantity, 4);
+        $unshippedQuantity = round((float) $item->quantity - (float) $item->actual_quantity, 4);
         if (! $raw || ! is_array($rows) || ! $rows || $item->material_export_status !== 'exported'
-            || (float) $item->actual_quantity !== 0.0
-            || round((float) $item->packed_quantity - (float) $item->quantity, 4) !== 0.0) {
-            throw new DomainException('Dòng dược liệu chưa có đủ thông tin lô và số lượng đã đóng.');
+            || $packedQuantity <= 0 || $packedQuantity > $unshippedQuantity
+            || abs(collect($rows)->sum(fn ($row) => (float) ($row['quantity'] ?? 0)) - $unshippedQuantity) > 0.0001) {
+            throw new DomainException('Dòng dược liệu chưa có đủ lô đã xuất hoặc số lượng đóng không hợp lệ.');
         }
 
         $available = \App\Models\MaterialStockMovement::availableRawMaterialLots($raw->id, true, $item->id);
-        $total = 0.0;
+        $remainingToShip = $packedQuantity;
+        $remainingLots = [];
         foreach ($rows as $row) {
             if (! is_array($row) || ! isset($row['batch'], $row['quantity']) || ! is_string($row['batch'])
                 || ! is_numeric($row['quantity']) || (float) $row['quantity'] <= 0) {
-                throw new DomainException('Thông tin lô dược liệu đã giữ không hợp lệ.');
+                throw new DomainException('Thông tin lô dược liệu đã xuất không hợp lệ.');
             }
-            $quantity = round((float) $row['quantity'], 4);
-            $lot = $available->first(fn ($candidate) => $candidate->batch === $row['batch']);
-            if (! $lot || ($lot->exp_date && substr((string) $lot->exp_date, 0, 10) < today()->toDateString())
-                || round($lot->balance - $quantity, 4) < 0) {
-                throw new DomainException('Lô dược liệu đã hết hạn hoặc không còn đủ tồn để gửi.');
+            $heldQuantity = round((float) $row['quantity'], 4);
+            $quantity = min($heldQuantity, $remainingToShip);
+            if ($quantity > 0) {
+                $lot = $available->first(fn ($candidate) => $candidate->batch === $row['batch']);
+                if (! $lot || ($lot->exp_date && substr((string) $lot->exp_date, 0, 10) < today()->toDateString())
+                    || round($lot->balance - $quantity, 4) < 0) {
+                    throw new DomainException('Lô dược liệu đã hết hạn hoặc không còn đủ tồn để gửi.');
+                }
+                $movement = \App\Models\MaterialStockMovement::create([
+                    'material_type' => 'raw_material', 'material_id' => $raw->id,
+                    'movement_type' => 'ISSUE_SALE', 'direction' => 'out', 'quantity' => $quantity,
+                    'unit' => $raw->unit, 'batch_number' => $row['batch'] ?: null,
+                    'order_item_id' => $item->id, 'user_id' => auth()->id(),
+                    'note' => 'Xuất bán theo đơn '.$order->order_code,
+                ]);
+                $issue->items()->create([
+                    'item_name' => $raw->name, 'item_sku' => $raw->sku, 'lot_label' => $row['batch'] ?: null,
+                    'unit' => $raw->unit, 'quantity' => $quantity,
+                    'source_type' => \App\Models\MaterialStockMovement::class, 'source_id' => $movement->id,
+                ]);
+                $remainingToShip = round($remainingToShip - $quantity, 4);
             }
-            $lot->balance = round($lot->balance - $quantity, 4);
-            $movement = \App\Models\MaterialStockMovement::create([
-                'material_type' => 'raw_material', 'material_id' => $raw->id,
-                'movement_type' => 'ISSUE_SALE', 'direction' => 'out', 'quantity' => $quantity,
-                'unit' => $raw->unit, 'batch_number' => $row['batch'] ?: null,
-                'order_item_id' => $item->id, 'user_id' => auth()->id(),
-                'note' => 'Xuất bán theo đơn '.$order->order_code,
-            ]);
-            $issue->items()->create([
-                'item_name' => $raw->name, 'item_sku' => $raw->sku, 'lot_label' => $row['batch'] ?: null,
-                'unit' => $raw->unit, 'quantity' => $quantity,
-                'source_type' => \App\Models\MaterialStockMovement::class, 'source_id' => $movement->id,
-            ]);
-            $total += $quantity;
+            $leftInLot = round($heldQuantity - $quantity, 4);
+            if ($leftInLot > 0) {
+                $remainingLots[] = array_merge($row, ['quantity' => $leftInLot]);
+            }
         }
-        if (round($total - (float) $item->quantity, 4) !== 0.0) {
-            throw new DomainException('Số lượng lô dược liệu không khớp số lượng đơn.');
+        if ($remainingToShip > 0.0001) {
+            throw new DomainException('Không đủ số lượng theo lô đã xuất để gửi phần đã đóng.');
         }
-        $item->update(['actual_quantity' => $total, 'packed_quantity' => 0]);
+        $actualQuantity = round((float) $item->actual_quantity + $packedQuantity, 4);
+        $isComplete = $actualQuantity + 0.0001 >= (float) $item->quantity;
+        $item->update([
+            'actual_quantity' => $actualQuantity,
+            'packed_quantity' => 0,
+            'raw_material_packed_lots' => $remainingLots,
+            'production_packing_status' => $isComplete ? 'packed' : 'pending',
+            'production_packed_at' => $isComplete ? $item->production_packed_at : null,
+        ]);
     }
 
     private function shipPackedRawMaterialOrder(Order $order, \App\Models\DeliveryAssignment $assignment, \App\Models\WarehouseStockIssue $issue): void
@@ -1637,51 +1705,31 @@ class WarehouseController extends Controller
             throw new DomainException('Dược liệu trong đơn không còn tồn tại.');
         }
 
+        $hasShippedQuantity = false;
+        $allItemsShipped = true;
         foreach ($items as $item) {
-            $lots = $item->raw_material_packed_lots;
-            if (! is_array($lots) || ! $lots || (float) $item->packed_quantity <= 0) {
-                throw new DomainException('Thiếu thông tin lô đã đóng; chưa thể xác nhận gửi.');
+            if ((float) $item->packed_quantity > 0) {
+                $this->shipPackedRawMaterialItem($order, $item, $issue);
+                $hasShippedQuantity = true;
             }
-            $total = 0;
-            foreach ($lots as $row) {
-                if (! is_array($row) || ! array_key_exists('batch', $row) || ! is_string($row['batch'])
-                    || ! isset($row['quantity']) || ! is_numeric($row['quantity']) || (float) $row['quantity'] <= 0
-                    || abs((float) $row['quantity'] - round((float) $row['quantity'], 4)) > 0.0000001) {
-                    throw new DomainException('Thông tin lô đã đóng không hợp lệ; chưa thể xác nhận gửi.');
-                }
-                $quantity = (float) $row['quantity'];
-                $lot = \App\Models\MaterialStockMovement::saleableRawMaterialLots((int) $item->raw_material_id, true)
-                    ->first(fn ($candidate) => $candidate->batch === $row['batch']);
-                if (! $lot || round($lot->balance - $quantity, 4) < 0) {
-                    throw new DomainException('Lô '.($row['batch'] ?: '---').' đã hết hạn hoặc không còn đủ tồn; chưa thể gửi.');
-                }
-                $movement = \App\Models\MaterialStockMovement::create([
-                    'material_type' => 'raw_material', 'material_id' => $item->raw_material_id,
-                    'movement_type' => 'ISSUE_SALE', 'direction' => 'out', 'quantity' => $quantity,
-                    'unit' => $item->rawMaterial->unit ?? null, 'batch_number' => $row['batch'] ?: null,
-                    'order_item_id' => $item->id, 'user_id' => auth()->id(),
-                    'note' => 'Xuất bán theo đơn '.$order->order_code.' (FIFO/FEFO)',
-                ]);
-                $issue->items()->create([
-                    'item_name' => $item->rawMaterial->name,
-                    'item_sku' => $item->rawMaterial->sku,
-                    'lot_label' => $row['batch'] ?: null,
-                    'unit' => $item->rawMaterial->unit,
-                    'quantity' => $quantity,
-                    'source_type' => \App\Models\MaterialStockMovement::class,
-                    'source_id' => $movement->id,
-                ]);
-                $total += $quantity;
+            if ((float) $item->actual_quantity + 0.0001 < (float) $item->quantity) {
+                $allItemsShipped = false;
             }
-            if (round($total - (float) $item->packed_quantity, 4) !== 0.0
-                || round($total + (float) $item->actual_quantity - (float) $item->quantity, 4) !== 0.0) {
-                throw new DomainException('Số lượng lô đã đóng không khớp số lượng đơn; chưa thể gửi.');
-            }
-            $item->update(['actual_quantity' => (float) $item->actual_quantity + $total, 'packed_quantity' => 0]);
+        }
+        if (! $hasShippedQuantity) {
+            throw new DomainException('Chưa có dòng DLT nào được đóng để xác nhận gửi.');
         }
 
         $assignment->update(['shipped_at' => now()]);
-        $order->update(['status' => 'completed', 'warehouse_confirmed_at' => now(), 'warehouse_packed_at' => null]);
+        $order->update([
+            'status' => $allItemsShipped ? 'completed' : 'ready_to_ship',
+            'warehouse_confirmed_at' => $allItemsShipped ? now() : null,
+            'delivery_confirmed_at' => null,
+            'delivery_confirmed_by' => null,
+            'production_packaged_at' => null,
+            'production_packaged_by' => null,
+            'warehouse_packed_at' => null,
+        ]);
     }
 
     private function decrementAllocatedLot(SalesOrderLotAllocation $allocation, float $quantity, int $productId, string $unit, Order $order, InventoryLedger $inventoryLedger): void

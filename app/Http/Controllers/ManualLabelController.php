@@ -145,13 +145,8 @@ class ManualLabelController extends Controller
         }
 
         $printed = (int) ManualLabelPrint::where('order_item_id', $item->id)->sum('copies_count');
-        if ((int) $item->required_label_count < 1 && $printed === 0) {
-            // If Warehouse did not predeclare the label count, the first print submission sets it.
-            $item->update(['required_label_count' => (int) $labelData['copies_count']]);
-            $item->refresh();
-        }
         $remaining = max(0, (int) $item->required_label_count - $printed);
-        if ((int) $labelData['copies_count'] > $remaining) {
+        if ((int) $item->required_label_count > 0 && (int) $labelData['copies_count'] > $remaining) {
             throw ValidationException::withMessages([
                 $lineKey . '.copies_count' => "Chỉ còn cần in {$remaining} nhãn cho dòng DLT này.",
             ]);
@@ -282,9 +277,8 @@ class ManualLabelController extends Controller
                 );
                 if (! $isLabelledDlt || $item->material_export_status !== 'exported'
                     || in_array($order->status, ['cancelled', 'completed'], true)
-                    || $order->production_packaged_at || $item->production_packing_status === 'packed'
-                    || (int) $item->required_label_count < 1) {
-                    throw ValidationException::withMessages(['order_item_id' => 'Dòng DLT chưa xuất kho, không yêu cầu nhãn hoặc chưa khai báo số tem cần.']);
+                    || $order->production_packaged_at || $item->production_packing_status === 'packed') {
+                    throw ValidationException::withMessages(['order_item_id' => 'Dòng DLT chưa xuất kho, không yêu cầu nhãn hoặc đã đóng gói.']);
                 }
 
                 $netWeight = \App\Services\ManualLabelOrders::normalizeWeight($data['net_weight'] ?? null);
@@ -302,6 +296,11 @@ class ManualLabelController extends Controller
                 $data['product_name'] = $item->rawMaterial->name;
 
                 $alreadyPrinted = (int) ManualLabelPrint::where('order_item_id', $item->id)->sum('copies_count');
+                if ((int) $item->required_label_count < 1 && $alreadyPrinted === 0) {
+                    // Commit the first declared quantity with the first successful print record.
+                    $item->update(['required_label_count' => (int) $data['copies_count']]);
+                    $item->refresh();
+                }
                 if ($alreadyPrinted + (int) $data['copies_count'] > (int) $item->required_label_count) {
                     $remaining = max(0, (int) $item->required_label_count - $alreadyPrinted);
                     throw ValidationException::withMessages(['copies_count' => "Chỉ còn cần in {$remaining} nhãn cho dòng DLT này."]);
@@ -350,6 +349,7 @@ class ManualLabelController extends Controller
         $q = trim((string) $request->query('q'));
         $status = (string) $request->query('status');
         $orderCode = trim((string) $request->query('order_code'));
+        $orderItemId = (int) $request->query('order_item_id', 0);
         $labelCode = trim((string) $request->query('label_code'));
         $like = '%' . addcslashes($q, '%_\\') . '%';
 
@@ -357,6 +357,7 @@ class ManualLabelController extends Controller
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('product_name', 'like', $like)->orWhere('batch', 'like', $like)
                 ->orWhere('order_code', 'like', $like)->orWhere('label_code', 'like', $like)->orWhere('customer', 'like', $like)))
             ->when($orderCode !== '', fn ($w) => $w->where('order_code', $orderCode))
+            ->when($orderItemId > 0, fn ($w) => $w->where('order_item_id', $orderItemId))
             ->when($labelCode !== '', fn ($w) => $w->where('label_code', $labelCode))
             ->when($status === 'stock', fn ($w) => $w->whereRaw('copies_count - delivered_count + returned_count > 0'))
             ->when($status === 'empty', fn ($w) => $w->whereRaw('copies_count - delivered_count + returned_count <= 0'));
@@ -376,6 +377,7 @@ class ManualLabelController extends Controller
             'q' => $q,
             'status' => $status,
             'orderCode' => $orderCode,
+            'orderItemId' => $orderItemId,
             'labelCode' => $labelCode,
             'canPrintLabels' => (bool) auth()->user()?->canPrintLabels(),
             'orderCodes' => ManualLabelPrint::whereNotNull('order_code')->where('order_code', '<>', '')->distinct()->orderByDesc('order_code')->pluck('order_code'),

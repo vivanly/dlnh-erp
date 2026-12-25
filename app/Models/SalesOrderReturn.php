@@ -8,6 +8,8 @@ class SalesOrderReturn extends Model
 {
     protected $fillable = [
         'order_id',
+        'reported_by',
+        'reported_at',
         'received_by',
         'received_at',
         'status',
@@ -15,6 +17,7 @@ class SalesOrderReturn extends Model
     ];
 
     protected $casts = [
+        'reported_at' => 'datetime',
         'received_at' => 'datetime',
     ];
 
@@ -31,5 +34,10 @@ class SalesOrderReturn extends Model
     public function receivedBy()
     {
         return $this->belongsTo(User::class, 'received_by');
+    }
+
+    public function reportedBy()
+    {
+        return $this->belongsTo(User::class, 'reported_by');
     }
 }

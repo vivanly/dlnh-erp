@@ -69,7 +69,8 @@
                                         <th class="p-2 border-r">Lô / lần nhập</th>
                                         <th class="p-2 border-r text-right">Đã nhập</th>
                                         <th class="p-2 border-r text-right">Đã xuất</th>
-                                        <th class="p-2 border-r text-right">Trả từ SX</th>
+                                        <th class="p-2 border-r text-right">Trả NCC</th>
+                                        <th class="p-2 border-r text-right">Khách trả</th>
                                         <th class="p-2 border-r text-right">Hao hụt</th>
                                         <th class="p-2 border-r text-right">Tồn</th>
                                         <th class="p-2 border-r">Hạn sử dụng</th>
@@ -88,18 +89,19 @@
                                             <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->received) }}</td>
                                             <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->issued) }}</td>
                                             <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->returned) }}</td>
+                                            <td class="p-2 border-r text-right font-mono">{{ \App\Support\QuantityFormatter::format($lot->customer_returned) }}</td>
                                             <td class="p-2 border-r text-right font-mono text-rose-600">{{ \App\Support\QuantityFormatter::format($lot->adjusted) }}</td>
                                             <td class="p-2 border-r text-right font-mono font-bold {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'text-slate-500' }}">{{ \App\Support\QuantityFormatter::format($lot->balance) }} {{ $row->item->unit }}</td>
                                             <td class="p-2 border-r">{{ $lot->exp_date ? \Illuminate\Support\Carbon::parse($lot->exp_date)->format('d/m/Y') : '---' }}</td>
                                             <td class="p-2 {{ $lot->balance > 0.0001 ? 'text-emerald-700' : 'font-semibold text-rose-600' }}">{{ $lot->balance > 0.0001 ? 'Còn tồn' : 'Hết tồn' }}</td>
                                         </tr>
                                         <tr id="{{ $lotHistoryId }}" class="hidden bg-slate-50">
-                                            <td colspan="8" class="p-3">
+                                            <td colspan="9" class="p-3">
                                                 <div data-lot-movement-content class="text-xs text-slate-500">Chưa tải lịch sử thay đổi.</div>
                                             </td>
                                         </tr>
                                     @empty
-                                        <tr><td colspan="8" class="p-4 text-center text-slate-500">Chưa có chi tiết lô.</td></tr>
+                                        <tr><td colspan="9" class="p-4 text-center text-slate-500">Chưa có chi tiết lô.</td></tr>
                                     @endforelse
                                 </tbody>
                             </table>

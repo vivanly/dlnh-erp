@@ -47,7 +47,8 @@ class RawMaterialFlowTest extends TestCase
     private function assignAndShipRawOrder(User $warehouse, Order $order): void
     {
         $planning = User::factory()->create(['role' => 'planning']);
-        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order))
+        $items = $order->fresh('items')->items->mapWithKeys(fn ($item) => [$item->id => (float) $item->quantity - (float) $item->actual_quantity])->all();
+        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order), ['items' => $items])
             ->assertSessionHas('success');
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
             'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế', 'scheduled_date' => today()->toDateString(),
@@ -1575,7 +1576,7 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
             'vehicle_plate' => '29C-12345', 'driver_name' => 'Tài xế', 'scheduled_date' => today()->toDateString(),
         ])->assertSessionHas('error');
-        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order))->assertSessionHas('success');
+        $this->actingAs($warehouse)->post(route('production.sales-orders.packing.confirm', $order), ['items' => [$item->id => 5]])->assertSessionHas('success');
         $this->assertNotNull($order->fresh()->production_packaged_at);
         $this->assertNull($order->fresh()->warehouse_packed_at);
         $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
@@ -1597,6 +1598,53 @@ class RawMaterialFlowTest extends TestCase
         $this->actingAs($warehouse)->post(route('warehouse.sales-orders.ship', $order))->assertSessionHas('success');
         $this->assertSame('completed', $order->fresh()->status);
         $this->assertSame(5.0, (float) $item->fresh()->actual_quantity);
+    }
+
+    public function test_standalone_dlt_can_ship_selected_lines_and_quantities_across_trips(): void
+    {
+        $warehouse = $this->itUser();
+        $planning = User::factory()->create(['role' => 'planning']);
+        $customer = Customer::create(['code' => 'DLT-PARTIAL', 'name' => 'DLT Partial', 'type' => 'Retail']);
+        $firstRaw = RawMaterial::create(['sku' => 'DLT-PARTIAL-A', 'name' => 'DLT A', 'slug' => 'dlt-partial-a', 'unit' => 'Kg']);
+        $secondRaw = RawMaterial::create(['sku' => 'DLT-PARTIAL-B', 'name' => 'DLT B', 'slug' => 'dlt-partial-b', 'unit' => 'Kg']);
+        foreach ([[$firstRaw, 'LOT-A', 4], [$secondRaw, 'LOT-B', 6]] as [$raw, $batch, $quantity]) {
+            MaterialStockMovement::create([
+                'material_type' => 'raw_material', 'material_id' => $raw->id, 'movement_type' => 'RECEIVE_PURCHASE',
+                'direction' => 'in', 'quantity' => $quantity, 'batch_number' => $batch, 'exp_date' => today()->addYear(),
+            ]);
+        }
+        $order = Order::create([
+            'order_code' => 'DLT-PARTIAL-ORDER', 'customer_id' => $customer->id, 'order_type' => 'DLT',
+            'order_date' => today(), 'delivery_date' => today(), 'province_city' => 'HN', 'status' => 'pending_material_issue',
+        ]);
+        $first = $order->items()->create(['raw_material_id' => $firstRaw->id, 'quantity' => 4]);
+        $second = $order->items()->create(['raw_material_id' => $secondRaw->id, 'quantity' => 6]);
+
+        $this->actingAs($warehouse)->post(route('warehouse.material-issues.issue', $order))->assertSessionHas('success');
+        $this->post(route('production.sales-orders.packing.confirm', $order), [
+            'items' => [$first->id => 2, $second->id => 0],
+        ])->assertSessionHas('success');
+        $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
+            'vehicle_plate' => '29C-22221', 'driver_name' => 'Driver', 'scheduled_date' => today()->toDateString(),
+        ])->assertSessionHas('success');
+        $this->actingAs($warehouse)->post(route('warehouse.sales-orders.ship', $order))->assertSessionHas('success');
+        $this->assertSame('ready_to_ship', $order->fresh()->status);
+        $this->assertSame(2.0, (float) $first->fresh()->actual_quantity);
+        $this->assertSame(0.0, (float) $second->fresh()->actual_quantity);
+        $this->assertSame(2.0, MaterialStockMovement::lotBalance('raw_material', $firstRaw->id, 'LOT-A'));
+        $this->assertSame(6.0, MaterialStockMovement::lotBalance('raw_material', $secondRaw->id, 'LOT-B'));
+
+        $this->post(route('production.sales-orders.packing.confirm', $order), [
+            'items' => [$first->id => 2, $second->id => 6],
+        ])->assertSessionHas('success');
+        $this->actingAs($planning)->post(route('delivery-planning.assign', $order), [
+            'vehicle_plate' => '29C-22222', 'driver_name' => 'Driver', 'scheduled_date' => today()->toDateString(),
+        ])->assertSessionHas('success');
+        $this->actingAs($warehouse)->post(route('warehouse.sales-orders.ship', $order))->assertSessionHas('success');
+        $this->assertSame('completed', $order->fresh()->status);
+        $this->assertSame(4.0, (float) $first->fresh()->actual_quantity);
+        $this->assertSame(6.0, (float) $second->fresh()->actual_quantity);
+        $this->assertSame(3, MaterialStockMovement::where('movement_type', 'ISSUE_SALE')->count());
     }
 
     public function test_warehouse_production_issue_list_loads(): void

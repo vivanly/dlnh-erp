@@ -269,39 +269,67 @@
                 </section>
             @endif
 
-            @if($order->isMixOrder())
-                <section class="border border-blue-300 bg-blue-50 p-3 text-xs">
-                    <h3 class="font-bold uppercase text-blue-900">Tiến độ dược liệu thô trong đơn MIX</h3>
-                    @foreach($order->items->where('line_type', 'DLT') as $item)
-                        @php
-                            $printedCopies = $item->manualLabelPrints->sum('copies_count');
-                            $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
-                        @endphp
-                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <span>{{ $item->rawMaterial->name ?? '---' }} · Kho: {{ $item->material_export_status === 'exported' ? 'Đã xuất' : 'Chưa xuất' }} ·
-                                Nhãn: {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }} ·
-                                Đóng hàng: {{ $item->production_packing_status === 'packed' ? 'Đã đóng' : 'Chưa đóng' }}</span>
-                            @if($item->require_label_printing && $item->material_export_status === 'exported' && $printedCopies < (int) $item->required_label_count && auth()->user()->canPrintLabels())
-                                <a href="{{ route('manual-labels.create', ['sales_order' => $order->id, 'order_item' => $item->id]) }}" class="text-blue-700 underline">In nhãn</a>
-                            @endif
-                        </div>
-                    @endforeach
-                </section>
-            @elseif($order->order_type === 'DLT' && $order->require_label_printing)
-                <section class="border border-blue-300 bg-blue-50 p-3 text-xs">
-                    <h3 class="font-bold uppercase text-blue-900">Tiến độ nhãn DLT</h3>
-                    @foreach($order->items as $item)
-                        @php
-                            $printedCopies = $item->manualLabelPrints->sum('copies_count');
-                            $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
-                        @endphp
-                        <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <span>{{ $item->rawMaterial->name ?? '---' }} · Kho: {{ $item->material_export_status === 'exported' ? 'Đã xuất' : 'Chưa xuất' }} ·
-                                Nhãn: {{ $printedCopies }}/{{ $item->required_label_count }} in · {{ $deliveredCopies }}/{{ $item->required_label_count }} đã giao</span>
-                            @if($item->material_export_status === 'exported' && $printedCopies < (int) $item->required_label_count && auth()->user()->canPrintLabels())
-                                <a href="{{ route('manual-labels.create', ['sales_order' => $order->id, 'order_item' => $item->id]) }}" class="text-blue-700 underline">In nhãn</a>
-                            @endif
-                        </div>
+            @if($order->hasShippedQuantity() || $order->returns->isNotEmpty())
+                @php
+                    $hasPendingShortage = $order->hasPendingDeliveryShortage();
+                @endphp
+                <section class="border border-blue-300 bg-white p-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                        <h3 class="font-bold uppercase text-slate-800">Giao hàng, hàng khách trả và giao bù</h3>
+                        @if($hasPendingShortage)
+                            <span class="border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900">Còn hàng thiếu chờ giao bù · chưa thể khóa đơn</span>
+                        @elseif($order->hasUnshippedQuantity())
+                            <span class="border border-amber-300 bg-amber-50 px-2 py-1 font-bold text-amber-900">Kho còn hàng chưa xuất gửi · chưa thể khóa đơn</span>
+                        @elseif(! $order->delivery_confirmed_at)
+                            <span class="border border-blue-300 bg-blue-50 px-2 py-1 font-bold text-blue-800">Kinh doanh · chờ xác nhận giao</span>
+                        @elseif(! $order->locked_at)
+                            <span class="border border-blue-300 bg-blue-50 px-2 py-1 font-bold text-blue-800">Kinh doanh · chờ khóa đơn</span>
+                        @elseif($order->locked_at)
+                            <span class="border border-emerald-300 bg-emerald-50 px-2 py-1 font-bold text-emerald-800">Đã khóa đơn</span>
+                        @endif
+                    </div>
+                    <div class="mt-2 overflow-x-auto">
+                        <table class="w-full min-w-[760px] border-collapse text-left text-[10px]">
+                            <thead><tr class="bg-slate-100 text-slate-600"><th class="border border-slate-200 p-2">Mặt hàng</th><th class="border border-slate-200 p-2">Kho đã xuất giao</th><th class="border border-slate-200 p-2">Đã nhận đạt lúc giao</th><th class="border border-slate-200 p-2">Khách trả sau giao</th><th class="border border-slate-200 p-2">Giao bù và hàng còn thiếu</th></tr></thead>
+                            <tbody>
+                                @foreach($order->items as $item)
+                                    @php
+                                        $deliveryOutcome = $order->deliveryItemOutcomes->firstWhere('order_item_id', $item->id);
+                                        $itemReturns = $order->returns->flatMap->items->where('order_item_id', $item->id);
+                                        $reportedReturnQuantity = $itemReturns->sum(fn ($returnItem) => (float) $returnItem->reported_quantity);
+                                        $receivedReturnQuantity = $itemReturns->sum(fn ($returnItem) => (float) $returnItem->quantity);
+                                        $redeliveryPlanned = (float) ($deliveryOutcome?->redelivery_quantity ?? 0);
+                                        $redeliveryFulfilled = (float) ($deliveryOutcome?->redelivery_fulfilled_quantity ?? 0);
+                                        $itemUnit = $item->unit ?? $item->product?->unit ?? $item->rawMaterial?->unit;
+                                    @endphp
+                                    <tr>
+                                        <td class="border border-slate-200 p-2 font-semibold">{{ $item->rawMaterial?->name ?? $item->product?->name ?? $item->product_name ?? 'Mặt hàng' }}</td>
+                                        <td class="border border-slate-200 p-2">{{ \App\Support\QuantityFormatter::format($item->actual_quantity) }} {{ $itemUnit }}</td>
+                                        <td class="border border-slate-200 p-2">{{ \App\Support\QuantityFormatter::format($deliveryOutcome?->accepted_quantity ?? 0) }} {{ $itemUnit }}</td>
+                                        <td class="border border-slate-200 p-2">
+                                            <span class="block">Khách báo: {{ \App\Support\QuantityFormatter::format($reportedReturnQuantity) }} {{ $itemUnit }}</span>
+                                            <span class="block">Kho nhận: {{ \App\Support\QuantityFormatter::format($receivedReturnQuantity) }} {{ $itemUnit }}</span>
+                                        </td>
+                                        <td class="border border-slate-200 p-2">
+                                            <span class="block">Đã giao bù: {{ \App\Support\QuantityFormatter::format($redeliveryFulfilled) }} {{ $itemUnit }}</span>
+                                            <span class="block">Còn thiếu chờ giao bù: {{ \App\Support\QuantityFormatter::format(max(0, $redeliveryPlanned - $redeliveryFulfilled)) }} {{ $itemUnit }}</span>
+                                            @if($deliveryOutcome?->note)<span class="mt-1 block whitespace-pre-line text-slate-500">{{ $deliveryOutcome->note }}</span>@endif
+                                        </td>
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                    @foreach($order->returns as $customerReturn)
+                        @foreach($customerReturn->items as $returnItem)
+                            <p class="mt-2 border-t border-amber-200 pt-2 text-[10px] text-amber-900">
+                                <strong>{{ $returnItem->orderItem?->rawMaterial?->name ?? $returnItem->orderItem?->product?->name ?? 'Mặt hàng' }}</strong>
+                                · Phiếu trả #{{ $customerReturn->id }}
+                                · Khách báo trả {{ \App\Support\QuantityFormatter::format($returnItem->reported_quantity) }}
+                                · Kho nhận {{ \App\Support\QuantityFormatter::format($returnItem->quantity) }}
+                                · Lý do khách trả: {{ $returnItem->return_reason ?: 'Chưa ghi lý do' }}
+                            </p>
+                        @endforeach
                     @endforeach
                 </section>
             @endif
@@ -441,7 +469,7 @@
                                     <th class="py-2.5 px-3 border-r border-slate-300">Yêu Cầu Bào Chế</th>
                                     <th class="py-2.5 px-3 border-r border-slate-300">Mã PPCB</th>
                                 @endif
-                                <th class="py-2.5 px-3 border-r border-slate-300">{{ $order->order_type === 'DLT' ? 'Lô NCC đã xuất' : 'Lô Kho chọn' }}</th>
+                                <th class="py-2.5 px-3 border-r border-slate-300">Lô đã xuất / đang giữ</th>
                                 @if($order->order_type !== 'DLT')
                                     <th class="py-2.5 px-3 border-r border-slate-300">Kho xác nhận tồn</th>
                                 @endif
@@ -486,12 +514,29 @@
                                     </td>
                                     @endif
                                     <td class="py-2.5 px-3 border-r border-slate-200 text-xs">
-                                        @if($order->order_type === 'DLT')
-                                            @forelse($item->saleMovements as $movement)
-                                                <div><span class="font-mono font-semibold text-emerald-700">{{ $movement->batch_number ?: '---' }}</span> · {{ \App\Support\QuantityFormatter::format($movement->quantity) }} {{ $movement->unit }}</div>
+                                        @if($order->order_type === 'DLT' || ($order->order_type === 'MIX' && $item->line_type === 'DLT'))
+                                            @php
+                                                $shippedRawLots = $item->saleMovements
+                                                    ->groupBy(fn ($movement) => $movement->batch_number ?: '---')
+                                                    ->map(fn ($movements) => $movements->sum('quantity'));
+                                                $remainingRawQuantity = max(0, (float) $item->quantity - (float) $item->actual_quantity);
+                                                $heldRawLots = collect($item->raw_material_packed_lots ?? [])
+                                                    ->filter(fn ($lot) => is_array($lot) && is_numeric($lot['quantity'] ?? null) && (float) $lot['quantity'] > 0)
+                                                    ->map(function ($lot) use (&$remainingRawQuantity) {
+                                                        $heldQuantity = min((float) $lot['quantity'], $remainingRawQuantity);
+                                                        $remainingRawQuantity = max(0, $remainingRawQuantity - $heldQuantity);
+                                                        return array_merge($lot, ['quantity' => $heldQuantity]);
+                                                    })
+                                                    ->filter(fn ($lot) => $lot['quantity'] > 0);
+                                            @endphp
+                                            @forelse($shippedRawLots as $batch => $quantity)
+                                                <div><span class="font-mono font-semibold text-emerald-700">{{ $batch }}</span> · Đã xuất {{ \App\Support\QuantityFormatter::format($quantity) }} {{ $item->unit ?? optional($item->rawMaterial)->unit }}</div>
                                             @empty
                                                 <span class="text-slate-400">Chưa xuất kho</span>
                                             @endforelse
+                                            @foreach($heldRawLots as $lot)
+                                                <div><span class="font-mono font-semibold text-amber-700">{{ $lot['batch'] ?? '---' }}</span> · Đang giữ {{ \App\Support\QuantityFormatter::format($lot['quantity']) }} {{ $item->unit ?? optional($item->rawMaterial)->unit }}</div>
+                                            @endforeach
                                         @else
                                         @php
                                             $lotAllocations = $item->lotAllocations->whereIn('status', ['reserved', 'shipped']);

@@ -111,6 +111,11 @@ class ProductionOrder extends Model
         return $this->hasMany(ProductionFinishedBatch::class);
     }
 
+    public function reworkReturnItems()
+    {
+        return $this->hasMany(SalesOrderReturnItem::class, 'rework_production_order_id');
+    }
+
     public function hasPreassignedBatch(): bool
     {
         return (bool) $this->provisional_batch_number

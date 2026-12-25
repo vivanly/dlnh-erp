@@ -17,6 +17,7 @@ class DirectorReadOnly
         'orders.change-request.approve',
         'orders.change-request.reject',
         'production-planning.approve',
+        'production-planning.customer-return-rework.approve',
         'production-planning.reject',
         'production-monthly-plans.approve',
         'production-monthly-plans.reject',

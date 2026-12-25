@@ -66,12 +66,22 @@
                                                     @endif
                                                     {{ $item->production_packing_status === 'packed' ? 'Đã đóng' : 'Chưa đóng' }}
                                                 </td>
-                                                <td class="p-2 text-right font-mono">{{ \App\Support\QuantityFormatter::format($item->quantity) }}</td>
+                                                <td class="p-2 text-right font-mono">
+                                                    <div>Đơn: {{ \App\Support\QuantityFormatter::format($item->quantity) }}</div>
+                                                    <div class="text-slate-500">Đã gửi: {{ \App\Support\QuantityFormatter::format($item->actual_quantity) }}</div>
+                                                    @if((float) $item->packed_quantity > 0)<div class="font-semibold text-emerald-700">Đợt này: {{ \App\Support\QuantityFormatter::format($item->packed_quantity) }}</div>@endif
+                                                </td>
                                                 <td class="p-2">
                                                     @if($canConfirmPacking && $canPackItem && $item->production_packing_status === 'pending')
                                                         <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}">
                                                             @csrf
                                                             <input type="hidden" name="item_id" value="{{ $item->id }}">
+                                                            @if($item->line_type === 'DLT')
+                                                                @php
+                                                                    $remainingToPack = max(0, (float) $item->quantity - (float) $item->actual_quantity);
+                                                                @endphp
+                                                                <input type="number" name="packed_quantity" value="{{ old('packed_quantity', number_format($remainingToPack, 4, '.', '')) }}" min="0.0001" max="{{ number_format($remainingToPack, 4, '.', '') }}" step="0.0001" required class="mb-1 w-28 border-slate-300 py-1 text-right font-mono text-xs" aria-label="Số lượng DLT đóng đợt này">
+                                                            @endif
                                                             <button class="bg-emerald-700 px-3 py-1 font-bold text-white">Xác nhận đóng</button>
                                                         </form>
                                                     @endif
@@ -81,27 +91,47 @@
                                     </tbody>
                                 </table>
                             </div>
+                            @if($canConfirmPacking && $order->items->contains(fn ($item) => (float) $item->packed_quantity > 0))
+                                <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" class="border-t border-slate-200 bg-slate-50 p-3" data-confirm="Chốt các dòng đã đóng cho lượt gửi MIX này?">
+                                    @csrf
+                                    <input type="hidden" name="finalize" value="1">
+                                    <button class="bg-blue-700 px-4 py-2 text-xs font-bold uppercase text-white">Chốt lượt gửi các dòng đã đóng</button>
+                                    <span class="ml-2 text-[11px] text-slate-600">Các dòng chưa đóng sẽ được giữ lại cho lượt sau.</span>
+                                </form>
+                            @endif
                         @elseif($order->order_type === 'DLT')
                             @php
-                                $canPackDltOrder = $order->material_exported_at && $order->items->isNotEmpty()
-                                    && $order->items->every(fn ($item) => $item->material_export_status === 'exported' && $item->label_delivery_complete);
+                                $canPackDltOrder = $order->material_exported_at && $order->items->contains(fn ($item) =>
+                                    $item->material_export_status === 'exported' && (float) $item->actual_quantity < (float) $item->quantity);
                             @endphp
                             <div class="space-y-2 p-3 text-xs">
+                                @if($canConfirmPacking && $canPackDltOrder)
+                                    <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" class="space-y-2" data-confirm="{{ 'Xác nhận đóng số lượng đã chọn cho đơn DLT '.$order->order_code.'?' }}">
+                                        @csrf
+                                @endif
                                 @foreach($order->items as $item)
                                     @php
                                         $printedCopies = $item->manualLabelPrints->sum('copies_count');
                                         $deliveredCopies = $item->manualLabelPrints->sum(fn ($print) => $print->delivered_count - $print->returned_count);
+                                        $remainingToPack = max(0, (float) $item->quantity - (float) $item->actual_quantity);
                                     @endphp
-                                    <div>{{ $item->rawMaterial->name ?? '---' }} · {{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->rawMaterial->unit ?? '' }} ·
-                                        Nhãn: {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }}</div>
+                                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-1">
+                                        <span>{{ $item->rawMaterial->name ?? '---' }} · Còn {{ \App\Support\QuantityFormatter::format($remainingToPack) }} / {{ \App\Support\QuantityFormatter::format($item->quantity) }} {{ $item->rawMaterial->unit ?? '' }} ·
+                                            Nhãn: {{ ! $item->require_label_printing ? 'Không yêu cầu' : "{$printedCopies}/{$item->required_label_count} in · {$deliveredCopies}/{$item->required_label_count} đã giao" }}</span>
+                                        @if($canConfirmPacking && $item->material_export_status === 'exported' && $remainingToPack > 0)
+                                            <label class="flex items-center gap-1">Đóng đợt này
+                                                <input type="number" name="items[{{ $item->id }}]" value="{{ old('items.'.$item->id, number_format($remainingToPack, 4, '.', '')) }}" min="0" max="{{ number_format($remainingToPack, 4, '.', '') }}" step="0.0001" required class="w-28 border-slate-300 py-1 text-right font-mono text-xs">
+                                            </label>
+                                        @elseif($canConfirmPacking)
+                                            <input type="hidden" name="items[{{ $item->id }}]" value="0">
+                                        @endif
+                                    </div>
                                 @endforeach
                                 @if($canConfirmPacking && $canPackDltOrder)
-                                    <form method="POST" action="{{ route('production.sales-orders.packing.confirm', $order) }}" data-confirm="{{ 'Xác nhận đã đóng gói đơn DLT '.$order->order_code.' và chuyển đơn cho Kế hoạch phân bổ xe?' }}">
-                                        @csrf
-                                        <button class="bg-emerald-700 px-3 py-1 font-bold text-white">Xác nhận đóng gói đơn DLT</button>
+                                        <button class="bg-emerald-700 px-3 py-1 font-bold text-white">Chốt số lượng DLT đã đóng</button>
                                     </form>
                                 @else
-                                    <span class="text-amber-700">Chờ Kho xuất đủ nguyên liệu và bàn giao đủ nhãn (nếu có).</span>
+                                    <span class="text-amber-700">Chờ Kho xuất nguyên liệu hoặc không còn số lượng cần đóng.</span>
                                 @endif
                             </div>
                         @else

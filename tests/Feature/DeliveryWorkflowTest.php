@@ -220,46 +220,80 @@ class DeliveryWorkflowTest extends TestCase
         $this->assertSame(1, $order->deliveryAssignments()->count());
     }
 
-    public function test_sales_confirms_delivery_then_locks_order_and_warehouse_stops_receiving_returns(): void
+    public function test_sales_cannot_report_customer_returns_after_order_is_locked(): void
     {
         $sales = User::factory()->create(['role' => 'sales']);
-        $warehouse = User::factory()->create(['role' => 'warehouse']);
         [$order, , $allocation] = $this->shippedOrder();
 
-        $this->actingAs($warehouse)
-            ->post(route('delivery-tracking.confirm', $order))
-            ->assertForbidden();
-
-        $this->actingAs($sales)
-            ->get(route('delivery-tracking.index'))
-            ->assertOk()
-            ->assertSee($order->order_code);
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.lock', $order))
-            ->assertSessionHas('error');
-
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.confirm', $order))
-            ->assertSessionHas('success');
-        $this->assertNotNull($order->fresh()->delivery_confirmed_at);
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.confirm', $order))
-            ->assertSessionHas('error');
-
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.lock', $order))
-            ->assertSessionHas('success');
+        $this->actingAs($sales)->post(route('delivery-tracking.confirm', $order))->assertSessionHas('success');
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('success');
         $this->assertNotNull($order->fresh()->locked_at);
 
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.customer-returns.receive', $order), [
-                'items' => [$allocation->id => ['quantity' => 1]],
-            ])
-            ->assertSessionHas('error');
+        $this->actingAs($sales)->post(route('delivery-tracking.customer-returns.report', $order), ['items' => [
+            $allocation->id => ['quantity' => 1, 'return_type' => 'damaged', 'reason' => 'Damaged goods'],
+        ]])->assertSessionHas('error');
         $this->assertSame(0, SalesOrderReturn::count());
+        $this->actingAs($sales)->get(route('delivery-tracking.index', ['stage' => 'locked']))
+            ->assertOk()->assertSee($order->order_code)->assertDontSee(route('delivery-tracking.customer-returns.report', $order));
+    }
+    public function test_sales_can_record_partial_delivery_outcome_per_order_item(): void
+    {
+        $sales = User::factory()->create(['role' => 'sales']);
+        [$order] = $this->shippedOrder();
+        $item = $order->items()->sole();
+
+        $this->actingAs($sales)->post(route('delivery-tracking.confirm-items', $order), [
+            'items' => [$item->id => [
+                'accepted_quantity' => 2,
+                'redelivery_quantity' => 2,
+                'next_order_quantity' => 0,
+                'note' => 'Một phần còn thiếu, cần giao bù',
+            ]],
+        ])->assertSessionHas('success');
+
+        $outcome = $order->deliveryItemOutcomes()->sole();
+        $this->assertSame(2.0, (float) $outcome->accepted_quantity);
+        $this->assertSame(0.0, (float) $outcome->returned_quantity);
+        $this->assertSame(2.0, (float) $outcome->redelivery_quantity);
+        $this->assertNull($order->fresh()->delivery_issue_reported_at);
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('error');
+        $this->actingAs($sales)->get(route('delivery-tracking.index', ['stage' => 'tracking']))
+            ->assertOk()->assertSee('0 / 2');
+        $this->actingAs($sales)->post(route('delivery-tracking.confirm-redelivery', $order), [
+            'items' => [$outcome->id => ['quantity' => 1]], 'note' => 'First partial redelivery',
+        ])->assertSessionHas('success');
+        $this->assertSame(1.0, (float) $outcome->fresh()->redelivery_fulfilled_quantity);
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('error');
+
+        $this->actingAs($sales)->post(route('delivery-tracking.confirm-redelivery', $order), [
+            'items' => [$outcome->id => ['quantity' => 1]], 'note' => 'Final redelivery',
+        ])->assertSessionHas('success');
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('success');
+        $this->actingAs($sales)->get(route('delivery-tracking.index', ['stage' => 'locked']))
+            ->assertOk()->assertSee('Giao bù')->assertDontSee('Redelivery');
     }
 
-    public function test_reported_delivery_issue_blocks_lock_until_warehouse_receives_the_return(): void
+    public function test_partially_shipped_order_appears_in_delivery_tracking_but_cannot_be_locked(): void
+    {
+        $sales = User::factory()->create(['role' => 'sales']);
+        [$order, , $allocation] = $this->shippedOrder();
+        $item = $order->items()->sole();
+        $item->update(['actual_quantity' => 2]);
+        $allocation->update(['shipped_quantity' => 2, 'status' => 'reserved']);
+        $order->update(['status' => 'ready_to_ship', 'warehouse_confirmed_at' => null]);
+
+        $this->actingAs($sales)->get(route('delivery-tracking.index'))
+            ->assertOk()->assertSee($order->order_code)->assertSee('Đã xuất một phần')->assertSee('Kho · còn hàng chờ xuất');
+        $this->actingAs($sales)->post(route('delivery-tracking.confirm-items', $order), [
+            'items' => [$item->id => [
+                'accepted_quantity' => 2, 'redelivery_quantity' => 0, 'next_order_quantity' => 0,
+            ]],
+        ])->assertSessionHas('success');
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('error');
+        $this->assertNull($order->fresh()->locked_at);
+    }
+
+    public function test_customer_return_handoff_is_independent_from_order_lock(): void
     {
         $sales = User::factory()->create(['role' => 'sales']);
         $warehouse = User::factory()->create(['role' => 'warehouse']);
@@ -267,38 +301,33 @@ class DeliveryWorkflowTest extends TestCase
         [$order, , $allocation] = $this->shippedOrder();
         $order->update(['delivery_confirmed_at' => now()]);
 
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.issue', $order), ['issue_note' => 'Bao bì rách'])
-            ->assertSessionHas('success');
-        $this->actingAs($warehouse)
-            ->get(route('warehouse.customer-returns'))
-            ->assertOk()
+        $this->actingAs($sales)->post(route('delivery-tracking.customer-returns.report', $order), ['items' => [
+            $allocation->id => ['quantity' => 1, 'return_type' => 'damaged', 'reason' => 'Bao bì rách'],
+        ]])->assertSessionHas('success');
+        $return = SalesOrderReturn::sole();
+        $returnItem = $return->items()->sole();
+        $this->actingAs($sales)->post(route('delivery-tracking.lock', $order))->assertSessionHas('success');
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.receive', $return), [
+            'items' => [$returnItem->id => ['quantity' => 1]], 'note' => 'Nhận đủ hàng trả',
+        ])->assertSessionHas('success');
+
+        $this->actingAs($sales)->get(route('orders.show', $order))->assertOk()
+            ->assertSee('Giao hàng, hàng khách trả và giao bù')
+            ->assertSee('Khách trả sau giao')
             ->assertSee('Bao bì rách');
 
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.lock', $order))
-            ->assertSessionHas('error');
-
-        $this->actingAs($warehouse)
-            ->post(route('warehouse.customer-returns.receive', $order), [
-                'items' => [$allocation->id => ['quantity' => 1]],
-            ])
-            ->assertSessionHas('success');
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.lock', $order))
-            ->assertSessionHas('error');
-
-        $this->actingAs($qc)
-            ->patch(route('warehouse.customer-returns.inspect', SalesOrderReturn::sole()->items()->sole()), [
-                'decision' => 'discard',
-                'inspection_note' => 'Hủy hàng hỏng.',
-            ])
-            ->assertSessionHas('success');
-        $this->actingAs($sales)
-            ->post(route('delivery-tracking.lock', $order))
-            ->assertSessionHas('success');
+        $this->actingAs($qc)->patch(route('warehouse.customer-returns.inspect', $returnItem), [
+            'decision' => 'discard', 'inspection_note' => 'Hủy hàng hỏng.',
+        ])->assertSessionHas('success');
+        $this->assertNotNull($order->fresh()->locked_at);
+        $this->actingAs($warehouse)->post(route('warehouse.customer-returns.warehouse-disposition', $returnItem), [
+            'note' => 'Đã lập phiếu hủy và bàn giao xử lý.',
+        ])->assertSessionHas('success');
+        $this->assertSame('discarded', $returnItem->fresh()->status);
+        $this->assertNotNull($order->fresh()->locked_at);
+        $this->actingAs($sales)->get(route('delivery-tracking.index', ['stage' => 'locked']))
+            ->assertOk()->assertSee('Đã lập phiếu hủy')->assertDontSee('discarded');
     }
-
     public function test_director_can_reject_a_production_plan_and_cancel_the_order(): void
     {
         $director = User::factory()->create(['role' => 'director']);
