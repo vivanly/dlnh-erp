@@ -372,16 +372,23 @@ body.erp-shell {
 }
 
 .dashboard-welcome-panel {
-    border-color: #c7d8ed;
-    border-left: 4px solid #3474c5;
-    background: linear-gradient(110deg, #f8fbff 0%, #edf4fd 62%, #e3eefc 100%);
-    color: #172b4d;
-    box-shadow: 0 3px 10px rgb(23 43 77 / 7%);
+    border-color: #173b70;
+    border-left: 4px solid #81b8f4;
+    background: linear-gradient(108deg, #102b50 0%, #173e73 62%, #205595 100%);
+    color: #fff;
+    box-shadow: 0 5px 16px rgb(16 43 80 / 16%);
 }
 
 .dashboard-welcome-avatar {
-    border-color: #fff;
-    box-shadow: 0 2px 8px rgb(23 43 77 / 18%);
+    border-color: rgb(255 255 255 / 85%);
+    box-shadow: 0 2px 8px rgb(8 25 48 / 28%);
+}
+
+.dashboard-identity {
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
 }
 
 .dashboard-welcome-avatar:not(img) {
@@ -390,36 +397,36 @@ body.erp-shell {
 }
 
 .dashboard-welcome-greeting {
-    color: #2b5f9f;
+    color: #c7ddf8;
 }
 
 .dashboard-welcome-name {
-    color: #172b4d;
+    color: #fff;
     text-shadow: none;
 }
 
 .dashboard-welcome-role {
-    color: #5d728d;
+    color: #d6e5f8;
 }
 
 .dashboard-welcome-clock {
-    border-color: #cbd9eb;
-    background: rgb(255 255 255 / 88%);
-    color: #334b6b;
-    box-shadow: 0 1px 3px rgb(23 43 77 / 5%);
+    border-color: rgb(255 255 255 / 28%);
+    background: rgb(255 255 255 / 11%);
+    color: #f2f7ff;
+    box-shadow: none;
 }
 
 .dashboard-welcome-profile {
-    border-color: #2457a7;
-    background: #2457a7;
-    color: #fff;
-    box-shadow: 0 2px 5px rgb(23 43 77 / 14%);
+    border-color: #fff;
+    background: #fff;
+    color: #173b70;
+    box-shadow: 0 2px 5px rgb(8 25 48 / 16%);
 }
 
 .dashboard-welcome-profile:hover {
-    border-color: #1e4788;
-    background: #1e4788;
-    color: #fff;
+    border-color: #e6f0fd;
+    background: #e6f0fd;
+    color: #102b50;
 }
 
 .dashboard-welcome-clock svg {
@@ -627,9 +634,9 @@ body.erp-shell {
     min-width: 0;
     align-items: center;
     gap: 0.55rem;
-    color: #000;
+    color: #465c78;
     font-size: 0.8125rem;
-    font-weight: 500;
+    font-weight: 650;
 }
 
 .dashboard-header-eyebrow {
@@ -643,8 +650,8 @@ body.erp-shell {
 }
 
 .erp-breadcrumb-home {
-    color: #000;
-    font-weight: 500;
+    color: #47668a;
+    font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
 }
@@ -1550,7 +1557,7 @@ body.erp-guest-shell {
         font-size: 0.79rem;
     }
 
-    .erp-breadcrumb-home { color: #7c8ea8; }
+    .erp-breadcrumb-home { color: #47668a; font-weight: 700; }
 
     .erp-page-toolbar {
         min-height: 3.65rem;
@@ -1899,20 +1906,20 @@ body.erp-guest-shell {
     .erp-main-content table tbody tr:hover { background-color: #f5f8fc; }
 
     .dashboard-welcome-panel {
-        border-color: #d4e4f6;
-        border-left-color: #4381c6;
-        background: linear-gradient(110deg, #fff, #edf5fe);
-        color: #172b45;
-        box-shadow: 0 4px 14px rgb(15 35 65 / 5%);
+        border-color: #173b70;
+        border-left-color: #81b8f4;
+        background: linear-gradient(108deg, #102b50 0%, #173e73 62%, #205595 100%);
+        color: #fff;
+        box-shadow: 0 5px 16px rgb(16 43 80 / 16%);
     }
-    .dashboard-welcome-greeting { color: #315d91; }
-    .dashboard-welcome-name { color: #172b45; }
-    .dashboard-welcome-role { color: #526b89; }
-    .dashboard-welcome-avatar:not(img) { background: #dceafb; color: #2355a0; }
-    .dashboard-welcome-clock { border-color: #c9d9ed; background: #fff; color: #314c6d; }
-    .dashboard-welcome-clock svg { color: #5275a2; }
-    .dashboard-welcome-profile { border-color: #2355a0; background: #2355a0; color: #fff; }
-    .dashboard-welcome-profile:hover { border-color: #1b477f; background: #1b477f; color: #fff; }
+    .dashboard-welcome-greeting { color: #c7ddf8; }
+    .dashboard-welcome-name { color: #fff; }
+    .dashboard-welcome-role { color: #d6e5f8; }
+    .dashboard-welcome-avatar:not(img) { background: #dceafb; color: #173b70; }
+    .dashboard-welcome-clock { border-color: rgb(255 255 255 / 28%); background: rgb(255 255 255 / 11%); color: #f2f7ff; }
+    .dashboard-welcome-clock svg { color: #c7ddf8; }
+    .dashboard-welcome-profile { border-color: #fff; background: #fff; color: #173b70; }
+    .dashboard-welcome-profile:hover { border-color: #e6f0fd; background: #e6f0fd; color: #102b50; }
 }
 
 .erp-breadcrumb-home,
@@ -1921,6 +1928,8 @@ body.erp-guest-shell {
 }
 
 .erp-breadcrumb > span {
+    color: #243b5b;
+    font-weight: 650;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
